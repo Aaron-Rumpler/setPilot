@@ -136,6 +136,8 @@ final class StatusLineTests: XCTestCase {
         let flashes = BulbReasons.flashes("Dr. Who")
         XCTAssertEqual(BulbReasons.statusLine(flashes), String(flashes.dropLast()))
         XCTAssertEqual(BulbReasons.statusLine("No preset called “Mr. Blue”."), "No preset called “Mr. Blue”")
+        XCTAssertEqual(BulbReasons.statusLine("“Mr. Smith” hasn't been found on the network yet."),
+                       "“Mr. Smith” hasn't been found on the network yet")
         let playing = BulbReasons.statusLine(BulbReasons.playingFlashes("St. Patrick's"))
         XCTAssertTrue(playing.hasPrefix("Any faster and “St. Patrick's” flashes quickly, so it isn't made faster from here: to play it faster"), playing)
         // A colon in a name doesn't make the first join a semicolon.

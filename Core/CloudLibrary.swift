@@ -8,7 +8,8 @@ import AppKit
 #endif
 #endif
 
-/// iCloud sync of the library (presets, custom scenes, CCT scales) and bulb names, item by item,
+/// iCloud sync of the library (presets, custom scenes, CCT scales), bulb names, signing keys and
+/// the list of bulbs, item by item,
 /// through CloudKit (the private database, in a zone of its own, or a household's shared with
 /// it), between the account's Macs, iPhones and iPads.
 /// The watch gets them from the iPhone as before. Only in builds with `WIZ_ICLOUD`; otherwise
@@ -1935,6 +1936,38 @@ final class CloudLibrary {
         return items
     }
 
+    /// One item of `current(kind)`, without encoding the rest of its kind: for a record at a time
+    /// (a send batch, a fetch), which would otherwise encode the whole kind for each record.
+    private func current(_ kind: Kind, id: String) -> Item? {
+        guard let model else { return nil }
+        let library = model.library
+        switch kind {
+        case .preset:
+            guard let i = library.presets.lastIndex(where: { $0.id.uuidString == id }),
+                  let d = try? Self.encoder.encode(library.presets[i]) else { return nil }
+            return Item(data: library.withExtras(d), order: Double(i))
+        case .customScene:
+            guard let i = library.customScenes.lastIndex(where: { $0.id.uuidString == id }),
+                  let d = try? Self.encoder.encode(library.customScenes[i]) else { return nil }
+            return Item(data: library.withExtras(d), order: Double(i))
+        case .cctScale:
+            for (mac, list) in library.cctScales {
+                guard let i = list.lastIndex(where: { $0.id.uuidString == id }) else { continue }
+                guard let d = try? Self.encoder.encode(list[i]) else { return nil }
+                return Item(data: library.withExtras(d), order: Double(i), mac: mac)
+            }
+            return nil
+        case .bulbName:
+            return model.names[id].map { Item(data: Data($0.utf8), order: 0, mac: id) }
+        case .signingKey:
+            return model.signingKeys[id].map { Item(data: Data($0.utf8), order: 0, mac: id) }
+        case .knownBulb:
+            guard let i = model.knownBulbs.lastIndex(where: { $0.id == id }),
+                  let d = try? Self.encoder.encode(model.knownBulbs[i]) else { return nil }
+            return Item(data: d, order: Double(i), mac: id)
+        }
+    }
+
     /// Puts iCloud's changes into the library: a value to add or replace, or nil to delete.
     private func apply(_ kind: Kind, _ changes: [String: Item?]) {
         guard let model, !changes.isEmpty else { return }
@@ -2041,7 +2074,7 @@ final class CloudLibrary {
             return record
         }
         guard let kind = Self.kind(of: id.recordName), let meta = saved.meta[id.recordName],
-              let item = current(kind)[meta.id] else { return nil }
+              let item = current(kind, id: meta.id) else { return nil }
         // System fields from another zone (kept from before a switch of library) would save there.
         let kept = meta.systemFields.flatMap(Self.record(fromSystemFields:)).flatMap { $0.recordID == id ? $0 : nil }
         let record = kept ?? CKRecord(recordType: kind.rawValue, recordID: id)
@@ -2126,8 +2159,7 @@ final class CloudLibrary {
         saved.meta[name] = meta
         if meta.unsent { engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)]) }
         if keepContent && keepOrder { return nil }
-        let mine = current(kind)[id]
-        let content = keepContent ? (mine ?? remote) : remote
+        let content = keepContent ? (current(kind, id: id) ?? remote) : remote
         return (kind, id, Item(data: content.data, order: meta.order, mac: content.mac))
     }
 
@@ -2247,7 +2279,7 @@ final class CloudLibrary {
                 saved.meta[name]?.serverModified = record.modificationDate
                 // Changed again while that went (its save was already on its way): sent again. (Against
                 // what would be sent now, as record(for:) builds it: not the bookkeeping.)
-                if let meta = saved.meta[name], let kind = Self.kind(of: name), let now = current(kind)[meta.id],
+                if let meta = saved.meta[name], let kind = Self.kind(of: name), let now = current(kind, id: meta.id),
                    let data: Data = record.encryptedValues["data"],
                    Self.hash(kind, Item(data: data, order: 0, mac: record.encryptedValues["mac"])) != Self.hash(kind, Item(data: now.data, order: 0, mac: now.mac))
                     || (record["order"] as? Double) != now.order {
@@ -2474,7 +2506,8 @@ final class CloudLibrary {
         persist()
     }
 
-    private static func describe(_ error: Error) -> String {
+    /// (Not private: the iPhone's sharing screen words its failure the same way.)
+    static func describe(_ error: Error) -> String {
         if let ck = error as? CKError {
             switch ck.code {
             case .notAuthenticated: return "Not signed in to iCloud"
@@ -2765,7 +2798,7 @@ enum CloudSharingPresenter {
 
         func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {
             Task { @MainActor in
-                CloudLibrary.shared.progress.notice = "Couldn't save the change: \(error.localizedDescription)"
+                CloudLibrary.shared.progress.notice = "Couldn't save the change (\(CloudLibrary.describe(error))): check you're online, then try again."
                 await CloudLibrary.shared.refreshHousehold()
             }
         }

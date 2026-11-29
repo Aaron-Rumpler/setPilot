@@ -11,6 +11,8 @@ final class LightShowLiveActivity {
     private var activity: Activity<LightShowAttributes>?
     private var lastUpdate = Date.distantPast
     private var pendingUpdate: Task<Void, Never>?
+    /// The system refused one (too many, say): not asked again at every change until the show stops.
+    private var refused = false
 
     /// One left from before (the app was quit or crashed during a show): end it.
     static func endLeftovers() {
@@ -21,10 +23,15 @@ final class LightShowLiveActivity {
 
     func changed(_ player: LightShowPlayer) {
         if activity == nil {
-            guard player.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+            guard !refused, player.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             let attributes = LightShowAttributes(title: player.mediaName ?? "Light Show", show: player.show?.title ?? player.showName)
             let s = state(player)
-            activity = try? Activity.request(attributes: attributes, content: ActivityContent(state: s, staleDate: Self.stale(s)))
+            do {
+                activity = try Activity.request(attributes: attributes, content: ActivityContent(state: s, staleDate: Self.stale(s)))
+            } catch {
+                refused = true
+                return
+            }
             lastUpdate = .now
             LightShowControl.handler = { [weak player] action in
                 switch action {
@@ -49,6 +56,7 @@ final class LightShowLiveActivity {
     func end() {
         pendingUpdate?.cancel()
         LightShowControl.handler = nil
+        refused = false
         guard let activity else { return }
         self.activity = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }

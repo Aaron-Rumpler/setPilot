@@ -45,9 +45,11 @@ enum LastShow {
         return String(path.dropFirst(folder.count + 1))
     }
 
+    /// Only a file in the iCloud Drive folder: a path with ".." that leads out of it gives nil.
     static func resolve(_ relative: String?) -> URL? {
         guard let relative, !relative.isEmpty, let folder = CloudDocuments.shared.folder else { return nil }
-        let url = folder.appendingPathComponent(relative)
+        let url = folder.appendingPathComponent(relative).standardizedFileURL
+        guard Self.relative(url) != nil else { return nil }
         // In iCloud but not downloaded here yet: ask for it (it opens once it's down).
         if !FileManager.default.fileExists(atPath: url.path) {
             try? FileManager.default.startDownloadingUbiquitousItem(at: url)

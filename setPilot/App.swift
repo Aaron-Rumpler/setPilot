@@ -453,7 +453,9 @@ struct SettingsView: View {
             // Waiting for approval counts as on (the toggle shows it so), so it can be turned off too.
             if !on, service.status == .enabled || service.status == .requiresApproval { try service.unregister() }
         } catch {
-            loginItemNote = "Couldn't change the login item: \(error.localizedDescription)"
+            var why = error.localizedDescription
+            while why.hasSuffix(".") || why.hasSuffix(" ") { why.removeLast() }
+            loginItemNote = "Couldn't change the login item: \(why)"
         }
         refreshLoginItem()
     }
@@ -462,7 +464,7 @@ struct SettingsView: View {
         let status = SMAppService.mainApp.status
         openAtLogin = status == .enabled || status == .requiresApproval
         if status == .requiresApproval {
-            loginItemNote = "Needs approval in System Settings › General › Login Items."
+            loginItemNote = "Needs approval in System Settings › General › Login Items"
         } else if loginItemNote?.hasPrefix("Couldn't") != true {
             loginItemNote = nil
         }

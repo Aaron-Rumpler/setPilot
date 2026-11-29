@@ -322,7 +322,7 @@ struct RootView: View {
                     Label(mismatch, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
-                } else if !model.status.isEmpty {
+                } else if !model.status.isEmpty, model.link != .unreachable { // (shown under the bulb then)
                     Text(model.status).font(.footnote).foregroundStyle(.secondary)
                 }
             }

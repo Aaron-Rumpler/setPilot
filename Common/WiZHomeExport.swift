@@ -123,6 +123,14 @@ extension String {
 // MARK: Loading
 
 enum HomeImportSource {
+    /// Gives up after a minute in all (the request's own 20 s is for each wait between bytes),
+    /// so a server that sends a byte at a time doesn't keep "Loading…" up for long.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }()
+
     /// Pasted text: the JSON itself, or the link to it.
     static func load(_ text: String) async -> Result<WiZHomeExport, HomeImportError> {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -133,7 +141,7 @@ enum HomeImportSource {
         do {
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            let (bytes, response) = try await session.bytes(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 // The link has a short life: an expired one is refused (403).
                 return .failure(.download(http.statusCode == 403

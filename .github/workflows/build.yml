@@ -49,23 +49,28 @@ jobs:
           path: ${{ runner.temp }}/snapshots
           if-no-files-found: ignore
       - name: UI tests
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild test -project setPilot.xcodeproj -scheme setPilot -destination 'platform=macOS' \
             -only-testing:setPilotUITests -derivedDataPath build/uitests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
       - name: Build for iPhone (with the watch app)
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project setPilot.xcodeproj -scheme "setPilot iOS" -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
           app=build/ios/Build/Products/Release-iphoneos/setPilot.app
           ls "$app/PlugIns/setPilotWidgets.appex" "$app/Watch/setPilot.app/PlugIns/setPilotWatchWidgets.appex" > /dev/null
       # The owner's builds have iCloud off: compiled with it here too, so its code doesn't break unseen.
+      # These run even after a step above failed, so one failure doesn't hide the others' results.
       - name: Build with iCloud (Mac)
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project setPilot.xcodeproj -target setPilot -configuration Release \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= SYMROOT="$PWD/build/icloud" \
             WIZ_ICLOUD=YES build
       - name: Build with iCloud (iPhone and watch)
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project setPilot.xcodeproj -scheme "setPilot iOS" -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios-icloud CODE_SIGNING_ALLOWED=NO \
@@ -87,6 +92,7 @@ jobs:
           xcodebuild -project setPilot.xcodeproj -target setPilot -configuration Release \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= WIZ_ICLOUD=YES build
       - name: Mac without App Groups
+        if: ${{ !cancelled() }}
         run: |
           # Its own build folder: the one above has the widgets in the app.
           xcodebuild -project setPilot.xcodeproj -target setPilot -configuration Release \
@@ -95,12 +101,14 @@ jobs:
           # Without App Groups the widgets are left out.
           test ! -e build/no-groups/Release/setPilot.app/Contents/PlugIns/setPilotMacWidgets.appex
       - name: Mac with iCloud, without App Groups
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project setPilot.xcodeproj -target setPilot -configuration Release \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= SYMROOT="$PWD/build/icloud-no-groups" \
             WIZ_ICLOUD=YES WIZ_APP_GROUPS=NO build
           test ! -e build/icloud-no-groups/Release/setPilot.app/Contents/PlugIns/setPilotMacWidgets.appex
       - name: iPhone and watch with iCloud, without App Groups
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project setPilot.xcodeproj -scheme "setPilot iOS" -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO \
@@ -110,6 +118,7 @@ jobs:
           test ! -e "$app/PlugIns/setPilotWidgets.appex"
           test ! -e "$app/Watch/setPilot.app/PlugIns/setPilotWatchWidgets.appex"
       - name: iPhone and watch without iCloud or App Groups
+        if: ${{ !cancelled() }}
         run: |
           # What a free account builds (Account.xcconfig): no iCloud, and App Groups off if signing fails.
           xcodebuild -project setPilot.xcodeproj -scheme "setPilot iOS" -configuration Release \
@@ -119,6 +128,7 @@ jobs:
           test ! -e "$app/PlugIns/setPilotWidgets.appex"
           test ! -e "$app/Watch/setPilot.app/PlugIns/setPilotWatchWidgets.appex"
       - name: iPhone and watch with iCloud and App Groups
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project setPilot.xcodeproj -scheme "setPilot iOS" -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios-groups CODE_SIGNING_ALLOWED=NO \

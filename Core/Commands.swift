@@ -169,7 +169,8 @@ enum Scripting {
             if bulb.address.isEmpty {
                 // Known only by its MAC (from the WiZ import): find it first.
                 guard let mac = bulb.mac, let address = await model.locate(mac: mac) else {
-                    throw ScriptError(code: .notFound, message: "\(bulb.name ?? "That bulb") hasn't been found on the network yet.")
+                    let name = bulb.name.map { "“\($0)”" } ?? "That bulb" // (in quotes, so a status line keeps it whole)
+                    throw ScriptError(code: .notFound, message: "\(name) hasn't been found on the network yet.")
                 }
                 model.choose(address, mac: mac)
             } else {
