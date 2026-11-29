@@ -89,7 +89,8 @@ final class CloudSync {
             let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
             MainActor.assumeIsolated {
                 // Another Apple ID: what was known of the last one's settings is nothing to it.
-                // (This device's settings stay, and don't go up to it until changed here.)
+                // (It takes the settings that account has; this device's others stay, and don't go
+                // up to it until changed here.)
                 let accountChanged = reason == NSUbiquitousKeyValueStoreAccountChange
                 if accountChanged { CloudSync.shared.markLocalKnown() }
                 CloudSync.shared.takeRemote(keys, accountChanged: accountChanged)
@@ -193,7 +194,7 @@ struct CloudSyncSection: View {
             Text("Sync")
         } footer: {
             Text(CloudSync.isEnabled
-                 ? "Presets, custom scenes, CCT scales, your bulbs with their names and signing keys, and settings sync between your Macs, iPhones and iPads through iCloud, item by item: changes to different presets on each both survive. In a household, its library is shared with everyone in it (settings stay yours). The chosen bulb and the light show delay stay on each device."
+                 ? "Presets, custom scenes, CCT scales, your bulbs with their names and signing keys, and settings sync between your Macs, iPhones and iPads through iCloud, item by item: changes to different presets on two devices both survive. In a household, its library is shared with everyone in it (settings stay yours). The chosen bulb and the light show delay stay on each device."
                  : "iCloud needs a paid Apple developer account. To build with it, set WIZ_ICLOUD\u{00A0}=\u{00A0}YES in Account.xcconfig.") // no-break spaces keep the setting in one piece
                 .font(.callout)
                 .foregroundStyle(.secondary)

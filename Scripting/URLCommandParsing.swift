@@ -121,6 +121,11 @@ enum URLCommands {
             if flag("on") == nil { return .failure(bad("on is true or false.")) }
         }
         if value("fade") != nil, !command.changes { return .failure(bad("A fade doesn't go with \(action).")) }
+        // A speed only where it's taken (a custom scene's goes with set).
+        if value("speed") != nil, !["scene", "speed", "set"].contains(action) {
+            return .failure(bad(["custom-scene", "customscene"].contains(action)
+                ? "speed doesn't go with \(action): use set?custom=…&speed=…." : "speed doesn't go with \(action)."))
+        }
         return parsed
     }
 

@@ -49,21 +49,17 @@ enum Diagnostics {
     }
 
     private static var machine: String {
-        var size = 0
-        sysctlbyname("hw.model", nil, &size, nil, 0)
-        var model = [CChar](repeating: 0, count: max(size, 1))
-        sysctlbyname("hw.model", &model, &size, nil, 0)
-        let name = String(cString: model)
         #if os(iOS)
         // hw.model is the board on iPhone; hw.machine is the model (iPhone17,1 and so on).
-        var msize = 0
-        sysctlbyname("hw.machine", nil, &msize, nil, 0)
-        var machine = [CChar](repeating: 0, count: max(msize, 1))
-        sysctlbyname("hw.machine", &machine, &msize, nil, 0)
-        return String(cString: machine)
+        let key = "hw.machine"
         #else
-        return name
+        let key = "hw.model"
         #endif
+        var size = 0
+        sysctlbyname(key, nil, &size, nil, 0)
+        var value = [CChar](repeating: 0, count: max(size, 1))
+        sysctlbyname(key, &value, &size, nil, 0)
+        return String(cString: value)
     }
 }
 

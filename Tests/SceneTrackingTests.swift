@@ -161,6 +161,38 @@ final class SceneTrackingTests: XCTestCase {
         XCTAssertEqual(tracker.known, edge)
     }
 
+    func testSceneThatCouldntGoIsntConfirmedByStrayAnswers() {
+        // A dimming change that went twice, answered just now: its late answers can still come.
+        sendOwn(nil, ticket: 1, at: 0)
+        answer(1, at: 0.1, chosen: nil)
+        // The scene couldn't be sent at all, then the dimming's two stray answers arrive.
+        sendOwn(edge, ticket: 2, at: 0.5, previousTries: 2)
+        tracker.notAnswered(ticket: 2)
+        answer(2, at: 0.6, chosen: edge)
+        answer(2, at: 0.7, first: false, chosen: edge)
+        XCTAssertNil(tracker.known)
+    }
+
+    func testChangeElsewhereWhileOwnWaitsShowsInItsReadBack() {
+        // Pushes aren't taken while a dimming change waits: another device's scene at another
+        // speed shows only in the read-back.
+        confirm(edge, ticket: 1, at: 0)
+        sendOwn(nil, ticket: 2, at: 10)
+        answer(2, at: 10.1, chosen: edge)
+        tracker.readBack(ticket: 2, asSent: true, read: pilot(speed: 150, dimming: 40), before: shown(dimming: 40),
+                         sent: ["dimming"], at: at(10.5))
+        XCTAssertNil(tracker.known)
+    }
+
+    func testReadBackAsShownKeepsTheScene() {
+        confirm(edge, ticket: 1, at: 0)
+        sendOwn(nil, ticket: 2, at: 10)
+        answer(2, at: 10.1, chosen: edge)
+        tracker.readBack(ticket: 2, asSent: true, read: pilot(dimming: 40), before: shown(dimming: 40),
+                         sent: ["dimming"], at: at(10.5))
+        XCTAssertEqual(tracker.known, edge)
+    }
+
     // MARK: Pushes and reads
 
     func testAnotherDevicesPushMakesItUnknown() {

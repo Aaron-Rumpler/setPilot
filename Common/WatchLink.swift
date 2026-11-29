@@ -154,7 +154,8 @@ enum WatchKey {
     static let customScenes = "customScenes"
     static let error = "error"
     static let deviceInfo = "deviceInfo"
-    /// A failed command's kind (ScriptError.Code's raw value), with `error`.
+    /// A failed command's kind (ScriptError.Code's raw value), with `error`. Sent, but the watch
+    /// doesn't read it: it shows `error`'s text, which says all it needs.
     static let errorCode = "errorCode"
     /// When presets were applied on the iPhone (PresetUsage).
     static let presetUsage = "presetUsage"

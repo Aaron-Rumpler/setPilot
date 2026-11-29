@@ -39,7 +39,7 @@ enum QuickActions {
         case preset:
             guard let id = (item.userInfo?["id"] as? String).flatMap(UUID.init(uuidString:)) else { return }
             guard model.library.presets.contains(where: { $0.id == id }) else {
-                model.status = BulbReasons.presetGone
+                model.status = BulbReasons.statusLine(BulbReasons.presetGone)
                 return
             }
             // Its time counts from the tap, not from the end of the wait below.
@@ -55,11 +55,11 @@ enum QuickActions {
                 // (Outside the runner's queue: a Shortcut or widget started during the wait goes
                 // first, and this lands after it. Rare, so accepted.)
                 if let error = await Scripting.readyToJudge(model) {
-                    model.status = error.message
+                    model.status = BulbReasons.statusLine(error.message)
                     return
                 }
                 guard let p = model.library.presets.first(where: { $0.id == id }) else {
-                    model.status = BulbReasons.presetGone
+                    model.status = BulbReasons.statusLine(BulbReasons.presetGone)
                     return
                 }
                 if model.asksFirst(p) {
@@ -78,7 +78,7 @@ enum QuickActions {
     /// `asked`: when it was tapped (its time counts from then).
     private static func run(_ command: ScriptCommand, _ model: Model, asked: Date = .now) {
         Task {
-            if let error = await Scripting.run(command, asked: asked, on: model).error { model.status = error.message }
+            if let error = await Scripting.run(command, asked: asked, on: model).error { model.status = BulbReasons.statusLine(error.message) }
         }
     }
 }

@@ -86,21 +86,26 @@ struct HomeImportView: View {
                 }
                 Section {
                     if plan.items.isEmpty { Text("The export has no lights.").foregroundStyle(.secondary) }
-                    ForEach(plan.items.indices, id: \.self) { i in
+                    // By MAC, not by index: a binding of a row still showing can be called after a
+                    // newly loaded export has replaced the plan with fewer lights.
+                    ForEach(plan.items) { item in
                         // The name beside the toggle, not in its label: a toggle is one element to
                         // VoiceOver (and Full Keyboard Access), so a field in it can't be reached.
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                TextField("Name", text: Binding(get: { self.plan?.items[i].newName ?? "" }, set: { new in
-                                    guard let mac = self.plan?.items[i].mac else { return }
-                                    edited[mac] = new
+                                TextField("Name", text: Binding(get: { row(item.mac).flatMap { self.plan?.items[$0].newName } ?? "" }, set: { new in
+                                    guard let i = row(item.mac) else { return }
+                                    edited[item.mac] = new
                                     self.plan?.items[i].newName = new.isEmpty ? nil : new
                                 }))
-                                .accessibilityLabel("Name for \(detail(plan.items[i]))")
-                                Text(detail(plan.items[i])).font(.caption).foregroundStyle(.secondary)
+                                .accessibilityLabel("Name for \(detail(item))")
+                                Text(detail(item)).font(.caption).foregroundStyle(.secondary)
                             }
-                            Toggle("Include \(detail(plan.items[i]))", isOn: Binding(get: { self.plan?.items[i].include ?? false },
-                                                                                 set: { self.plan?.items[i].include = $0 }))
+                            Toggle("Include \(detail(item))", isOn: Binding(get: { row(item.mac).flatMap { self.plan?.items[$0].include } ?? false },
+                                                                         set: { new in
+                                                                             guard let i = row(item.mac) else { return }
+                                                                             self.plan?.items[i].include = new
+                                                                         }))
                                 .labelsHidden()
                         }
                     }
@@ -130,6 +135,9 @@ struct HomeImportView: View {
         #endif
     }
 
+    /// Where the bulb with `mac` is in the plan now, if it's still in it.
+    private func row(_ mac: String) -> Int? { plan?.items.firstIndex { $0.mac == mac } }
+
     private func detail(_ item: HomeImportItem) -> String {
         let mac = stride(from: 0, to: item.mac.count, by: 2).map { i in
             let s = item.mac.index(item.mac.startIndex, offsetBy: i)
@@ -148,6 +156,9 @@ struct HomeImportView: View {
         switch await HomeImportSource.load(text) {
         case .success(let e):
             export = e
+            // A new export: its own names and lights, not those typed or unticked for the last.
+            edited = [:]
+            plan = nil
             replan()
         case .failure(let e):
             error = e.message

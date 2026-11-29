@@ -28,21 +28,21 @@ struct LightShow {
     struct ParseError: Error { let message: String }
 
     static func parse(_ data: Data) -> Result<LightShow, ParseError> {
-        guard let obj = Net.json(data) else { return .failure(ParseError(message: "Not a JSON object.")) }
+        guard let obj = Net.json(data) else { return .failure(ParseError(message: "Not a JSON object")) }
         // Exactly 1: not true (an NSNumber too, told apart as in `seconds`), and not 1.5.
         guard let format = obj["setPilotLightShow"] as? NSNumber, CFGetTypeID(format) != CFBooleanGetTypeID(),
               format.doubleValue == 1 else {
-            return .failure(ParseError(message: "Not a setPilot light show (no \"setPilotLightShow\": 1)."))
+            return .failure(ParseError(message: "Not a setPilot light show (no \"setPilotLightShow\": 1)"))
         }
-        guard let list = obj["cues"] as? [Any] else { return .failure(ParseError(message: "No \"cues\" list.")) }
+        guard let list = obj["cues"] as? [Any] else { return .failure(ParseError(message: "No \"cues\" list")) }
         var raw: [(time: Double, pilot: [String: Any], label: String?)] = []
         for (i, item) in list.enumerated() {
-            guard let cue = item as? [String: Any] else { return .failure(ParseError(message: "Cue \(i + 1) isn't an object.")) }
+            guard let cue = item as? [String: Any] else { return .failure(ParseError(message: "Cue \(i + 1) isn't an object")) }
             guard let time = cue["t"].flatMap(Self.seconds), time >= 0 else {
-                return .failure(ParseError(message: "Cue \(i + 1) has no valid \"t\" (seconds, or \"m:ss.sss\")."))
+                return .failure(ParseError(message: "Cue \(i + 1) has no valid \"t\" (seconds, or \"m:ss.sss\")"))
             }
             guard let pilot = cue["pilot"] as? [String: Any], !pilot.isEmpty else {
-                return .failure(ParseError(message: "Cue \(i + 1) has no \"pilot\" params."))
+                return .failure(ParseError(message: "Cue \(i + 1) has no \"pilot\" params"))
             }
             raw.append((time, pilot, cue["label"] as? String))
         }
@@ -131,7 +131,7 @@ struct LightShow {
     private static func warnings(_ cues: [Cue]) -> [String] {
         var out: [String] = []
         let close = zip(cues, cues.dropFirst()).filter { $1.time - $0.time < 0.08 }.count
-        if close > 0 { out.append("\(close) cue\(close == 1 ? " comes" : "s come") less than 80 ms after the one before: the bulb may drop some.") }
+        if close > 0 { out.append("\(close) cue\(close == 1 ? " comes" : "s come") less than 80 ms after the one before: the bulb may drop some") }
         let channels = ["r", "g", "b", "c", "w"]
         // By the light each cue leaves (channels it leaves out are kept), so {"w": 0} after a cue
         // with only w on counts too.
@@ -143,7 +143,7 @@ struct LightShow {
             if touchesChannels, channels.allSatisfy({ (light[$0] as? NSNumber)?.intValue == 0 }) { dark.append(cue) }
         }
         if let first = dark.first {
-            out.append("\(dark.count) cue\(dark.count == 1 ? " sets" : "s set") every channel to 0 (first at \(LightShowPlayer.format(first.time))), which the bulb refuses.")
+            out.append("\(dark.count) cue\(dark.count == 1 ? " sets" : "s set") every channel to 0 (first at \(LightShowPlayer.format(first.time))), which the bulb refuses")
         }
         return out
     }
@@ -332,7 +332,7 @@ final class LightShowPlayer {
                 let (playable, length) = try await asset.load(.isPlayable, .duration)
                 let video = try await asset.loadTracks(withMediaType: .video)
                 guard player.currentItem === item else { return }
-                if !playable { error = "\(name) can't be played." }
+                if !playable { error = "\(name) can't be played" }
                 hasVideo = !video.isEmpty
                 let seconds = CMTimeGetSeconds(length)
                 duration = seconds.isFinite ? seconds : 0
@@ -350,7 +350,7 @@ final class LightShowPlayer {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else {
-            error = "Couldn't read \(url.lastPathComponent)."
+            error = "Couldn't read \(url.lastPathComponent)"
             return
         }
         switch LightShow.parse(data) {
@@ -388,8 +388,8 @@ final class LightShowPlayer {
     func togglePlay() { isPlaying ? pause() : play() }
 
     static let flashingNotes = [
-        "This show flashes quickly: press Play to start it, so you're asked first.",
-        "setPilot can't tell how fast this show changes the light: press Play to start it, so you're asked first.",
+        "This show flashes quickly: press Play to start it, so you're asked first",
+        "setPilot can't tell how fast this show changes the light: press Play to start it, so you're asked first",
     ]
     /// The note asking for Play, for the open show.
     var flashingNote: String { Self.flashingNotes[showFlashesUnknown ? 1 : 0] }

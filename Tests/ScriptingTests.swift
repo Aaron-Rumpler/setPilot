@@ -56,6 +56,10 @@ final class URLCommandTests: XCTestCase {
             XCTFail("raw methods aren't actions")
         }
         if case .success = URLCommands.command(from: URL(string: "setpilot://brightness")!) { XCTFail("needs a level") }
+        // A speed that doesn't go with the action is said, not dropped.
+        if case .success = URLCommands.command(from: URL(string: "setpilot://custom-scene?name=Foo&speed=200")!) {
+            XCTFail("a custom scene's speed goes with set")
+        }
     }
 
     func testCallbacks() throws {

@@ -27,7 +27,7 @@ extension URLCommands {
         case .failure(let error): result = ScriptResult(state: nil, error: error)
         }
         // Without a callback, a failure shows as the status (there's nowhere else to say it).
-        if let error = result.error, callback(for: url, result: result) == nil { model.status = error.message }
+        if let error = result.error, callback(for: url, result: result) == nil { model.status = BulbReasons.statusLine(error.message) }
         guard let back = callback(for: url, result: result) else { return }
         #if os(macOS)
         NSWorkspace.shared.open(back)

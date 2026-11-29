@@ -11,6 +11,10 @@ on:
         type: boolean
         default: false
 
+# Read-only token.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-26
@@ -55,6 +59,17 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
           app=build/ios/Build/Products/Release-iphoneos/setPilot.app
           ls "$app/PlugIns/setPilotWidgets.appex" "$app/Watch/setPilot.app/PlugIns/setPilotWatchWidgets.appex" > /dev/null
+      # The owner's builds have iCloud off: compiled with it here too, so its code doesn't break unseen.
+      - name: Build with iCloud (Mac)
+        run: |
+          xcodebuild -project setPilot.xcodeproj -target setPilot -configuration Release \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= SYMROOT="$PWD/build/icloud" \
+            WIZ_ICLOUD=YES build
+      - name: Build with iCloud (iPhone and watch)
+        run: |
+          xcodebuild -project setPilot.xcodeproj -scheme "setPilot iOS" -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/ios-icloud CODE_SIGNING_ALLOWED=NO \
+            WIZ_ICLOUD=YES build
       - name: Zip
         run: ditto -c -k --keepParent build/Release/setPilot.app setPilot.zip
       - uses: actions/upload-artifact@v7

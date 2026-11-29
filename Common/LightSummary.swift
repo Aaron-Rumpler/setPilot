@@ -1,7 +1,8 @@
 import Foundation
 
 /// How Siri and Shortcuts describe the light, the same on the iPhone, the Mac and the watch:
-/// "Lounge: on, 2700 K (Warm), 60%", or "Lounge: off".
+/// "Lounge: on, 2700 K, 60%" (with a CCT scale's name in brackets after the kelvin when on
+/// one), or "Lounge: off".
 enum LightSummary {
     /// `colour`: a temperature (as `temperature(_:scale:)` words it) or a scene's name; nil for
     /// a colour (RGBCW).

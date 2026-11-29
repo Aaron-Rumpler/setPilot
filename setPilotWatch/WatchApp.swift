@@ -281,7 +281,7 @@ struct PowerRow: View {
         switch s.link {
         case .none: return "No bulb chosen on iPhone"
         case .connecting: return "Connecting…"
-        case .unreachable: return "The bulb isn't answering. Open setPilot on your iPhone to check."
+        case .unreachable: return "The bulb isn't answering: open setPilot on your iPhone to check"
         case .connected:
             switch s.isOn {
             case true?: return "On · \(Int(s.dimming))%"

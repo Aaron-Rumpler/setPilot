@@ -140,15 +140,29 @@ struct SceneTracker {
     /// The change `ticket` went unanswered (every try, or it couldn't be sent), or wasn't read
     /// back: an answer it seemed to get wasn't its own.
     mutating func notAnswered(ticket: Int) {
+        // Nor can a later answer be its: a stray reply to an earlier change would confirm a scene
+        // that never went.
+        if awaiting?.ticket == ticket { awaiting = nil }
         forgetConfirmed(by: ticket)
     }
 
     /// The change `ticket` was read back, as sent or not. Its pushes can trail it, but none of its
     /// tries lands after it (its retries were stopped): only its fade, with a moment over, not the
-    /// change's whole time.
-    mutating func readBack(ticket: Int, asSent: Bool, at now: Date) {
+    /// change's whole time. `p`: what was read; `before`: what the controls showed before taking it
+    /// (nil if values were still to go); `sent`: the keys this change set, checked as sent instead.
+    mutating func readBack(ticket: Int, asSent: Bool, read p: [String: Any] = [:], before c: Controls? = nil,
+                           sent: Set<String> = [], at now: Date) {
         // Not as sent: the answer that confirmed its scene may not have been its own.
         if !asSent { forgetConfirmed(by: ticket) }
+        // Pushes aren't taken while a change waits, so another device's change meanwhile shows only
+        // here: a scene, speed or brightness this change didn't set and the controls didn't show.
+        if let c {
+            func num(_ k: String) -> Int? { (p[k] as? NSNumber)?.intValue }
+            let elsewhere = (!sent.contains("sceneId") && num("sceneId").map { $0 != (c.sceneId ?? 0) } == true)
+                || (!sent.contains("speed") && !c.speedOwed && c.sceneId != nil && num("speed").map { $0 != c.speed } == true)
+                || (!sent.contains("dimming") && num("dimming").map { $0 != c.dimming } == true)
+            if elsewhere { unjudge() }
+        }
         echoUntil = now.addingTimeInterval(Double(echoFade) / 1000 + 3)
     }
 
@@ -252,7 +266,8 @@ struct SceneTracker {
     }
 
     /// Awake in the background (a tick each second while it is): suspended since it was last
-    /// (the ticks stopped), pushes may have been missed.
+    /// (the ticks stopped for over 2.5 s: a shorter gap can't be told from a late tick), pushes
+    /// may have been missed.
     mutating func awake(at now: Date) {
         guard let at = awakeAt else { return }
         if now.timeIntervalSince(at) > 2.5 { pushesMissed() }

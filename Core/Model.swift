@@ -1562,11 +1562,11 @@ final class Model {
         case nil:
             return allowed
         case .storedScene?:
-            note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't played faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting)"
+            note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting)"
         case .unknownScene?:
             note = pushesUnseen
-                ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't played faster from here: start it again with that speed to be asked first"
-                : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't played faster from here: start the scene again to play it faster"
+                ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
+                : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
         case .flashes(let scene)?:
             note = "Any faster and “\(scene.name)” flashes quickly. To play it faster, start it again with that speed (from a preset, say), to be asked first"
         }
@@ -1856,7 +1856,7 @@ final class Model {
             speedOwed = false // was for the scene before; this one starts at its own
         case let .custom(id, s):
             guard library.customScene(id) != nil else {
-                status = "That custom scene has been deleted"
+                status = "That custom scene no longer exists"
                 return false
             }
             mode = .scene
@@ -1866,7 +1866,7 @@ final class Model {
             speedOwed = false // was for the scene before; this one starts at its own
         case let .customCCT(id, k):
             guard let found = library.scale(id), let ch = found.scale.channels(at: k) else {
-                status = "That CCT scale has been deleted"
+                status = "That CCT scale no longer exists"
                 return false
             }
             if let mac = chosenMAC, found.mac == mac.lowercased() {
@@ -2080,7 +2080,8 @@ final class Model {
             startIfSaved()
             return
         }
-        // Pushes sent while it was suspended are lost, however short a time (noteAwake).
+        // Pushes sent while it was suspended are lost (noteAwake tells a gap of over 2.5 s; a
+        // shorter one can't be told from a late tick).
         noteAwake()
         stopAwakeTicks()
         // Already on its way (just launched, say); a connect left hanging by a suspension is redone.
@@ -2366,7 +2367,7 @@ final class Model {
         if unknown || cut {
             let why = cut && !unknown ? Self.timeRanOut : message
             settle(ticket, .notKnown(why))
-            status = why
+            status = BulbReasons.statusLine(why)
             // How the light is, as it may or may not have taken it (a fresh connection reads it
             // itself). A switch is kept as asked until that says (or fails to: put back then).
             if unknown { pilotSwitches = false } else {
@@ -2376,7 +2377,7 @@ final class Model {
             return
         }
         refusal = message
-        status = message
+        status = BulbReasons.statusLine(message)
         settle(ticket, .notAnswered(message))
         if pilotSwitches { // it was to switch the bulb: as far as we know, it didn't
             isOn = powerBefore
@@ -2422,7 +2423,8 @@ final class Model {
     /// (counted from when it was asked). Taken by the next change.
     @ObservationIgnored var changeDeadline: Date?
 
-    private func verify(_ result: [String: Any]) {
+    /// `before`: what the controls showed before taking the read (nil if values were still to go).
+    private func verify(_ result: [String: Any], before: SceneTracker.Controls?) {
         var diffs: [String] = []
         for key in lastPilot.keys.sorted() {
             let want = lastPilot[key]!
@@ -2435,7 +2437,8 @@ final class Model {
             diffs.append("state \(want ? "on" : "off")→\(got ? "on" : "off")")
         }
         // Not as sent: the answer that confirmed its scene may not have been its own.
-        sceneTracker.readBack(ticket: ticket, asSent: diffs.isEmpty, at: .now)
+        sceneTracker.readBack(ticket: ticket, asSent: diffs.isEmpty, read: result, before: before,
+                              sent: Set(lastPilot.keys), at: .now)
         // Already settled (as not known: its speed cut off by a fresh connection): nothing to say.
         guard results[ticket] == nil else { return }
         mismatch = diffs.isEmpty ? nil : "Bulb didn't apply: " + diffs.joined(separator: ", ")
@@ -2558,8 +2561,10 @@ final class Model {
                 pending = false
                 // The read-back says how the power is: a switch's lost replies mustn't undo it.
                 if result["state"] != nil { pilotSwitches = false }
+                // What the controls showed, to tell a change made elsewhere while pushes weren't taken.
+                let before = unsent.isEmpty && !sendScheduled ? trackedControls : nil
                 applyPilot(result)
-                verify(result) // (its echo from now: SceneTracker.readBack)
+                verify(result, before: before) // (its echo from now: SceneTracker.readBack)
             } else {
                 // Compared (not after a refusal) before the controls take it.
                 let quiet = sceneTracker.read(result, controls: trackedControls, at: .now)
@@ -2622,7 +2627,12 @@ final class Model {
     }
 
     private func applyPilot(_ p: [String: Any]) {
-        func num(_ k: String) -> Double? { (p[k] as? NSNumber)?.doubleValue }
+        // Pushes come from anyone on the network: a number no bulb sends is dropped, as Int() of
+        // a huge one would crash.
+        func num(_ k: String) -> Double? {
+            guard let v = (p[k] as? NSNumber)?.doubleValue, v.isFinite, abs(v) < 100_000 else { return nil }
+            return v
+        }
         if let m = p["mac"] as? String { mac = m }
         if let s = p["state"] as? Bool {
             isOn = s
@@ -2666,7 +2676,7 @@ final class Model {
         }
         // pywizlight: extRange (older firmware), else cctRange [min, …, max]
         if let range = (result["extRange"] ?? result["cctRange"]) as? [NSNumber],
-           let lo = range.first?.doubleValue, let hi = range.last?.doubleValue, lo < hi {
+           let lo = range.first?.doubleValue, let hi = range.last?.doubleValue, lo < hi, lo > 0, hi < 100_000 {
             tempRange = lo...hi
         }
     }

@@ -219,7 +219,7 @@ extension Model {
                 Task {
                     let run = await Scripting.run(.preset(preset.id.uuidString), confirmed: true,
                                                   askedAbout: .preset(preset, scene: scene), on: self)
-                    if let error = run.error { status = error.message }
+                    if let error = run.error { status = BulbReasons.statusLine(error.message) }
                 }
             }
         } else {

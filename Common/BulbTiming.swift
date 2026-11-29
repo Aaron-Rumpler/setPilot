@@ -16,6 +16,11 @@ enum BulbTiming {
 
 /// Why something didn't go, worded the same wherever it's said (the runner, widgets, the watch).
 enum BulbReasons {
+    /// One of these (written as sentences for scripts) as a status line, which has no final stop.
+    static func statusLine(_ reason: String) -> String {
+        reason.hasSuffix(".") ? String(reason.dropLast()) : reason
+    }
+
     /// The device the bulb is controlled from (the watch's iPhone, for the watch).
     private static var device: String {
         #if os(macOS)

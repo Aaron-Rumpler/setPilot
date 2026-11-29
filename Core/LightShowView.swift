@@ -272,7 +272,7 @@ private struct LightShowScreen: View {
                                     flashes: player.showFlashes, unknown: player.showFlashesUnknown) {
                         // The show asked about, not another opened meanwhile (a Handoff, say).
                         guard player.opened == opened else {
-                            player.error = "Another show was opened while asking: press Play again."
+                            player.error = "Another show was opened while asking: press Play again"
                             return
                         }
                         player.play() // play, whatever it's doing by now

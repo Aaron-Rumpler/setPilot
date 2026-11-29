@@ -5,14 +5,14 @@ extension View {
     /// A window that's as tall as its content at most and scrolls below that: it opens showing
     /// everything (the ideal), can be made shorter down to `minimum`, and no taller than the
     /// content. With `.windowResizability(.contentSize)` the window takes these as its limits.
-    /// `content` is the measured content height (nil until measured: no limit yet).
+    /// `content` is the measured content height (nil until the first measurement: no limit yet).
     ///
     /// The window shrinks with the content by itself (its limit comes down), but doesn't grow
     /// back: so if it was showing everything, it's made taller to keep doing so.
     func windowHeight(content: CGFloat?, minimum: CGFloat) -> some View {
         let full = content.map { $0.rounded(.up) }
-        // Not measured (macOS 14 can't measure a scrolling Form): no limits here, so the content's
-        // own size sets the window's, as it did before it could scroll.
+        // Not measured yet (the first layout pass): no limits here, so the content's own size sets
+        // the window's until it is.
         return frame(minHeight: full.map { min($0, minimum) }, idealHeight: full, maxHeight: full)
             .modifier(GrowsWithContent(content: full))
     }

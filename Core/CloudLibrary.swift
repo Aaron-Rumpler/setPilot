@@ -944,8 +944,8 @@ final class CloudLibrary {
             return false
         }
         guard accountChanges == changes else { return false }
-        if let last = UserDefaults.standard.string(forKey: Self.accountUserKey), last != user.recordName {
-            _ = Self.noteUser(user)
+        // (Noted even when none was, so a later switch while closed is told.)
+        if Self.noteUser(user) {
             accountChanges += 1
             switchedAccounts()
             return false
@@ -988,8 +988,15 @@ final class CloudLibrary {
         return true
     }
 
-    /// The steps of reconcile, from what was just read.
+    /// The steps of reconcile, from what was just read. Settled: a household step that couldn't
+    /// be done before has gone through, so it isn't said any more.
     private func settle(_ seen: Seen, changes: Int) async -> Bool {
+        let settled = await settleSteps(seen, changes: changes)
+        if settled { householdProblem = nil }
+        return settled
+    }
+
+    private func settleSteps(_ seen: Seen, changes: Int) async -> Bool {
         guard let read = await established(seen, changes: changes), var state = read.state, saved.switchPending != true else { return false }
         // (The Control zone is there now: pushes when the account's state changes.)
         if !controlSubscribed { subscribeToControl() }
@@ -2314,6 +2321,7 @@ final class CloudLibrary {
         progress.leftHousehold = false
         progress.householdQuestion = nil
         forgetRole()
+        householdProblem = nil // the household step was the account's
         status = "Not signed in to iCloud"
         // Keep what's here, or remove it.
         progress.signedOut = true
@@ -2348,8 +2356,13 @@ final class CloudLibrary {
     /// follows the account to where it is now, with what's changed here since (reconcile).
     private func signedIn() {
         progress.signedOut = false // moot: signed back in
-        guard saved.switchPending != true else { return }
+        // Signed in even with another Apple ID's question still to answer: its answer's reconcile
+        // mustn't wait for a sign-in that has already come.
         saved.signedOut = nil
+        guard saved.switchPending != true else {
+            persist()
+            return
+        }
         saved.verify = true
         holdSends()
         persist()
@@ -2375,6 +2388,7 @@ final class CloudLibrary {
         controlSubscribed = false
         gone = nil
         outdated = false
+        householdProblem = nil // the last account's
         askedAbout = nil
         forgetRole()
         progress.leftHousehold = false
@@ -2434,7 +2448,10 @@ final class CloudLibrary {
             default: break
             }
         }
-        return "iCloud: \(error.localizedDescription)"
+        // A status line, and in brackets in notices: no final stop.
+        var text = error.localizedDescription
+        while text.hasSuffix(".") || text.hasSuffix(" ") { text.removeLast() }
+        return "iCloud: \(text)"
     }
     #endif
 }
@@ -2636,7 +2653,7 @@ struct HouseholdRows: View {
             }
         } else if progress.sortingOut || !progress.roleKnown {
             // Not offered until it's known this account isn't in a household or sharing already.
-            LabeledContent("Library", value: progress.sortingOut ? "Sorting out where this device's library goes" : "Checking iCloud…")
+            LabeledContent("Library", value: progress.sortingOut ? "Working out where this device's library goes…" : "Checking iCloud…")
                 .modifier(Refreshing(scenePhase: scenePhase, household: progress.household))
         } else {
             ShareLink(item: HouseholdShare(existing: progress.ownShare), preview: SharePreview("setPilot Library")) {
