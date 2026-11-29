@@ -82,8 +82,8 @@ final class CloudLibrary {
         var mac: String? = nil
     }
 
-    /// An item's content as changed here, and when (Saved.changedHere).
-    private struct ChangeStamp: Codable {
+    /// An item held here (Saved.held): its content as held, and when it last changed.
+    private struct ChangeStamp: Codable, Equatable {
         var hash: Data
         var at: Date
     }
@@ -95,245 +95,121 @@ final class CloudLibrary {
         var deleting: Set<String> = []
         /// The library has been offered to iCloud since the last account change.
         var seeded = false
-        /// A household library shared with this account (iCloud sharing), synced instead of its own.
-        var shared: SharedZone?
         /// iCloud is now another Apple ID and the question about this device's library is still
         /// open: nothing is offered to the account until it's answered (kept over a relaunch).
         var switchPending: Bool?
         /// iCloud's versions this build can't read (from a newer build), by record name: neither
         /// taken nor overwritten nor deleted here, and tried again at launch (after an update).
         var unreadable: [String: Item]?
-        /// How the account joined a household, as the device that joined left it in the account's
-        /// own library (HouseholdJoin): for this device to join it too, without losing what it has
-        /// that the other didn't, or bringing back what's been removed since.
-        var householdJoin: HouseholdJoin?
-        /// A household found that the question about joining it is waiting on (HouseholdQuestion),
-        /// and since when.
-        var pendingHousehold: SharedZone?
-        var pendingAskedAt: Date?
-        /// Back in the account's own library after leaving a household: it becomes what's here,
-        /// everything else in it removed, once fetched (ReplacePlan).
-        var replacing: ReplacePlan?
-        /// When this device went into the household it's in, and last fetched it in full.
-        var joinedAt: Date?
-        var householdFetched: Date?
-        /// This device's leave of a household, under way (resumed at launch until it's through).
-        var leaving: HouseholdLeave?
-        /// No longer in a household (its owner stopped sharing, or removed this account), and the
-        /// question of keeping a copy or starting fresh is open (kept over a relaunch).
-        var leftQuestion: Membership?
-        /// What's here to go to the library this device is going to (by record name, with when it
-        /// changed), when its meta isn't that library's: the rest here goes, and nothing is sent
-        /// until it's decided (after leaving a household, or signing back in).
-        var newHere: [String: Date]?
-        /// Signed out: what was here as synced then (record name, content hash), and the household
-        /// it was in, if any. Signing back in, only what's changed since is new.
-        var signedOut: SignedOut?
-        /// Signed back in: where this device was, while it's worked out where it goes (lookUpHousehold).
-        var returning: SignedOut?
-        /// Left elsewhere, starting fresh, and asked whether to keep what's only here (asked again
-        /// at launch until it's answered).
-        var askingFresh: Bool?
-        /// The library's items deleted here while it was settling: deleted where it goes too.
-        var deletedHere: Set<String>?
-        /// The held items' content as held (a change to one stamps it afresh).
-        var heldHashes: [String: Data]?
-        /// A household joined here (accepted), still to be gone through (finished at launch).
-        var joiningTo: JoinIntent?
-        /// Households to leave still (joining another, the old one couldn't be left then).
-        var toLeave: [SharedZone]?
-        /// When each was noted: one the account has joined again since isn't left. (One noted by
-        /// a build before this, with no date, is.)
-        var toLeaveSince: [SharedZone: Date]?
-        /// The join of each the join record had as known here when it was noted: another there
-        /// now is a rejoin. (Not known, or noted by a build before this: by when it was noted.)
-        var toLeaveJoins: [SharedZone: UUID]?
-        /// Leave records written for joins that didn't go through, still to withdraw (kept until
-        /// they are: a device in one of those households would follow it). Tried again by checkHousehold.
-        var withdrawing: [LeaveWithdrawal]?
-        /// Library items changed here while settling (nothing's sent then): to what, and when, so
-        /// what goes up later is stamped when it was changed (unsentHere).
-        var changedHere: [String: ChangeStamp]?
-        /// The attempts of this device's leave records for its membership (HouseholdLeave.attempt),
-        /// each kept from before it's saved: any found in the record later is this device's leave
-        /// to finish (a retry's save can fail after an earlier one went through). Cleared only
-        /// when the membership ends.
-        var leaveAttempts: Set<UUID>?
-        /// Builds that kept only the latest attempt: taken into `leaveAttempts` at launch.
-        var leaveAttempt: UUID?
-        /// This device's leave, finished: marked done in its record once the copy's gone up.
-        var confirmLeave: HouseholdLeave?
-        /// Put out of the household by this account itself (an administrator's Remove Me): asked as leaving.
+        /// The library what's here is synced with (`meta` is of it), and the account's epoch then.
+        /// Nil: none yet (a first launch, another Apple ID, or removed on signing out), so all
+        /// that's here is new to wherever the account is.
+        var base: Base?
+        /// The account's state as last read (AccountState): where its library is now.
+        var account: AccountState?
+        /// What's here that the library doesn't have, and the question about it is open (by
+        /// record name): not sent, and not replaced by the library's, until it's answered.
+        var held: [String: ChangeStamp]?
+        /// A household accepted here, its join not written to the account's state yet (finished
+        /// at launch, or by Sync Now).
+        var joining: JoinIntent?
+        /// No longer in the household the account's state says it's in (its owner stopped sharing,
+        /// or removed this account), and keeping a copy or starting fresh isn't answered yet.
+        var removed: Bool?
+        /// That was this account taking itself out here (an administrator's Remove Me): asked as leaving.
         var leftSelf: Bool?
+        /// A household the account has accepted and not joined, which the question about joining
+        /// it is waiting on (HouseholdQuestion.noRecord).
+        var pendingHousehold: SharedZone?
+        /// Signed out of iCloud. What was synced stays known (`meta`), so on signing back in
+        /// only what's changed since is new.
+        var signedOut: SignedOut?
+        /// Signed back in: nothing's sent until the account's state has been read again (it may
+        /// have changed household meanwhile).
+        var verify: Bool?
+        /// The answer to "iCloud is now another Apple ID", for when the account's library is known.
+        var arrival: AccountChoice?
+        /// This device is bringing the last library's items to the new one (AccountState.seeded
+        /// is set once they've all gone up).
+        var seeding: Seeding?
+        /// A switch of library kept here, the library's items not yet cut down to what it keeps
+        /// (the app quit in between): done at launch. Its value: whether data this build can't
+        /// read stays.
+        var finishSwitch: Bool?
     }
 
-    /// Left in the account's own library by the device that joined a household: which, how, and
-    /// the library as it was then (record name, when last changed). The account's other devices
-    /// join it too, adding only what they have that's new since (not on that list, or changed
-    /// after): automatically if it was joined adding, asking if it was joined replacing. What's on
-    /// the list is never added again, so what's been removed from the household since stays so.
-    struct HouseholdJoin: Codable, Equatable {
-        var zone: SharedZone
-        var addMine: Bool
-        var items: [String: Date]
-        /// This join's own (a rejoin of the same household is another). Nil in records from
-        /// builds before it.
-        var joinID: UUID? = nil
-        /// When it was joined.
-        var at: Date? = nil
-        /// The household's been left: the record's kept, marked so, rather than deleted (read as
-        /// no join record). Nil in records from builds before it.
-        var left: Bool? = nil
+    /// What a development build kept, of its household: dropped (households hadn't shipped).
+    private struct Legacy: Decodable {
+        var shared: SharedZone?
     }
 
-    /// A join under way (Saved.joiningTo): the household, how, and the ones to leave for it.
+    /// A library: the account's own (a zone of its private database, by name), or a household's.
+    enum Home: Codable, Hashable {
+        case own(String)
+        case household(SharedZone)
+    }
+
+    /// A library as of one epoch of the account (Saved.base).
+    struct Base: Codable, Equatable {
+        var home: Home
+        var epoch: Int
+    }
+
+    /// Where the account's library is: one record in a zone of its own in the private database
+    /// (Control), the only thing its devices coordinate through. Every join or leave is one
+    /// save of it over the version read (so of two devices, the first wins and the other
+    /// follows), and says all a device needs however long it was away: it compares its own
+    /// `Saved.base` with this, and never needs what happened in between.
+    struct AccountState: Codable, Equatable {
+        /// One more with every join or leave.
+        var epoch: Int
+        var home: Home
+        /// The library before this one.
+        var previous: Home? = nil
+        /// The last library's items come along (joined adding, or left keeping a copy); not
+        /// (joined replacing, or left starting fresh).
+        var carry = true
+        /// They've gone up, from a device that had them. Until then every device that has
+        /// them brings all of them (the one that chose may never get to).
+        var seeded = true
+        /// The latest epoch that didn't carry. A device whose base is older may have items that
+        /// were left behind then: it asks about them, rather than adding them.
+        var discardEpoch = 0
+        /// The newest change (iCloud's time) the device that brought the items had of the last
+        /// library: the others bring what they have that's newer.
+        var prevAsOf: Date? = nil
+        /// Households the account has left: any of its devices leaves one still listed.
+        var left: [SharedZone] = []
+    }
+
+    /// A join under way (Saved.joining): the household, how, and the account's epoch it's to follow.
     struct JoinIntent: Codable, Equatable {
         var household: SharedZone
         var addMine: Bool
-        var leaving: [SharedZone]
-        /// The account's other devices have been told (the leave records and the join record
-        /// written): only the leaving and switching are left.
-        var told: Bool? = nil
-        /// Joined from the account's own library (not from a household): what's here is its.
-        var fromOwn: Bool? = nil
-        /// Written into the leave records the telling writes (HouseholdLeave.attempt): if the join
-        /// doesn't go through, only those are withdrawn, not another device's leave for the same
-        /// household. Nil in joins noted by builds before it.
-        var attempt: UUID? = nil
+        var epoch: Int
     }
 
-    /// Leave records to withdraw (Saved.withdrawing): those for joining `household`, of the
-    /// households in `zones`, that `attempt` wrote (nil: a join noted by a build before attempts,
-    /// any for it).
-    struct LeaveWithdrawal: Codable, Equatable {
-        var household: SharedZone
-        var attempt: UUID?
-        var zones: [SharedZone]
+    /// Saved.seeding: for which epoch, and the newest change this device had of the last library.
+    struct Seeding: Codable {
+        var epoch: Int
+        var asOf: Date?
     }
 
-    /// A household membership of this device: which, the join it was (if known), and since when.
-    struct Membership: Codable, Equatable {
-        var zone: SharedZone
-        var joinID: UUID?
-        var joinedAt: Date?
-        /// When this device last fetched it in full.
-        var fetchedAt: Date? = nil
-        /// Asked about where a chain of leaves ended (the account put out of a household it went
-        /// on to from another device): this device was never in it, so has no copy of it.
-        var joinedElsewhere: Bool? = nil
-    }
-
-    /// How a household was left, for the account's other devices (a record in its own library,
-    /// written by the device it was left on before anything else happens): what became of it.
-    /// The others follow: back to the own library keeping only what they hadn't sent (merged in
-    /// after `keep`; asked about after `fresh`), or on to the household `joined` instead.
-    struct HouseholdLeave: Codable, Equatable {
-        enum Mode: Codable, Equatable { case keep, fresh, joined(SharedZone) }
-        var zone: SharedZone
-        var joinID: UUID?
-        var mode: Mode
-        var at: Date
-        /// When the copy (`keep`) was last fetched in full: what the others changed after it
-        /// may not be in it, so they bring that too.
-        var copyAsOf: Date? = nil
-        /// When the account joined it: the own library changed after that is the account's
-        /// devices' that didn't follow (kept when it becomes the copy).
-        var joinedAt: Date? = nil
-        /// Left for another household (`joined`): whether it was joined adding.
-        var addMine: Bool? = nil
-        /// This attempt's own, kept on the device that writes it before the save: a save that
-        /// looked failed but went through is that device's to finish, not another's to follow.
-        /// Nil in records from builds before it.
-        var attempt: UUID? = nil
-        /// The copy (`keep`) has gone up to the own library. Until it has, the others bring
-        /// everything they have (as if `copyAsOf` were nil): it may never be made.
-        var done: Bool? = nil
-        /// Written by a device that was never in it (Membership.joinedElsewhere): what it kept
-        /// isn't a copy of it, so it's offered as oldest and what the others bring wins.
-        var noCopy: Bool? = nil
-
-        /// Own-library records last changed before this are from before the household (the
-        /// leaving device removes them): a little after the join, which syncs what's here just
-        /// before it; with no join time, a little before the leave, as the others send theirs after it.
-        var cutoff: Date {
-            joinedAt.map { min($0.addingTimeInterval(120), at.addingTimeInterval(-120)) } ?? at.addingTimeInterval(-120)
-        }
-
-        var isJoin: Bool {
-            switch mode {
-            case .joined: true
-            default: false
-            }
-        }
-
-        /// Whether it's the end of `membership` (the same join; with none known, since it began,
-        /// allowing for clocks a little apart).
-        func ends(_ membership: Membership) -> Bool {
-            guard zone == membership.zone else { return false }
-            if let a = joinID, let b = membership.joinID { return a == b }
-            // Left for the same household (put out of it, and joined again): not the end of a
-            // membership that began with that join, or after it.
-            if case .joined(let target) = mode, target == zone, let began = membership.joinedAt, began >= at { return false }
-            return at > (membership.joinedAt ?? .distantPast).addingTimeInterval(-300)
-        }
-    }
-
-    /// The own library becoming what's here after leaving a household: records in it not named
-    /// here are removed, and what's here wins over what's there.
-    struct ReplacePlan: Codable {
-        var keep: Set<String>
-        /// Only records last changed before the leave: the account's other devices may already
-        /// be sending theirs (following it), which stay.
-        var before: Date?
-        /// What the copy's stamped with: when each item last changed in the household (so the
-        /// later change wins, whichever device made it); the leave's time for any without.
-        var stamp: Date? = nil
-        var stamps: [String: Date]? = nil
-        /// Names the household had (the join record's): removed from the own library whatever
-        /// their date, unless they're here.
-        var householdHad: Set<String>? = nil
-        /// Following another device's leave: what its plan removes is only left out here (not
-        /// taken in the meantime, before that device has removed it), not removed from here.
-        var skipOnly: Bool? = nil
-    }
-
-    /// What was here when signed out (Saved.signedOut).
+    /// Saved.signedOut.
     struct SignedOut: Codable {
-        var membership: Membership?
-        var hashes: [String: Data]
-        /// Signed back in: what was here then and isn't now (deleted while signed out).
-        var gone: Set<String>? = nil
-        /// Asked (left fresh elsewhere) whether to keep these, and not answered yet (with their
-        /// content then).
-        var heldFresh: [String: Date]? = nil
-        var heldHashes: [String: Data]? = nil
         /// The keep-or-remove question's been answered (asked again at launch until it is).
         var answered: Bool? = nil
-        /// Put out of the household by this account itself (Saved.leftSelf): asked as leaving.
-        var leftSelf: Bool? = nil
     }
 
-    /// A join about to be accepted, noted first (a record in the account's own library): until the
-    /// join record says it's been joined, another device with that household still to leave
-    /// doesn't leave it meanwhile (checkHousehold).
-    struct JoinMarker: Codable {
-        var zone: SharedZone
-        var at: Date
-    }
+    private static let stateRecordType = "AccountState"
+    private static let stateRecordName = "accountState"
+    private static let controlZone = CKRecordZone.ID(zoneName: "Control", ownerName: CKCurrentUserDefaultName)
+    /// The account's first own library's zone. A later one (after leaving a household) is a new
+    /// zone, "Library-" and a UUID: never the old one changed in place.
+    private static let firstZone = "Library"
 
-    private static let joinRecordType = "HouseholdJoin"
-    private static let joinRecordName = "householdJoin"
-    private static let joiningRecordType = "HouseholdJoining"
-    private static let joiningRecordName = "householdJoining"
-    private static let leaveRecordType = "HouseholdLeave"
-    /// What a leave record written for a join that didn't go through says it's of (withdrawLeaves):
-    /// no household, so it's the end of no membership, to any build.
-    private static let noHousehold = SharedZone(zoneName: "", ownerName: "")
-    /// Each household's leave record has a name of its own (a later household's doesn't replace
-    /// it, for a device still in this one); a hash, as record names aren't encrypted.
-    private static func leaveRecordName(_ zone: SharedZone) -> String {
-        let digest = SHA256.hash(data: Data("setPilot household \(zone.ownerName) \(zone.zoneName)".utf8))
-        return "householdLeave." + digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    private static func isLibrary(_ zoneName: String) -> Bool {
+        zoneName == firstZone || zoneName.hasPrefix(firstZone + "-")
     }
 
     struct SharedZone: Codable, Hashable {
@@ -341,16 +217,33 @@ final class CloudLibrary {
         var ownerName: String
     }
 
-    private static let ownZone = CKRecordZone.ID(zoneName: "Library", ownerName: CKCurrentUserDefaultName)
+    private static func zone(of home: Home) -> CKRecordZone.ID {
+        switch home {
+        case .own(let name): CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName)
+        case .household(let zone): CKRecordZone.ID(zoneName: zone.zoneName, ownerName: zone.ownerName)
+        }
+    }
+
+    /// The household library this device syncs, if it's one.
+    private var sharedZone: SharedZone? {
+        if case .household(let zone)? = saved.base?.home { return zone }
+        return nil
+    }
+
+    /// The account's own library's zone (as far as this device knows; the first, if it's in a household).
+    private var ownZone: CKRecordZone.ID {
+        if case .own(let name)? = (saved.account?.home ?? saved.base?.home) { return CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName) }
+        return CKRecordZone.ID(zoneName: Self.firstZone, ownerName: CKCurrentUserDefaultName)
+    }
+
     /// This account's library, or the household's it has joined.
     private var zoneID: CKRecordZone.ID {
-        saved.shared.map { CKRecordZone.ID(zoneName: $0.zoneName, ownerName: $0.ownerName) } ?? Self.ownZone
+        saved.base.map { Self.zone(of: $0.home) } ?? CKRecordZone.ID(zoneName: Self.firstZone, ownerName: CKCurrentUserDefaultName)
     }
     private var container: CKContainer { CKContainer(identifier: Self.containerID) }
     private var engine: CKSyncEngine?
     /// The engine was made without saved state, and hasn't reported an account change yet.
     private var engineFresh = false
-    private var householdLookup: Task<HouseholdLookup, Never>?
     /// Account changes so far (sign in, out, another Apple ID), to tell one happened during a wait.
     private var accountChanges = 0
     private var saved = Saved()
@@ -366,6 +259,19 @@ final class CloudLibrary {
     /// and as iCloud's are put in): one gone since was deleted here, so not kept from deletion
     /// as a bulb's scales this build can't read are (undecodedHere).
     private var scalesSeen: Set<String> = []
+    /// The account's state is being read or written (reconcile, a join, a leave): one at a time.
+    private var working = false
+    /// Asked for again while it was (done once more after).
+    private var again = false
+    /// The account's state couldn't be read (offline, say): tried again after the next fetch.
+    private var due = false
+    /// When it was last read (not again straight away, on coming back to the app).
+    private var looked: Date?
+    /// The account's state is a newer setPilot's, which this build can't read: nothing's sent
+    /// until this one's updated (said once).
+    private var outdated = false
+    /// The accepted household last asked about (not again until the next launch, after Not Now).
+    private var askedAbout: SharedZone?
 
     private static var fileURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -380,45 +286,42 @@ final class CloudLibrary {
         self.model = model
         if let data = try? Data(contentsOf: Self.fileURL), let s = try? JSONDecoder().decode(Saved.self, from: data) {
             saved = s
+            // A development build's, in a household as those kept it: dropped, and found again
+            // from the account's state.
+            if s.base == nil, (try? JSONDecoder().decode(Legacy.self, from: data))?.shared != nil { saved = Saved() }
         }
-        if let attempt = saved.leaveAttempt {
-            saved.leaveAttempts = (saved.leaveAttempts ?? []).union([attempt])
-            saved.leaveAttempt = nil
+        // Synced before households (the account's first own library): that's where it is.
+        if saved.base == nil, saved.seeded || !saved.meta.isEmpty { saved.base = Base(home: .own(Self.firstZone), epoch: 1) }
+        // A switch of library the app quit part way through: what it doesn't keep goes now.
+        if let adding = saved.finishSwitch {
+            dropAllHere { saved.meta[$0] == nil && saved.held?[$0] == nil }
+            if !adding {
+                applying = true
+                model.library.takeFromCloud { $0.forgetUnreadable() }
+                applying = false
+            }
+            saved.finishSwitch = nil
+            persist()
         }
         makeEngine()
         noteScalesSeen()
         if saved.switchPending == true {
             progress.accountSwitched = true
-        } else if settling {
-            // Where this device's library goes is still being worked out (below): nothing offered.
+        } else if waiting {
+            // Where this device's library goes is still being worked out (reconcile): nothing offered.
         } else if !saved.seeded {
             seed()
         } else {
             requeueUnsent()
         }
         retryUnreadable()
-        if saved.askingFresh == true, let held = saved.newHere, saved.switchPending != true {
-            if held.isEmpty {
-                switchKeeping([:], to: nil, adding: false) // nothing left to ask about (deleted before the relaunch)
-            } else {
-                progress.householdQuestion = .leftFresh(held.count)
-                Self.showQuestion()
-            }
-        }
-        // (Not while a join that answers it is part way: resumeJoin finishes that, or asks again
-        // if it isn't there.)
-        if saved.leftQuestion != nil, saved.joiningTo == nil {
-            progress.leftSelf = saved.leftSelf == true
-            progress.leftElsewhere = saved.leftQuestion?.joinedElsewhere == true
-            progress.leftHousehold = true // asked again (checkHousehold may find it answered elsewhere)
-            Self.showQuestion()
+        if saved.signedOut == nil, saved.switchPending != true {
+            if saved.held != nil { askHeld() }
+            if saved.removed == true { askRemoved() }
         }
         updateProgress()
         if let note = saved.signedOut, note.answered != true { progress.signedOut = true }
-        Task {
-            await checkHousehold()
-            await findHousehold()
-        }
+        Task { await reconcile() }
         #endif
     }
 
@@ -427,75 +330,27 @@ final class CloudLibrary {
         #if WIZ_ICLOUD
         // (After this change is worked out, which tells a deletion here by the last look.)
         defer { if kind == .cctScale { noteScalesSeen() } }
-        guard let engine, !applying else { return }
-        // Holding what's only here for where it goes: a change here is one of those too (a
-        // deletion takes it out).
-        if let held = saved.newHere {
-            let now = current(kind)
-            let prefix = kind.rawValue + "."
-            let names = Set(now.keys.map { Self.recordName(kind, $0) })
-            var updated = held
-            for name in held.keys where name.hasPrefix(prefix) && !names.contains(name) { updated[name] = nil }
-            for (id, item) in now {
-                let name = Self.recordName(kind, id)
-                let hash = Self.hash(item)
-                // Already held: as of now if it's this one that changed, so it's the latest.
-                if updated[name] != nil {
-                    if saved.heldHashes?[name] != hash {
-                        updated[name] = .now
-                        saved.heldHashes = (saved.heldHashes ?? [:]).merging([name: hash]) { $1 }
-                    }
-                    continue
-                }
-                // The library's, as fetched (and not changed here since): not this device's.
-                if let meta = saved.meta[name], meta.hash == hash { continue }
-                // Signed back in, what's still as it was at signing out isn't new.
-                if let back = saved.returning, back.hashes[name] == hash { continue }
-                updated[name] = .now
-                saved.heldHashes = (saved.heldHashes ?? [:]).merging([name: hash]) { $1 }
-            }
-            saved.newHere = updated
-            // (Parked on the own library for a household: what's deleted here isn't the household's.)
-            if !parked { noteDeletions(kind, now) }
-            // Signed back in: what was here then and is deleted now goes too.
-            if let back = saved.returning {
-                let kept = undecodedHere(kind)
-                let deleted = back.hashes.keys.filter { $0.hasPrefix(prefix) && !names.contains($0) && !kept.contains($0) }
-                if !deleted.isEmpty { saved.returning?.gone = (back.gone ?? []).union(deleted) }
-            }
-            persist()
-            return
-        }
-        guard !settling else {
-            // Changes are worked out later (from their content), stamped as of now if their
-            // content's new; deletions are noted now.
-            // (Signed out, or back in and not yet settled: against what was synced at signing out,
-            // as what was synced is forgotten then.)
-            let note = saved.signedOut ?? saved.returning
-            let now = current(kind)
-            for (id, item) in now {
-                let name = Self.recordName(kind, id)
-                let hash = Self.hash(item)
-                let synced = note != nil ? note?.hashes[name] : saved.meta[name]?.hash
-                guard synced != hash, saved.changedHere?[name]?.hash != hash else { continue }
-                saved.changedHere = (saved.changedHere ?? [:]).merging([name: ChangeStamp(hash: hash, at: .now)]) { $1 }
-            }
-            noteDeletions(kind, now)
-            persist()
-            return
-        }
+        // (With no library yet, all that's here is new to it anyway: nothing to note.)
+        guard let engine, !applying, saved.base != nil else { return }
+        // Not being synced just now (signed out, or the account's elsewhere): only noted, as
+        // unsent, with when. It goes up when this is back (requeueUnsent), or with what's here
+        // to wherever the account is now (follow).
+        let sending = !waiting
         // Not offered to iCloud since its data was deleted: everything goes, not just this kind.
-        guard saved.seeded else {
-            if saved.switchPending != true { seed() } // not before the question's answered
-            return
-        }
+        if sending, !saved.seeded { return seed() }
         var pending: [CKSyncEngine.PendingRecordZoneChange] = []
         let now = current(kind)
         let unreadable = saved.unreadable ?? [:]
+        var held = saved.held
         for (id, item) in now {
             let name = Self.recordName(kind, id)
             guard unreadable[name] == nil else { continue } // iCloud's is newer than this build
             let hash = Self.hash(item)
+            // Held (asked about): still held, as of now if it's changed.
+            if let was = held?[name] {
+                if was.hash != hash { held?[name] = ChangeStamp(hash: hash, at: .now) }
+                continue
+            }
             if var meta = saved.meta[name] {
                 if meta.mac != item.mac { meta.mac = item.mac; saved.meta[name] = meta }
                 guard meta.hash != hash || meta.order != item.order else { continue }
@@ -510,28 +365,27 @@ final class CloudLibrary {
             pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
         }
         let prefix = kind.rawValue + "."
+        // A held item deleted here: no longer one to ask about.
+        if let list = held {
+            let names = Set(now.keys.map { Self.recordName(kind, $0) })
+            for name in list.keys where name.hasPrefix(prefix) && !names.contains(name) { held?[name] = nil }
+        }
         let kept = undecodedHere(kind)
         for (name, meta) in saved.meta where name.hasPrefix(prefix) && now[meta.id] == nil && unreadable[name] == nil && !kept.contains(name) {
             saved.meta.removeValue(forKey: name)
             saved.deleting.insert(name)
             pending.append(.deleteRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
         }
-        guard !pending.isEmpty else { return }
-        engine.state.add(pendingRecordZoneChanges: pending)
+        let heldChanged = held != saved.held
+        saved.held = held
+        guard !pending.isEmpty || heldChanged else { return }
+        if sending { engine.state.add(pendingRecordZoneChanges: pending) }
         persist()
+        if heldChanged { askHeld(showing: false) }
         #endif
     }
 
     #if WIZ_ICLOUD
-    /// Library items of `kind` deleted here while settling: deleted where it goes too.
-    private func noteDeletions(_ kind: Kind, _ now: [String: Item]) {
-        let prefix = kind.rawValue + "."
-        let kept = undecodedHere(kind)
-        for (name, meta) in saved.meta where name.hasPrefix(prefix) && now[meta.id] == nil && saved.unreadable?[name] == nil && !kept.contains(name) {
-            saved.deletedHere = (saved.deletedHere ?? []).union([name])
-        }
-    }
-
     /// Record names of library items here this build can't decode (Library keeps them as they
     /// were): missing from `current`, but not deleted.
     private func undecodedHere(_ kind: Kind) -> Set<String> {
@@ -564,9 +418,6 @@ final class CloudLibrary {
         if let key, library.isUnparsed(key) {
             let prefix = kind.rawValue + "."
             names.formUnion(saved.meta.keys.filter { $0.hasPrefix(prefix) })
-            for hashes in [saved.returning?.hashes, saved.signedOut?.hashes] {
-                names.formUnion((hashes ?? [:]).keys.filter { $0.hasPrefix(prefix) })
-            }
         }
         return names
     }
@@ -575,78 +426,44 @@ final class CloudLibrary {
         scalesSeen = Set(current(.cctScale).keys.map { Self.recordName(.cctScale, $0) })
     }
 
-    /// Where this device's library goes is being worked out (signed out, signed back in, put out
-    /// of a household, or holding what's only here for where it goes): nothing's sent meanwhile.
-    private var settling: Bool {
-        saved.signedOut != nil || saved.returning != nil || saved.leftQuestion != nil || saved.newHere != nil || saved.leaving != nil
+    /// The library here isn't being synced just now: signed out (or back in, and the account's
+    /// state not read yet), another Apple ID not answered about, out of the household, or the
+    /// account's library is another than this device's (not followed yet). Changes here are
+    /// only noted meanwhile (localChanged), and nothing's sent.
+    private var waiting: Bool {
+        saved.signedOut != nil || saved.switchPending == true || saved.removed == true || saved.verify == true
+            || outdated || !atHome
     }
 
-    /// This device's own leave's plan (what's here becoming the copy), not one it follows.
-    private var ownPlan: ReplacePlan? {
-        saved.replacing?.skipOnly == true ? nil : saved.replacing
-    }
-
-    /// Holding what's only here on the account's own library for a household it's asked about
-    /// (following a join elsewhere): the own library's records aren't this device's to take meanwhile.
-    private var parked: Bool {
-        saved.newHere != nil && saved.pendingHousehold != nil && saved.shared == nil
+    /// This device's library is the account's (as last read; not read yet, its own first one is).
+    private var atHome: Bool {
+        guard let base = saved.base else { return false }
+        guard let account = saved.account else { return true }
+        return base == Base(home: account.home, epoch: account.epoch)
     }
     #endif
 
-    enum AccountChoice { case merge, keepHereOnly, replace }
+    enum AccountChoice: String, Codable { case merge, keepHereOnly, replace }
 
     /// The answer to "iCloud is now another Apple ID": add what's here to it, keep it on this
-    /// device only (until an item is changed), or replace it with that account's.
+    /// device only (until an item is changed), or replace it with that account's. Done once
+    /// it's known where that account's library is (its own, or a household's: follow).
     func resolveAccountSwitch(_ choice: AccountChoice) {
         progress.accountSwitched = false
         #if WIZ_ICLOUD
-        guard let model else { return }
+        guard saved.switchPending == true else { return }
         saved.switchPending = nil
-        // A household this account joined elsewhere, now it's answered: joined as answered.
-        defer { Task { await findHousehold(after: choice) } }
-        switch choice {
-        case .merge:
-            seed()
-        case .keepHereOnly:
-            markAllKnown()
-        case .replace:
-            _ = model
-            clearLibraryHere()
-            // Everything fetched afresh: what the account sent while the question was open is
-            // already marked as taken, and would otherwise never come back (or, missing here, be
-            // deleted from iCloud by the next change).
-            saved.meta = [:]
-            saved.deleting = []
-            saved.unreadable = nil
-            saved.state = nil
-            saved.seeded = true
-            persist()
-            makeEngine()
-            Task { try? await engine?.fetchChanges() }
-        }
+        saved.arrival = choice
+        persist()
+        Task { await reconcile() }
         #endif
     }
-
-    #if WIZ_ICLOUD
-    /// Everything here taken as already in iCloud, so nothing goes up unless it's changed here.
-    private func markAllKnown() {
-        for kind in Kind.allCases {
-            for (id, item) in current(kind) {
-                saved.meta[Self.recordName(kind, id)] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: .distantPast,
-                                                             orderModified: .distantPast, unsent: false, mac: item.mac)
-            }
-        }
-        saved.seeded = true
-        persist()
-    }
-    #endif
 
     /// Fetches and sends now (Settings' Sync Now).
     func syncNow() async {
         #if WIZ_ICLOUD
         householdProblem = nil // tried again now: said again below if it still can't be done
-        await checkHousehold()
-        await findHousehold()
+        await reconcile()
         guard let engine else { return }
         status = householdProblem ?? "Syncing…"
         do {
@@ -663,46 +480,35 @@ final class CloudLibrary {
     // MARK: Engine
 
     /// For this account's own library (the private database) or a household's (the shared one).
+    /// Signed out, the private one, which waits for an account.
     private func makeEngine() {
-        let database = saved.shared == nil ? container.privateCloudDatabase : container.sharedCloudDatabase
+        let database = sharedZone == nil || saved.signedOut != nil ? container.privateCloudDatabase : container.sharedCloudDatabase
         var config = CKSyncEngine.Configuration(database: database, stateSerialization: saved.state, delegate: self)
         config.automaticallySync = true
         engine = CKSyncEngine(config)
         engineFresh = saved.state == nil
         refetched = nil // (the last engine's)
-        followPlanDone = false
-        progress.household = saved.shared?.ownerName
+        progress.household = saved.signedOut == nil ? sharedZone?.ownerName : nil
         status = "Waiting for iCloud"
     }
 
     /// Its own zone is made if need be; a household's belongs to its owner.
     private func ensureZone() {
-        guard saved.shared == nil else { return }
+        guard sharedZone == nil, saved.base != nil else { return }
         engine?.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
     }
 
     /// Offers everything here to iCloud, stamped as old so that anything iCloud already has wins.
     private func seed() {
-        guard let engine, !settling else { return }
+        guard let engine, !waiting else { return }
         ensureZone()
         var pending: [CKSyncEngine.PendingRecordZoneChange] = []
         for kind in Kind.allCases {
             for (id, item) in current(kind) {
                 let name = Self.recordName(kind, id)
-                // Offered as oldest (iCloud's copy wins); back from a household, as of the leave
-                // (the own library becomes what's here; what the account's other devices bring
-                // after it, stamped later, wins over it).
-                // (No older than the cut-off: an own-library record from before the account joined
-                // is older than anything of the household's.)
-                var stamp: Date = ownPlan.map { plan in
-                    max(plan.stamps?[name] ?? plan.stamp ?? .now, plan.before ?? .distantPast)
-                } ?? .distantPast
-                let hash = Self.hash(item)
-                // Changed here while nothing was sent (signed out, say), and not since: as of then,
-                // so it isn't lost to an older version there.
-                if let noted = saved.changedHere?[name], noted.hash == hash { stamp = max(stamp, noted.at) }
-                saved.meta[name] = Meta(id: id, hash: hash, order: item.order, modified: stamp,
-                                        orderModified: stamp, systemFields: saved.meta[name]?.systemFields, mac: item.mac)
+                guard saved.held?[name] == nil else { continue } // asked about first
+                saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: .distantPast,
+                                        orderModified: .distantPast, systemFields: saved.meta[name]?.systemFields, mac: item.mac)
                 pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
             }
         }
@@ -711,9 +517,10 @@ final class CloudLibrary {
         persist()
     }
 
-    /// Changes this device made that the engine may not have kept (the app quit straight after).
+    /// Changes this device made that the engine may not have kept (the app quit straight after),
+    /// or that were only noted while nothing was sent.
     private func requeueUnsent() {
-        guard let engine else { return }
+        guard let engine, !waiting else { return }
         var pending: [CKSyncEngine.PendingRecordZoneChange] = saved.meta.filter(\.value.unsent).keys.map {
             .saveRecord(CKRecord.ID(recordName: $0, zoneID: zoneID))
         }
@@ -723,34 +530,22 @@ final class CloudLibrary {
         engine.state.add(pendingRecordZoneChanges: pending)
     }
 
-    /// Signed out, or another account: forget what was synced (keeping the library here), and on
-    /// signing in offer it to the account. The engine keeps going: it resets its own state.
-    private func reset(reseed: Bool) {
-        saved.replacing = nil // another account's own library, or none: nothing to replace
-        saved.meta = [:]
-        saved.unreadable = nil // nothing taken from iCloud any more: all of it's this device's
-        saved.deleting = []
-        saved.seeded = false
-        persist()
-        if reseed { seed() }
-    }
-
     // MARK: Household sharing
 
     /// The share of this account's library (made if there isn't one), for Share Library.
     func makeShare() async throws -> CKShare {
         // Not while in a household (or sorting out whether it is): one household at a time.
-        guard saved.shared == nil, !settling, saved.joiningTo == nil, saved.switchPending != true else { throw CKError(.operationCancelled) }
+        guard sharedZone == nil, !waiting, saved.joining == nil else { throw CKError(.operationCancelled) }
         let db = container.privateCloudDatabase
-        _ = try? await db.save(CKRecordZone(zoneID: Self.ownZone))
-        let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: Self.ownZone)
+        _ = try? await db.save(CKRecordZone(zoneID: ownZone))
+        let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: ownZone)
         // Not read (offline, say): not made again, as there may be one.
         do {
             if let existing = try await db.record(for: shareID) as? CKShare { return existing }
         } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
             // None yet: made below.
         }
-        let share = CKShare(recordZoneID: Self.ownZone)
+        let share = CKShare(recordZoneID: ownZone)
         share[CKShare.SystemFieldKey.title] = "setPilot Library"
         share.publicPermission = .none
         let (results, _) = try await db.modifyRecords(saving: [share], deleting: [])
@@ -762,8 +557,8 @@ final class CloudLibrary {
     /// household it's in (which an administrator may manage too). Nil if there's none; throws
     /// if it couldn't be read (offline, say).
     func shareToManage() async throws -> CKShare? {
-        let db = saved.shared != nil ? container.sharedCloudDatabase : container.privateCloudDatabase
-        let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: saved.shared != nil ? zoneID : Self.ownZone)
+        let db = sharedZone != nil ? container.sharedCloudDatabase : container.privateCloudDatabase
+        let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: sharedZone != nil ? zoneID : ownZone)
         do {
             return try await db.record(for: id) as? CKShare
         } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
@@ -779,11 +574,11 @@ final class CloudLibrary {
             share = try await shareToManage()
         } catch {
             // Not read: as it was (in one, at least a member).
-            if saved.shared != nil, progress.role == .none || progress.role == .owner { progress.role = .member }
+            if sharedZone != nil, progress.role == .none || progress.role == .owner { progress.role = .member }
             return
         }
         let others = (share?.participants ?? []).filter { $0.role != .owner }
-        if saved.shared == nil {
+        if sharedZone == nil {
             progress.role = others.isEmpty ? .none : .owner
             progress.members = others.map(HouseholdMember.init)
             progress.ownShare = share
@@ -805,7 +600,7 @@ final class CloudLibrary {
 
     /// The owner lets a member add and remove people (an administrator), or not.
     func setAdministrator(_ member: HouseholdMember, _ on: Bool) async {
-        guard saved.shared == nil, let share = try? await shareToManage(),
+        guard sharedZone == nil, let share = try? await shareToManage(),
               let participant = share.participants.first(where: { $0.participantID == member.id }) else { return }
         participant.role = on ? .administrator : .privateUser
         do {
@@ -843,25 +638,19 @@ final class CloudLibrary {
         }
         let zone = metadata.share.recordID.zoneID
         let household = SharedZone(zoneName: zone.zoneName, ownerName: zone.ownerName)
-        // A leave under way is finished first, as joining would refuse (unless it's for joining
-        // this one, stopped part way: joining it finishes that).
-        if saved.leaving != nil, saved.joiningTo?.household != household {
-            progress.notice = "Leaving your current household isn't through yet. Check you're online, use Sync Now, then open the invitation again."
-            return
-        }
         // Put out of it (Keep a Copy or Start Fresh not answered yet): not in it any more, so it
-        // can be joined again (joining answers the question). Asked, the one this device is on is
-        // gone, whether it's the one asked about or the account went on from it elsewhere.
-        let out = saved.leftQuestion != nil
-        guard saved.shared != household || out else {
+        // can be joined again (joining answers the question).
+        guard sharedZone != household || saved.removed == true || !atHome else {
             progress.notice = "You're already in this household."
             return
         }
         progress.invitation = metadata
     }
 
-    /// An invitation accepted: join that household's library,
-    /// adding this device's library to it, or replacing this device's with it.
+    /// An invitation accepted: join that household's library, adding this device's library to
+    /// it, or replacing this device's with it. Accepted first (which is for the whole account),
+    /// then written to the account's state, which is what makes it joined: its other devices
+    /// follow that. Stopped in between, it's finished at launch (Saved.joining).
     func join(_ metadata: CKShare.Metadata, addMine: Bool) async {
         // Not while this device's library is still being decided on: that's answered first.
         if saved.switchPending == true {
@@ -872,676 +661,615 @@ final class CloudLibrary {
             progress.notice = "Sign in to iCloud first, then open the invitation again."
             return
         }
-        // Joined here already, and stopped part way: that's finished rather than started again
-        // (before the refusal below: the household it's leaving for this is being left).
-        if let intent = saved.joiningTo, intent.household == SharedZone(zoneName: metadata.share.recordID.zoneID.zoneName, ownerName: metadata.share.recordID.zoneID.ownerName) {
-            return await resumeJoin(intent)
-        }
-        if saved.leaving != nil {
-            progress.notice = "Leaving your current household isn't through yet. Check you're online, use Sync Now, then open the invitation again."
-            return
-        }
-        // Signed back in: where this device goes is worked out first. Not when it was put out
-        // (asked to keep a copy or start fresh): joining answers that, and the lookup waits for it.
-        if saved.returning != nil, saved.leftQuestion == nil {
-            await findHousehold()
-            guard saved.returning == nil else {
-                progress.notice = "Couldn't join the household yet: check you're online, then try again."
-                return
-            }
-        }
-        // Replacing: what's held here (only on this device, not sent anywhere yet) would be lost.
-        if !addMine, saved.newHere?.isEmpty == false {
-            progress.notice = "Some of this device's items haven't reached iCloud yet, so it can't join replacing them: they'd be lost. Join adding yours, or first answer the question about them."
-            return
-        }
-        guard !joining else { return }
-        joining = true
-        defer { joining = false }
-        let changes = accountChanges
         let zone = metadata.share.recordID.zoneID
         guard metadata.participantRole != .owner, zone.ownerName != CKCurrentUserDefaultName else { return } // our own share
         let household = SharedZone(zoneName: zone.zoneName, ownerName: zone.ownerName)
-        // (Put out of it, not answered yet: not in it, so joined again; telling answers the question.)
-        guard saved.shared != household || saved.leftQuestion != nil else {
-            progress.notice = "You're already in this household."
+        // Replacing: what's held here (only on this device, not sent anywhere yet) would be lost.
+        if !addMine, saved.held?.isEmpty == false {
+            progress.notice = "Some of this device's items haven't reached iCloud yet, so it can't join replacing them: they'd be lost. Join adding yours, or first answer the question about them."
             return
         }
-        // One household at a time, and this account's own library shared with others is one
-        // (people only invited too: once one accepts, it would be). Not known (offline): not joined.
-        do {
-            if let mine = try await container.privateCloudDatabase.record(for: CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: Self.ownZone)) as? CKShare,
-               mine.participants.contains(where: { $0.role != .owner }) {
-                progress.notice = "You share your library with a household. To join another, first stop sharing yours (Settings › Manage Household)."
-                return
+        await begin()
+        defer { end() }
+        let changes = accountChanges
+        guard let seen = await look(), accountChanges == changes, let read = await established(seen, changes: changes),
+              let state = read.state else {
+            if accountChanges == changes, !outdated {
+                progress.notice = "Couldn't check your current household before joining this one: check you're online, then try again."
             }
-        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
-            // Not shared.
-        } catch {
-            progress.notice = "Couldn't check whether you share your own library: check you're online, then try again."
             return
         }
-        // One household at a time: any other the account's in (this device's, or one another
-        // device joined that this one hasn't followed yet) is left first, so the account is never
-        // in two for its devices to split between.
-        let zones: [CKRecordZone.ID]
-        do {
-            zones = try await container.sharedCloudDatabase.allRecordZones().map(\.zoneID)
-        } catch {
-            progress.notice = "Couldn't check your current household before joining this one: check you're online, then try again."
-            return
-        }
-        guard accountChanges == changes else { return }
-        // The account's in it already (joined on another device, not being left): this device
-        // follows that join, rather than starting another.
-        if zones.contains(zone), !(saved.toLeave ?? []).contains(household) {
-            if saved.shared == nil, saved.leftQuestion == nil {
-                // As tapped, if there's no word of how it was joined. Not done (offline), and nothing
-                // asked instead: said so, rather than nothing happening.
-                if await joinFound(household, answer: addMine) == .skipped, progress.householdQuestion == nil, saved.shared != household {
-                    progress.notice = "Couldn't join the household yet: check you're online, then try again."
-                }
-            } else {
+        // The account's in it already: this device follows that, rather than joining again.
+        if state.home == .household(household), seen.zones.contains(household) {
+            let was = sharedZone
+            let followed = await settle(Seen(read: read, zones: seen.zones), changes: changes)
+            if was == household, followed {
+                progress.notice = "You're already in this household."
+            } else if !followed, progress.householdQuestion == nil {
                 progress.notice = "You're already in this household on another of your devices. This device joins it once it's caught up: check you're online, then use Sync Now."
             }
             return
         }
-        let others = zones.filter { $0.zoneName == Self.ownZone.zoneName && $0 != zone }
-        // Replacing what's here from the own library: what's here must have gone up first (it
-        // would be lost otherwise). Checked before accepting, which is for the whole account.
-        let fromOwn = saved.shared == nil && saved.leftQuestion == nil
-        if fromOwn, !addMine {
-            let synced = await syncOwn()
+        // One household at a time, and this account's own library shared with others is one
+        // (people only invited too: once one accepts, it would be). Not known (offline): not joined.
+        if case .own(let name) = state.home {
+            let own = CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName)
+            do {
+                if let mine = try await container.privateCloudDatabase.record(for: CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: own)) as? CKShare,
+                   mine.participants.contains(where: { $0.role != .owner }) {
+                    progress.notice = "You share your library with a household. To join another, first stop sharing yours (Settings › Manage Household)."
+                    return
+                }
+            } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+                // Not shared.
+            } catch {
+                progress.notice = "Couldn't check whether you share your own library: check you're online, then try again."
+                return
+            }
             guard accountChanges == changes else { return }
-            guard synced else {
-                progress.notice = "This device's latest changes haven't reached iCloud yet, so it can't join replacing them: check you're online, then try again."
+        }
+        // Noted before it's accepted: from then on the account's in it, and this is what
+        // finishes it (or, if the account's gone elsewhere meanwhile, leaves it again).
+        let intent = JoinIntent(household: household, addMine: addMine, epoch: state.epoch)
+        saved.joining = intent
+        persist()
+        // (Accepted already, on another device or here before: only the joining's left.)
+        if !seen.zones.contains(household) {
+            do {
+                _ = try await container.accept(metadata)
+            } catch {
+                if accountChanges == changes {
+                    saved.joining = nil
+                    persist()
+                }
+                progress.notice = "Couldn't join the household (\(Self.describe(error))): check you're online, then try again."
                 return
             }
+            guard accountChanges == changes else { return }
         }
-        // Noted first: a device with this household still to leave doesn't leave it while this
-        // goes through (the join record comes only after the telling). Not saved, it's joined all
-        // the same: that's only a narrow window.
-        await markJoining(household)
-        guard accountChanges == changes else { return }
-        do {
-            _ = try await container.accept(metadata)
-        } catch {
-            progress.notice = "Couldn't join the household (\(Self.describe(error))): check you're online, then try again."
-            return
-        }
-        guard accountChanges == changes else { return }
-        let olds = others.map { SharedZone(zoneName: $0.zoneName, ownerName: $0.ownerName) }
-        setToLeave((saved.toLeave ?? []).filter { $0 != household }) // joined again: not to leave
-        // In it now: kept until it's through (a quit part way is finished at launch).
-        let intent = JoinIntent(household: household, addMine: addMine, leaving: olds, fromOwn: fromOwn, attempt: UUID())
-        // (A withdrawal of an earlier join of it with no attempt would take this one's leaves too.)
-        saved.withdrawing = saved.withdrawing.map { list in list.filter { $0.household != household || $0.attempt != nil } }
-        if saved.withdrawing?.isEmpty == true { saved.withdrawing = nil }
-        saved.joiningTo = intent
-        persist()
-        guard let record = await tell(intent, changes: changes) else { return }
-        guard accountChanges == changes else { return }
-        await completeJoin(household, addMine: addMine, leaving: olds, record: record, changes: changes)
+        _ = await commitJoin(intent, over: read, zones: seen.zones + [household], changes: changes)
     }
 
-    /// The account's other devices told of a join (`intent`): what's here sent to the own library
-    /// first (replaced here, it would otherwise be lost), a leave record for each household left
-    /// for it (so the devices in them follow here), the join record (how, and what this library
-    /// had), and one for a household this device was asked about. The join record, or nil if it
-    /// couldn't be done (the join's undone if the old ones couldn't be told).
-    private func tell(_ intent: JoinIntent, changes: Int) async -> HouseholdJoin?? {
-        let household = intent.household
-        // What's here sent to the own library first (only if it's the own library's): replacing,
-        // it must have gone, or it'd be lost (tried again later otherwise).
-        if intent.fromOwn == true {
-            let synced = await syncOwn()
-            guard accountChanges == changes else { return nil }
-            if !synced, !intent.addMine {
-                progress.notice = "This device's latest changes haven't reached iCloud yet, so joining the household (replacing them) is waiting for them. It's finished once they've gone: check you're online, then use Sync Now."
-                return nil
-            }
-        }
-        // Noted again (that may have waited long, and this is resumed later too): a device with
-        // this household to leave still doesn't leave it before the join record's there.
-        await markJoining(household)
-        guard accountChanges == changes else { return nil }
-        for old in intent.leaving {
-            let was = membership.flatMap { $0.zone == old ? $0 : nil } ?? Membership(zone: old, joinID: nil, joinedAt: nil)
-            var leave = HouseholdLeave(zone: old, joinID: was.joinID, mode: .joined(household), at: .now)
-            leave.addMine = intent.addMine
-            leave.attempt = intent.attempt
-            let read = await readRecord(Self.leaveRecordName(old))
-            guard accountChanges == changes else { return nil }
-            guard !read.failed, await saveRecord(Self.leaveRecordName(old), type: Self.leaveRecordType, leave, over: read.record) == .saved else {
-                // The leave records written for it so far (a save that looked failed may have gone
-                // through too) mustn't send the devices still in those households after it. Noted
-                // before anything else, so it's done even if this stops part way.
-                addWithdrawal(LeaveWithdrawal(household: household, attempt: intent.attempt,
-                                              zones: intent.leaving + [saved.shared, saved.leftQuestion?.zone].compactMap { $0 }))
-                // Not in two at once: the new one's left again (or noted to be, if it can't be
-                // now), to be joined once this can go.
-                await leaveZone(household, changes: changes)
-                saved.joiningTo = nil
-                if case .joined(household)? = saved.leaving?.mode { saved.leaving = nil }
-                persist()
-                sendChangedHere() // staying where it is
-                progress.notice = "Couldn't leave your current household to join this one: check you're online, then try again."
-                await withdrawPending(changes: changes)
-                // Put out and asked, the join meant to answer it: asked again now (start() didn't,
-                // while it was under way).
-                if accountChanges == changes, saved.leftQuestion != nil {
-                    askLeftAgain()
-                    Self.showQuestion()
-                }
-                return nil
-            }
-            if saved.shared == old {
-                saved.leaving = leave
-                persist()
-            }
-        }
-        let record = await leaveJoinRecord(household, addMine: intent.addMine)
-        guard accountChanges == changes else { return nil }
-        // Put out of one and asked about it: the account's other devices follow here instead
-        // (once the join record's there for them). Not over an answer another device gave.
-        // So too for the one this device is in, if it's gone (not among those being left) and it
-        // hadn't noticed yet: the others may be asked about it already.
-        let unnoticed = membership.flatMap { $0.zone != household && !intent.leaving.contains($0.zone) ? $0 : nil }
-        if let put = saved.leftQuestion ?? unnoticed {
-            let read = await readRecord(Self.leaveRecordName(put.zone))
-            // (One a newer setPilot wrote, which this build can't read, is an answer too.)
-            let answered = read.decoded(HouseholdLeave.self).map { $0.ends(put) && !$0.isJoin } ?? read.exists
-            if !read.failed, !answered {
-                var leave = HouseholdLeave(zone: put.zone, joinID: put.joinID, mode: .joined(household), at: .now)
-                leave.addMine = intent.addMine
-                leave.attempt = intent.attempt
-                _ = await saveRecord(Self.leaveRecordName(put.zone), type: Self.leaveRecordType, leave, over: read.record)
-            }
-        }
-        guard accountChanges == changes, saved.joiningTo?.household == household else { return nil }
-        saved.joiningTo?.told = true
-        persist()
-        return record
-    }
-
-    /// A join stopped part way (relaunched): the telling redone if it hadn't got through, then
-    /// the rest. Not while a lookup could take it over (`joining`).
-    private func resumeJoin(_ intent: JoinIntent) async {
-        guard !joining else { return }
-        joining = true
-        defer { joining = false }
-        let changes = accountChanges
-        guard let zones = try? await container.sharedCloudDatabase.allRecordZones(), accountChanges == changes,
-              saved.joiningTo == intent else { return }
-        func listed(_ zone: SharedZone) -> Bool {
-            zones.contains(where: { $0.zoneID.zoneName == zone.zoneName && $0.zoneID.ownerName == zone.ownerName })
-        }
-        guard listed(intent.household) else {
-            var staying = true
-            var stayIn: SharedZone?
-            if let leave = saved.leaving, case .joined(intent.household) = leave.mode {
-                if listed(leave.zone) {
-                    // Still in the one it was leaving for it: stays there (not taken as put out of it).
-                    stayIn = leave.zone
-                } else {
-                    // That one's gone too: the leave's finished now (asked as put out), not left
-                    // showing as under way until the next Sync Now. After this, as it waits
-                    // while `joining`.
-                    staying = false
-                    Task { await finishLeaving(leave) }
-                }
-            }
-            if staying {
-                // The leave records the telling wrote for it mustn't send the account's other
-                // devices after it (nor answer for this one the question it's asked again below):
-                // noted before the join's forgotten. Only of households still there: told, those
-                // left for it may be gone, and their records are where the other devices went
-                // (the one asked about too).
-                // (Not when finishLeaving's to run: it gives up while `joining`, which this would hold.)
-                var withdrawn = (intent.leaving + [saved.shared].compactMap { $0 }).filter(listed)
-                if intent.told != true, let put = saved.leftQuestion?.zone { withdrawn.append(put) }
-                addWithdrawal(LeaveWithdrawal(household: intent.household, attempt: intent.attempt, zones: withdrawn))
-            }
-            saved.joiningTo = nil // not there after all
-            if let stayIn { stay(in: stayIn) }
+    /// Writes a join to the account's state (over the version read), then follows it here.
+    /// Not saved (offline): it stays noted, and is tried again by the next reconcile.
+    private func commitJoin(_ intent: JoinIntent, over read: StateRead, zones: [SharedZone], changes: Int) async -> Bool {
+        guard let state = read.state else { return false }
+        let home = Home.household(intent.household)
+        var next = AccountState(epoch: state.epoch + 1, home: home)
+        next.previous = state.home
+        next.carry = intent.addMine
+        // Back into the one it was put out of: it has the library already, less what's been
+        // removed from it since, so only what hadn't reached it goes (nothing's brought in full).
+        next.seeded = !intent.addMine || state.home == home
+        next.discardEpoch = intent.addMine ? state.discardEpoch : next.epoch
+        next.prevAsOf = isAt(state) ? fetchedAsOf : nil
+        // The household it was in is left for it (by whichever device gets to), and this one isn't
+        // one to leave any more.
+        var left = state.left.filter { $0 != intent.household }
+        if case .household(let old) = state.home, old != intent.household, !left.contains(old) { left.append(old) }
+        next.left = left
+        switch await writeState(next, over: read.record) {
+        case .saved:
+            guard accountChanges == changes else { return false }
+            saved.joining = nil
             persist()
-            if staying {
-                sendChangedHere()
-                await withdrawPending(changes: changes)
-                guard accountChanges == changes else { return }
+            return await settle(Seen(read: StateRead(record: nil, state: next), zones: zones), changes: changes, chooser: true)
+        case .changed:
+            // Changed on another device meanwhile: looked at again (settle tries this again, or
+            // drops it if the account's gone elsewhere).
+            guard let seen = await look(), accountChanges == changes else {
+                due = true
+                return false
             }
-            // Put out and asked, the join meant to answer it: asked again (not at launch, while it was under way).
-            if saved.leftQuestion != nil {
-                askLeftAgain()
-                Self.showQuestion()
-            }
-            return
+            return await settle(seen, changes: changes)
+        case .failed:
+            due = true
+            householdFailed("Couldn't join the household yet: check you're online, then use Sync Now")
+            return false
         }
-        if saved.shared == intent.household {
-            saved.joiningTo = nil // through already
-            persist()
-            return
-        }
-        let record: HouseholdJoin?
-        if intent.told == true {
-            // Noted again while it's under way (the telling does so otherwise): its join record
-            // may not have saved.
-            await markJoining(intent.household)
-            guard accountChanges == changes, saved.joiningTo == intent else { return }
-            record = await readRecord(Self.joinRecordName).join(for: intent.household)
-        } else {
-            guard let told = await tell(intent, changes: changes) else { return }
-            record = told
-        }
-        guard accountChanges == changes, saved.joiningTo?.household == intent.household else { return }
-        await completeJoin(intent.household, addMine: intent.addMine, leaving: intent.leaving, record: record, changes: changes)
     }
 
-    /// The rest of a join (and again at launch, if it didn't get through): the old households
-    /// left (or kept to try again), then in.
-    /// `changes`: the account changes when the join began (signed out meanwhile, it waits).
-    private func completeJoin(_ household: SharedZone, addMine: Bool, leaving olds: [SharedZone], record: HouseholdJoin?, changes: Int) async {
-        // (Not the one joined: it may have been left before, and joined again now.)
-        setToLeave(Array(Set((saved.toLeave ?? []) + olds).subtracting([household]).sorted { $0.zoneName + $0.ownerName < $1.zoneName + $1.ownerName }), added: olds)
-        persist()
-        var stillIn: [SharedZone] = []
-        for old in saved.toLeave ?? [] {
+    // MARK: The account's state
+
+    /// What reconcile goes by: the account's state, and the households it's listed in (the
+    /// shared database's zones, which is what says whether it's in one).
+    private struct Seen {
+        var read: StateRead
+        var zones: [SharedZone]
+    }
+
+    struct StateRead {
+        var record: CKRecord?
+        var state: AccountState?
+        var failed = false
+
+        /// There, but not readable by this build (a newer setPilot's).
+        var unreadable: Bool { record != nil && state == nil }
+    }
+
+    enum SaveResult { case saved, changed, failed }
+
+    /// The account's state record: none if there isn't one, `failed` if it couldn't be read
+    /// (tried a few times).
+    private func readState() async -> StateRead {
+        let id = CKRecord.ID(recordName: Self.stateRecordName, zoneID: Self.controlZone)
+        for attempt in 0..<4 {
             do {
-                _ = try await container.sharedCloudDatabase.deleteRecordZone(withID: CKRecordZone.ID(zoneName: old.zoneName, ownerName: old.ownerName))
-            } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
-                // Already gone: left all the same.
+                let record = try await container.privateCloudDatabase.record(for: id)
+                let data: Data? = record.encryptedValues["value"]
+                return StateRead(record: record, state: data.flatMap { try? JSONDecoder().decode(AccountState.self, from: $0) })
+            } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+                return StateRead()
             } catch {
-                // Tried again (checkHousehold) until it's gone: one household at a time.
-                stillIn.append(old)
+                if attempt < 3 { try? await Task.sleep(for: .seconds(1)) }
             }
         }
-        // (Signed out meanwhile: finished on signing back in, which resumes it.)
-        guard accountChanges == changes, saved.joiningTo?.household == household else { return }
-        if !addMine { clearLibraryHere() }
-        // Back into the one it was put out of (or was in when signed out), adding: what changed
-        // here and hadn't gone up is newer than the household's, so it keeps its own stamp rather
-        // than being offered as oldest. (Taken before the switch, which forgets what was synced.)
-        // (Put out and asked, the household this device is on is gone, whichever is asked about.)
-        let rejoining = (saved.leftQuestion.map { $0.zone == household || saved.shared == household } ?? false)
-            || saved.returning?.membership?.zone == household
-        let unsent = addMine && rejoining ? unsentHere() : Unsent()
-        // So too what was deleted here meanwhile and hadn't gone (seeding only saves): deleted there.
-        var deleted: Set<String> = []
-        if addMine && rejoining {
-            deleted = (saved.deletedHere ?? []).union(saved.deleting).union(saved.returning?.gone ?? [])
-            for kind in Kind.allCases { deleted.subtract(current(kind).keys.map { Self.recordName(kind, $0) }) }
-        }
-        progress.leftHousehold = false
-        switchLibrary(to: household, join: record) // (the question about a household gone goes with it)
-        for (kind, list) in unsent.items {
-            for (id, (_, at)) in list where at > .distantPast {
-                let name = Self.recordName(kind, id)
-                saved.meta[name]?.modified = at
-                saved.meta[name]?.orderModified = unsent.orders[name] ?? at
-            }
-        }
-        if !deleted.isEmpty {
-            saved.deleting.formUnion(deleted)
-            engine?.state.add(pendingRecordZoneChanges: deleted.map { .deleteRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) })
-        }
-        setToLeave(stillIn)
-        persist()
+        return StateRead(failed: true)
     }
 
-    private var joining = false
-
-    /// Saves the HouseholdJoin record to the account's own library. Not saved (offline, say), the
-    /// other devices ask instead.
-    @discardableResult
-    private func leaveJoinRecord(_ household: SharedZone, addMine: Bool) async -> HouseholdJoin {
-        var items: [String: Date] = [:]
-        for kind in Kind.allCases {
-            for id in current(kind).keys {
-                let name = Self.recordName(kind, id)
-                items[name] = saved.meta[name]?.modified ?? .now
-            }
-        }
-        let join = HouseholdJoin(zone: household, addMine: addMine, items: items, joinID: UUID(), at: .now)
-        await saveJoinRecord(join, replacing: true)
-        return join
-    }
-
-    /// Saves (or replaces) the HouseholdJoin record. Each device that joins adds what it brought,
-    /// so a later one doesn't take those for new (and bring back what's been removed since).
-    /// `replacing`: a new join (this device joining), not an update to the current one. Otherwise
-    /// merged with what's there (two devices following at once each add theirs), saved only if
-    /// it hasn't changed meanwhile, and tried again if it has.
-    private func saveJoinRecord(_ join: HouseholdJoin, replacing: Bool = false) async {
+    /// Saves the account's state, only if it's still as read (`over`; none: only if there still
+    /// isn't one). Of two devices writing at once, one is told it changed: the first wins.
+    private func writeState(_ state: AccountState, over existing: CKRecord?) async -> SaveResult {
         let db = container.privateCloudDatabase
-        let id = CKRecord.ID(recordName: Self.joinRecordName, zoneID: Self.ownZone)
-        _ = try? await db.save(CKRecordZone(zoneID: Self.ownZone))
-        for _ in 0..<4 {
-            let existing: CKRecord?
-            do {
-                existing = try await db.record(for: id)
-            } catch let error as CKError where error.code == .unknownItem {
-                existing = nil
-            } catch {
-                try? await Task.sleep(for: .seconds(1)) // a blip: tried again
-                continue
-            }
-            // Gone (the household's been left): not brought back by an update.
-            if !replacing, existing == nil { return }
-            var merged = join
-            let oldData = existing.flatMap { r -> Data? in r.encryptedValues["join"] }
-            let old = oldData.flatMap { try? JSONDecoder().decode(HouseholdJoin.self, from: $0) }
-            var encoded = try? JSONEncoder().encode(merged)
-            if !replacing, existing != nil {
-                // Another household's or join's (one joined since on another device), one this
-                // build can't read, or one marked left: left as it is, not overwritten with this one's.
-                guard let old, old.left != true, old.zone == join.zone, join.joinID == nil || old.joinID == join.joinID else { return }
-                merged.addMine = old.addMine
-                merged.joinID = old.joinID
-                merged.at = old.at
-                merged.items = old.items.merging(join.items) { max($0, $1) }
-                // Only the items change in what's there: fields a newer build added stay.
-                guard let oldData, var top = (try? JSONSerialization.jsonObject(with: oldData)) as? [String: Any],
-                      let items = (try? JSONEncoder().encode(merged.items)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) else { return }
-                top["items"] = items
-                encoded = JSONSerialization.isValidJSONObject(top) ? try? JSONSerialization.data(withJSONObject: top) : nil
-            }
-            guard let data = encoded else { return }
-            let record = existing ?? CKRecord(recordType: Self.joinRecordType, recordID: id)
-            record.encryptedValues["join"] = data
-            do {
-                // Only if unchanged since read (two devices following at once each add theirs).
-                let (results, _) = try await db.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
-                if case .failure(let error as CKError)? = results[id], error.code == .serverRecordChanged { continue }
-                return
-            } catch let error as CKError where error.code == .serverRecordChanged {
-                continue
-            } catch {
-                return // offline, say: the other devices ask instead
-            }
+        let id = CKRecord.ID(recordName: Self.stateRecordName, zoneID: Self.controlZone)
+        guard let data = try? JSONEncoder().encode(state) else { return .failed }
+        if existing == nil { _ = try? await db.save(CKRecordZone(zoneID: Self.controlZone)) }
+        let record = existing ?? CKRecord(recordType: Self.stateRecordType, recordID: id)
+        record.encryptedValues["value"] = data
+        do {
+            let (results, _) = try await db.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
+            if case .failure(let error as CKError)? = results[id] { return error.code == .serverRecordChanged ? .changed : .failed }
+            if case .failure? = results[id] { return .failed }
+            return .saved
+        } catch let error as CKError where error.code == .serverRecordChanged {
+            return .changed
+        } catch {
+            return .failed
         }
     }
 
-    /// A household this account joined on another of its devices: an invitation is accepted for
-    /// the whole account, but only the device that accepted it switches there. The others find
-    /// the household's zone in the shared database and join it too (joinFound: keeping only what's
-    /// new here since it was joined, as the HouseholdJoin record that device left says).
-    ///
-    /// `choice`: none (found at launch, Sync Now, signing in, or the join record arriving) is
-    /// joinFound's; after the Apple ID question, as answered (added, kept here without being
-    /// added, or already replaced). Returns whether one was joined.
-    enum HouseholdLookup { case none, joined, skipped }
+    /// The account's state and its households, as they are now. Nil if either couldn't be read.
+    private func look() async -> Seen? {
+        let read = await readState()
+        guard !read.failed, let zones = try? await container.sharedCloudDatabase.allRecordZones() else {
+            due = true
+            return nil
+        }
+        due = false
+        looked = .now
+        // (A shared database can hold others' shares too: only libraries'.)
+        let households = zones.map { SharedZone(zoneName: $0.zoneID.zoneName, ownerName: $0.zoneID.ownerName) }.filter { Self.isLibrary($0.zoneName) }
+        return Seen(read: read, zones: households)
+    }
 
-    /// One look at a time: two at once (launch and signing in, say) would race to decide how
-    /// this device's library goes.
+    /// The account's state as read, written first if there's none yet (or iCloud's data was
+    /// deleted): where this device is, or the account's first own library. Nil if it couldn't
+    /// be, or it's a newer setPilot's.
+    private func established(_ seen: Seen, changes: Int) async -> StateRead? {
+        if seen.read.unreadable {
+            needsUpdate()
+            return nil
+        }
+        outdated = false
+        if seen.read.state != nil { return seen.read }
+        var home = Home.own(Self.firstZone)
+        if let base = saved.base {
+            switch base.home {
+            case .own: home = base.home
+            case .household(let zone): if seen.zones.contains(zone) { home = base.home }
+            }
+        }
+        // (Only if there's still none: another device writing it first is followed.)
+        let first = AccountState(epoch: home == saved.base?.home ? saved.base?.epoch ?? 1 : 1, home: home)
+        _ = await writeState(first, over: nil)
+        let read = await readState()
+        guard accountChanges == changes, !read.failed, !read.unreadable, read.state != nil else {
+            due = true
+            return nil
+        }
+        return read
+    }
+
+    /// One at a time (a join or leave waits for a reconcile under way).
+    private func begin() async {
+        while working { try? await Task.sleep(for: .milliseconds(100)) }
+        working = true
+    }
+
+    private func end() {
+        working = false
+        if again {
+            again = false
+            Task { await reconcile() }
+        }
+    }
+
+    /// Brings this device to where the account is: at launch, on coming back to the app, with
+    /// Sync Now, when its zone goes, and when the account's state changes. Everything it does
+    /// can be done again (after a quit part way, or by two devices at once) with the same
+    /// result. Returns whether the device is settled in the account's library.
     @discardableResult
-    private func findHousehold(after choice: AccountChoice? = nil) async -> HouseholdLookup {
-        while let running = householdLookup {
-            // One under way: its answer, if it was asked the same; otherwise this one after it.
-            if runningChoice == choice { return await running.value }
-            _ = await running.value
+    func reconcile() async -> Bool {
+        guard engine != nil, saved.switchPending != true, saved.signedOut == nil else { return false }
+        if working {
+            again = true
+            return false
         }
-        runningChoice = choice
-        let task = Task {
-            let result = await lookUpHousehold(after: choice)
-            // Cleared as it ends (not by whoever awaited it first), so one waiting with another
-            // choice starts its own rather than waiting on this one again.
-            householdLookup = nil
-            runningChoice = nil
-            return result
-        }
-        householdLookup = task
-        return await task.value
+        working = true
+        defer { end() }
+        let changes = accountChanges
+        guard let seen = await look(), accountChanges == changes else { return false }
+        return await settle(seen, changes: changes)
     }
 
-    private var runningChoice: AccountChoice?
-
-    private func lookUpHousehold(after choice: AccountChoice?) async -> HouseholdLookup {
-        // Not while the question about another Apple ID is open: this device's library is
-        // decided on first (answering it looks again).
-        guard !joining, saved.joiningTo == nil, saved.shared == nil, saved.switchPending != true, saved.leftQuestion == nil, engine != nil else { return .skipped }
-        guard let zones = try? await container.sharedCloudDatabase.allRecordZones() else { return .skipped }
-        guard saved.shared == nil, saved.switchPending != true, saved.leftQuestion == nil else { return .skipped } // joined (or switched) meanwhile
-        let households = zones.filter { $0.zoneID.zoneName == Self.ownZone.zoneName && $0.zoneID.ownerName != CKCurrentUserDefaultName }
-            .map { SharedZone(zoneName: $0.zoneID.zoneName, ownerName: $0.zoneID.ownerName) }
-            .filter { !(saved.toLeave ?? []).contains($0) } // being left
-        let household = households.first(where: { $0 == saved.householdJoin?.zone }) ?? households.first
-        // Signed back in: where this goes depends on where it was.
-        if let back = saved.returning, choice == nil {
-            return await returned(back, to: household)
-        }
-        guard let household else {
-            // In none, with what's here held for where it goes (a household left for another that's
-            // gone too, say): the account's own library, adding it.
-            if saved.newHere != nil, saved.askingFresh != true { switchKeeping(newItems(nil), to: nil) }
-            return .none
-        }
-        switch choice {
-        case .merge?:
-            // Added, as answered, but not what the household's had (it may have removed it since):
-            // the account's own library synced first, for the join record.
-            guard await syncOwn(), saved.shared == nil, saved.switchPending != true else { return .skipped }
-            let record = knowledge(of: household)
-            if record == nil {
-                switchLibrary(to: household)
-            } else {
-                switchKeeping(newItems(record), to: household)
-            }
-        case .keepHereOnly?:
-            switchLibrary(to: household, offerMine: false)
-            markAllKnown()
-        case .replace?:
-            clearLibraryHere() // already, as answered
-            switchLibrary(to: household, offerMine: false)
-        case nil:
-            return await joinFound(household)
-        }
-        return .joined
+    /// Back in the app: the account may have changed household on another device meanwhile (a
+    /// device in a household isn't told, as it doesn't sync the private database), or a
+    /// question here may have been answered there.
+    func becameActive() async {
+        if let looked, looked > Date.now.addingTimeInterval(-60), !due { return }
+        await reconcile()
     }
 
-    /// Signed back in (`back`: where this device was, and what it had then), with the account
-    /// in `household` (or none): what's changed here since goes where the account is now, as it
-    /// would for another device of it (joining, or following a leave); the rest is the library's.
-    private func returned(_ back: SignedOut, to household: SharedZone?) async -> HouseholdLookup {
-        // The account's join record as it is now (a rejoin while signed out is another membership).
-        guard await syncOwn(), saved.returning != nil, saved.shared == nil else { return .skipped }
-        // Deleted here while signed out (noted on signing in, before anything was fetched):
-        // deleted there too (the same library).
-        let gone = saved.returning?.gone ?? back.gone ?? [] // (as it is now: deletions meanwhile too)
-        if let household {
-            // The same membership (not a later join of it): what's changed here goes in.
-            if let was = back.membership, was.zone == household,
-               saved.householdJoin.map({ $0.zone != household || was.joinID == nil || $0.joinID == nil || $0.joinID == was.joinID }) ?? true {
-                // Unless this device was leaving it (a save that looked failed but went through):
-                // that's finished, not undone by going back in.
-                if saved.leaveAttempts?.isEmpty == false {
-                    let read = await readRecord(Self.leaveRecordName(was.zone))
-                    guard !read.failed, saved.returning != nil, saved.shared == nil else { return .skipped }
-                    if let leave = read.decoded(HouseholdLeave.self), leave.ends(was), isOwn(leave) {
-                        await resumeOwn(leave)
-                        return .none
-                    }
-                }
-                switchKeeping(newItems(nil), deleting: gone, to: household, keepingAttempts: true)
-                return .joined
+    /// The steps of reconcile, from what was just read (`chooser`: the state's last change was
+    /// chosen on this device just now).
+    private func settle(_ seen: Seen, changes: Int, chooser wasChooser: Bool = false) async -> Bool {
+        var chooser = wasChooser
+        guard let read = await established(seen, changes: changes), let state = read.state else { return false }
+        var zones = seen.zones
+        // A join begun here (accepted), not written yet.
+        if let intent = saved.joining {
+            if state.epoch == intent.epoch, zones.contains(intent.household) {
+                return await commitJoin(intent, over: read, zones: zones, changes: changes)
             }
-            // Joined since (here or from the account's own library): as any device follows a join
-            // (deletions here of what it brought go too).
-            return await joinFound(household, deleting: gone)
-        }
-        guard let was = back.membership else {
-            // The account's own library, as it was and is: what's changed here goes in.
-            switchKeeping(newItems(nil), deleting: gone, to: nil)
-            return .none
-        }
-        // In a household then, in none now: left meanwhile (on another device, which says how),
-        // or this account was put out of it, with no device yet asked what to keep.
-        let read = await readRecord(Self.leaveRecordName(was.zone))
-        guard !read.failed, saved.returning != nil, saved.shared == nil else { return .skipped }
-        if let leave = read.decoded(HouseholdLeave.self), leave.ends(was) {
-            // This device's own (its save looked failed): finished here, not followed.
-            if isOwn(leave) {
-                await resumeOwn(leave)
-            } else {
-                follow(leave, chained: was.joinedElsewhere == true)
+            saved.joining = nil
+            persist()
+            if state.epoch == intent.epoch {
+                // Not listed after all (never accepted, or the invitation's been withdrawn).
+                progress.notice = "Joining the household didn't go through: open its invitation again."
+            } else if state.home == .household(intent.household), state.epoch == intent.epoch + 1 {
+                // Written after all (its reply was lost): this device's choice.
+                chooser = true
+            } else if state.home != .household(intent.household) {
+                // The account went elsewhere meanwhile, on another device: that stands, and what
+                // was accepted for this is left again.
+                if zones.contains(intent.household), await leaveZone(intent.household) { zones.removeAll { $0 == intent.household } }
+                guard accountChanges == changes else { return false }
+                progress.notice = "Your account's household was changed on another of your devices meanwhile, so the one you were joining here wasn't joined. Open its invitation again if you still want to."
             }
-        } else if read.undecodable(HouseholdLeave.self), !predates(read, was) {
-            needsUpdate() // answered with a newer setPilot: not asked again over it
+        }
+        // Households the account has left: left here, if still listed. (As just read: one
+        // joined again since would be left again, in the moment between that read and this.)
+        for zone in zones where state.left.contains(zone) && state.home != .household(zone) {
+            if await leaveZone(zone) { zones.removeAll { $0 == zone } }
+        }
+        guard accountChanges == changes else { return false }
+        saved.account = state
+        // Not in the household it's in by its state (its owner stopped sharing, or removed the
+        // account): asked on every device, and the first answer is the account's (leaveHousehold).
+        if case .household(let zone) = state.home, !zones.contains(zone) {
+            saved.removed = true
+            saved.verify = nil
+            persist()
+            askRemoved()
+            return false
+        }
+        let wasRemoved = saved.removed == true
+        saved.removed = nil
+        progress.leftHousehold = false
+        let target = Base(home: state.home, epoch: state.epoch)
+        if saved.base != target {
+            follow(state, chooser: chooser)
+            // Asked here, and answered on another device: said so.
+            if wasRemoved, !chooser { answeredElsewhere(state) }
+        } else if saved.verify == true || wasRemoved {
+            // (Back in it without the account's state changing: the engine starts afresh.)
+            saved.verify = nil
+            resume()
         } else {
-            askLeft(was, selfLeft: back.leftSelf == true)
+            persist()
+            requeueUnsent() // (what was only noted while it wasn't known to be here)
         }
-        return .none
-    }
-
-    /// A household this account joined on another device: joined here too, keeping only what's
-    /// new here since (HouseholdJoin).
-    /// `answer`: from an invitation opened here, joined adding (or replacing) as tapped there.
-    private func joinFound(_ household: SharedZone, deleting gone: Set<String> = [], answer: Bool? = nil) async -> HouseholdLookup {
-        // The account's own library synced both ways first: what the device that joined left,
-        // and what's here sent (so nothing's lost). Not now if that can't be done (offline): the
-        // next launch or Sync Now tries again.
-        guard await syncOwn() else { return .skipped }
-        guard saved.shared == nil, saved.switchPending != true else { return .skipped }
-        guard let record = knowledge(of: household) else {
-            // No word of how it was joined (an older setPilot, or the record didn't save): as
-            // tapped on the invitation here, or asked.
-            guard let answer else {
-                ask(.noRecord, household)
-                return .skipped
+        // Accepted, and not the account's household (accepted on another device, which hasn't
+        // finished, or never will): asked whether to join it. Never left unasked.
+        let stray = zones.first { state.home != .household($0) && !state.left.contains($0) }
+        if let stray {
+            if saved.held == nil, askedAbout != stray {
+                askedAbout = stray
+                ask(.noRecord, stray)
             }
-            // Adding: everything here, as on joining adding (the household's own versions win).
-            var items = answer ? newItems(nil) : [:]
-            if saved.newHere == nil { items = items.mapValues { list in list.mapValues { entry in (entry.0, Date.distantPast) } } }
-            switchKeeping(items, to: household, adding: answer)
-            return .joined
+        } else if saved.pendingHousehold != nil {
+            saved.pendingHousehold = nil
+            persist()
+            if case .noRecord? = progress.householdQuestion { progress.householdQuestion = nil }
         }
-        let new = newItems(record)
-        // Joined adding: what's new goes in. Joined replacing, with something new here: asked
-        // whether it goes in.
-        if new.isEmpty || record.addMine {
-            switchKeeping(new, deleting: record.addMine ? gone.filter { record.items[$0] != nil } : [], to: household, adding: record.addMine)
-            return .joined
-        }
-        ask(.newItems(new.values.reduce(0) { $0 + $1.count }), household)
-        return .skipped
+        await finishSeeding()
+        await tidyZones(state)
+        guard accountChanges == changes else { return false }
+        Task { await refreshHousehold() }
+        return !waiting
     }
 
-    /// The record the device that joined a household left, if it's for this one.
-    private func knowledge(of household: SharedZone) -> HouseholdJoin? {
-        saved.householdJoin.flatMap { $0.zone == household ? $0 : nil }
-    }
-
-    /// What's here that a household doesn't know of: not among what it had (record name, when last
-    /// changed then), or changed since. Each with when it last changed (now, if never synced).
-    /// Held (`newHere`: after leaving a household, or signing back in): those.
-    private func newItems(_ record: HouseholdJoin?) -> [Kind: [String: (Item, Date)]] {
-        var out: [Kind: [String: (Item, Date)]] = [:]
-        let had = record?.items ?? [:]
-        for kind in Kind.allCases {
-            for (id, item) in current(kind) {
-                let name = Self.recordName(kind, id)
-                if let held = saved.newHere {
-                    if let at = held[name] { out[kind, default: [:]][id] = (item, at) }
-                    continue
-                }
-                let modified = saved.meta[name]?.modified
-                let isNew = had[name].map { then in modified.map { $0 > then } ?? true } ?? true
-                if isNew { out[kind, default: [:]][id] = (item, modified ?? .now) }
-            }
+    /// Leaves a household (deleting its zone from the shared database takes this account out
+    /// of it). Whether it's left (already gone counts).
+    private func leaveZone(_ zone: SharedZone) async -> Bool {
+        do {
+            _ = try await container.sharedCloudDatabase.deleteRecordZone(withID: CKRecordZone.ID(zoneName: zone.zoneName, ownerName: zone.ownerName))
+            return true
+        } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
+            return true
+        } catch {
+            return false // tried again by the next reconcile
         }
-        return out
     }
 
-    /// What unsentHere finds: each item with when its content changed, and (by record name) when
-    /// its place did, apart from its content (a move alone isn't a newer version of it).
-    /// With no place time, it's the content's.
-    private struct Unsent {
+    /// The account's own libraries it no longer uses are deleted (no copy from before a
+    /// household is kept): every library zone of its private database but the current one. Not
+    /// while the last one's items are still being brought over.
+    private func tidyZones(_ state: AccountState) async {
+        guard state.epoch > 1, !state.carry || state.seeded,
+              let zones = try? await container.privateCloudDatabase.allRecordZones() else { return }
+        var inUse: String?
+        if case .own(let name) = state.home { inUse = name }
+        let old = zones.map(\.zoneID).filter { Self.isLibrary($0.zoneName) && $0.zoneName != inUse }
+        guard !old.isEmpty else { return }
+        // (Still as read: a library made since, by a device that's moved the account on, isn't old.)
+        let read = await readState()
+        guard read.state == state else { return }
+        for zone in old { _ = try? await container.privateCloudDatabase.deleteRecordZone(withID: zone) }
+    }
+
+    private func isAt(_ state: AccountState) -> Bool {
+        saved.base == Base(home: state.home, epoch: state.epoch)
+    }
+
+    /// The newest change (iCloud's own time for it) this device has fetched of its library.
+    private var fetchedAsOf: Date? {
+        saved.meta.values.compactMap { Self.serverDate($0) }.max()
+    }
+
+    private static func serverDate(_ meta: Meta) -> Date? {
+        meta.systemFields.flatMap(Self.record(fromSystemFields:))?.modificationDate
+    }
+
+    /// The account's state is a newer setPilot's (this build can't read it): not written over,
+    /// and nothing's sent until this one's updated.
+    private func needsUpdate() {
+        progress.leftHousehold = false
+        if !outdated {
+            progress.notice = "Your account's library was changed on another of your devices, with a newer version of setPilot. Update setPilot on this device to follow it."
+        }
+        outdated = true
+        // Said in the status too, until it's followed (nothing syncs meanwhile).
+        householdFailed("Update setPilot to sync this device's library")
+    }
+
+    /// Following what another device answered, though this one was asked (or Leave was tapped): said so.
+    private func answeredElsewhere(_ state: AccountState) {
+        let how: String
+        switch state.home {
+        case .own: how = state.carry ? "keeping a copy" : "starting fresh"
+        case .household: how = "joining another household, which this device joins too"
+        }
+        progress.notice = "This was already answered on another of your devices: \(how)."
+    }
+
+    // MARK: Following the account
+
+    /// What's here to take to another library: items (with when each changed), when their
+    /// places did where that's not the same (by record name), newer builds' items this one
+    /// can't read, and deletions that hadn't gone up.
+    private struct Carried {
         var items: [Kind: [String: (Item, Date)]] = [:]
         var orders: [String: Date] = [:]
+        var unreadable: [String: (Item, Meta)] = [:]
+        var deleting: Set<String> = []
+
+        var count: Int { items.values.reduce(0) { $0 + $1.count } }
     }
 
-    /// What's here that the library it's synced with hasn't had: never sent, or changed and not
-    /// sent, with when it changed. Held (`newHere`): those.
-    /// `since`: synced items changed at or after it count too (the copy another device made was as
-    /// of then; with `.distantPast`, all of them, those stamped as oldest too).
-    private func unsentHere(since: Date? = nil) -> Unsent {
-        if saved.newHere != nil {
-            var out = newItems(nil)
-            // Signed back in, and all of it wanted (a copy that may never be made): what's as it
-            // was at signing out too, as oldest (whatever else has it wins).
-            if since == Date.distantPast, saved.returning != nil {
-                for kind in Kind.allCases {
-                    for (id, item) in current(kind) where out[kind]?[id] == nil {
-                        out[kind, default: [:]][id] = (item, .distantPast)
-                    }
-                }
-            }
-            return Unsent(items: out)
-        }
-        var out = Unsent()
+    /// What's here that the library it was synced with hasn't had (never sent, or changed and
+    /// not sent, or held), and what was deleted here and hadn't gone.
+    /// `all`: everything here (this device is bringing the library's items to the next one).
+    /// `after`: what iCloud had later than this too (the device that brought them hadn't it).
+    /// With no library yet (`base`), all of it, as oldest: whatever the account has wins.
+    private func carried(all: Bool, after late: Date?) -> Carried {
+        var out = Carried()
+        let known = saved.base != nil
         for kind in Kind.allCases {
             for (id, item) in current(kind) {
                 let name = Self.recordName(kind, id)
-                let hash = Self.hash(item)
-                // Changed while settling: as of when (noted by localChanged), or now if not noted.
-                var changedAt = Date.now
-                if let noted = saved.changedHere?[name], noted.hash == hash { changedAt = noted.at }
-                guard let meta = saved.meta[name] else {
-                    out.items[kind, default: [:]][id] = (item, changedAt)
+                if let held = saved.held?[name] {
+                    out.items[kind, default: [:]][id] = (item, held.at)
                     continue
                 }
-                // Changed while nothing was sent (settling): its content isn't what was synced.
-                // Changed before and not sent: as of its change here.
-                let changed = meta.unsent || meta.hash != hash
-                if changed || since.map({ meta.modified >= $0 }) == true {
-                    out.items[kind, default: [:]][id] = (item, meta.hash != hash ? changedAt : meta.modified)
-                    // Its place: moved while nothing was sent (not noted), as of now; otherwise as
-                    // last moved (only moved, its content keeps its own older time).
-                    out.orders[name] = meta.order != item.order ? .now : meta.orderModified
+                guard known else {
+                    out.items[kind, default: [:]][id] = (item, .distantPast)
+                    continue
                 }
+                guard let meta = saved.meta[name] else {
+                    out.items[kind, default: [:]][id] = (item, .now)
+                    continue
+                }
+                let hash = Self.hash(item)
+                let changed = meta.unsent || meta.hash != hash || meta.order != item.order
+                let isLate = late.map { (Self.serverDate(meta) ?? .distantPast) > $0 } ?? false
+                guard changed || all || isLate else { continue }
+                out.items[kind, default: [:]][id] = (item, meta.hash != hash ? .now : meta.modified)
+                // Its place: only moved, its content keeps its own older time.
+                out.orders[name] = meta.order != item.order ? .now : meta.orderModified
             }
         }
+        guard known else { return out }
+        if all {
+            for (name, item) in saved.unreadable ?? [:] {
+                if let meta = saved.meta[name] { out.unreadable[name] = (item, meta) }
+            }
+        }
+        out.deleting = saved.deleting
         return out
     }
 
-    /// Switches to a library (a household's, or with nil the account's own), keeping here only
-    /// `items`, which go up to it (stamped when they were changed, so the later change wins).
-    /// `deleting`: deletions here that hadn't gone up (carried from the household left).
-    /// `adding`: what's here is added or kept, not replaced (or started afresh): the library's data
-    /// this build can't read stays too. `keepingAttempts`: see switchLibrary.
-    /// `orders`: when items' places changed, by record name, where that's not their content's time.
-    private func switchKeeping(_ items: [Kind: [String: (Item, Date)]], orders: [String: Date] = [:], deleting carried: Set<String> = [], to target: SharedZone?, adding: Bool = true, keepingAttempts: Bool = false) {
-        let deleting = carried.union(saved.deletedHere ?? [])
-        // The join record (if there is one) learns what this device brought: a device joining
-        // later mustn't take those for new.
-        var kept: HouseholdJoin?
-        if let target, var record = knowledge(of: target) {
-            for (kind, list) in items {
-                for (id, (_, modified)) in list { record.items[Self.recordName(kind, id)] = modified }
-            }
-            kept = record
-            Task { await saveJoinRecord(record) }
+    /// The account's library is another than this device's (`state`): what's here that hadn't
+    /// reached the old one goes to the new one, or is asked about, or dropped, and the rest
+    /// here is replaced by the new one's. It goes by this device's base and the state alone,
+    /// however many joins and leaves it missed:
+    /// - `chooser` (the change was chosen here, just now) and nothing's carried: what's here goes.
+    /// - Something since this device's base didn't carry (`discardEpoch`): asked about what
+    ///   hadn't been sent, or with none, the library taken as it is.
+    /// - Otherwise it's merged in. From the library just before, while its items haven't been
+    ///   brought (`seeded`), all of them; once they have, what iCloud had later than them too.
+    private func follow(_ state: AccountState, chooser: Bool) {
+        let target = Base(home: state.home, epoch: state.epoch)
+        guard saved.base != target else { return }
+        // The account's state is no later than this device's base, and not it: it was lost and
+        // written again (iCloud's data deleted, say). Nothing here is known to be in its
+        // library, then: all of it's offered, as on a first sync.
+        if let base = saved.base, base.epoch >= state.epoch {
+            saved.base = nil
+            saved.meta = [:]
+            saved.deleting = []
+            saved.unreadable = nil
         }
-        // (Back on the own library with it still becoming a copy: that goes on.)
-        switchLibrary(to: target, offerMine: false, join: kept, replacing: target == nil ? saved.replacing : nil, keepingAttempts: keepingAttempts)
-        clearLibraryHere(keepingUnreadable: adding)
-        var pending: [CKSyncEngine.PendingRecordZoneChange] = deleting.map { .deleteRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) }
-        saved.deleting.formUnion(deleting)
-        for (kind, list) in items {
+        let from = saved.base
+        let arrival = saved.arrival
+        // (Its library, as it was just before this change.)
+        let direct = from.map { state.previous == $0.home && $0.epoch == state.epoch - 1 } ?? false
+        if (chooser && !state.carry) || (from == nil && arrival == .replace) {
+            moveKeeping(Carried(), to: target, adding: false)
+            return
+        }
+        let seeds = direct && state.carry && !state.seeded
+        let asOf = direct ? fetchedAsOf : nil
+        let mine = carried(all: seeds, after: direct && state.carry ? state.prevAsOf : nil)
+        // Another Apple ID's, kept on this device only: known here, and not sent until changed.
+        if from == nil, arrival == .keepHereOnly {
+            moveKeeping(mine, to: target, adding: true, known: true)
+            return
+        }
+        var asks = !chooser && state.discardEpoch > (from?.epoch ?? 0)
+        // New to the account: offered to its own library as on any first sync; to a household,
+        // asked about unless it was answered already (add them to this account).
+        if from == nil {
+            if case .own = state.home { asks = false }
+            if arrival == .merge { asks = false }
+        }
+        if asks {
+            if mine.count == 0 {
+                moveKeeping(Carried(), to: target, adding: false)
+            } else {
+                moveKeeping(mine, to: target, adding: true, holding: true)
+                askHeld()
+            }
+            return
+        }
+        moveKeeping(mine, to: target, adding: true)
+        if seeds {
+            saved.seeding = Seeding(epoch: state.epoch, asOf: asOf)
+            persist()
+        }
+    }
+
+    /// Switches to a library, keeping here only `mine`, which goes up to it (stamped when it
+    /// changed, so the later change wins); the rest comes from the library, fetched afresh.
+    /// `adding`: the library's data this build can't read stays too (what's here is added or
+    /// kept, not replaced). `holding`: kept here and not sent, until the question about it is
+    /// answered. `known`: kept here as if already there, not sent until changed.
+    /// What's kept of sync is saved first, then the library here cut down to it: a quit in
+    /// between is finished at launch (`finishSwitch`).
+    private func moveKeeping(_ mine: Carried, to target: Base, adding: Bool, holding: Bool = false, known: Bool = false) {
+        var next = Saved()
+        next.base = target
+        next.account = saved.account
+        next.joining = saved.joining
+        next.pendingHousehold = saved.pendingHousehold
+        if saved.base == target { next.seeding = saved.seeding } // (the same library, after a question)
+        next.seeded = true
+        next.finishSwitch = adding
+        let zone = Self.zone(of: target.home)
+        var pending: [CKSyncEngine.PendingRecordZoneChange] = []
+        for (kind, list) in mine.items {
             for (id, (item, modified)) in list {
                 let name = Self.recordName(kind, id)
-                saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: modified, orderModified: orders[name] ?? modified, mac: item.mac)
-                pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
+                if holding {
+                    next.held = (next.held ?? [:]).merging([name: ChangeStamp(hash: Self.hash(item), at: modified)]) { $1 }
+                    continue
+                }
+                next.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: modified,
+                                       orderModified: mine.orders[name] ?? modified, unsent: !known, mac: item.mac)
+                if !known { pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zone))) }
             }
         }
-        for (kind, list) in items { apply(kind, list.mapValues { Optional($0.0) }) }
+        if !holding, !known {
+            // A newer build's items, as they are (record(for:)).
+            for (name, (item, meta)) in mine.unreadable {
+                next.unreadable = (next.unreadable ?? [:]).merging([name: item]) { $1 }
+                next.meta[name] = Meta(id: meta.id, hash: meta.hash, order: meta.order, modified: meta.modified,
+                                       orderModified: meta.orderModified, mac: meta.mac)
+                pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zone)))
+            }
+            next.deleting = mine.deleting
+            pending += mine.deleting.map { .deleteRecord(CKRecord.ID(recordName: $0, zoneID: zone)) }
+        }
+        saved = next
+        persist()
+        clearLibraryHere(keepingUnreadable: adding)
+        for (kind, list) in mine.items { apply(kind, list.mapValues { Optional($0.0) }) }
+        saved.finishSwitch = nil
+        persist()
+        progress.householdQuestion = nil // answered by this, or moot
+        progress.leftHousehold = false
+        makeEngine()
+        ensureZone()
         if !pending.isEmpty { engine?.state.add(pendingRecordZoneChanges: pending) }
+    }
+
+    /// Signed back in, with the account where this device left it: on from what was synced
+    /// (kept meanwhile). The engine starts afresh, and a fetch from scratch reports no
+    /// deletions: what was synced here and isn't in it has been deleted since, and goes here
+    /// too (only once it's all come).
+    private func resume() {
+        saved.state = nil
+        persist()
+        makeEngine()
+        requeueUnsent()
+        refetched = []
+        guard let engine else { return }
+        Task {
+            guard (try? await engine.fetchChanges()) != nil, engine === self.engine, let names = refetched else { return }
+            refetched = nil
+            pruneMissing(names)
+        }
+    }
+
+    /// This device has brought the last library's items to this one (all sent): said in the
+    /// account's state, so its other devices bring only what they have that's newer.
+    private func finishSeeding() async {
+        guard let seeding = saved.seeding else { return }
+        guard saved.base?.epoch == seeding.epoch else {
+            saved.seeding = nil // the account's moved on
+            return persist()
+        }
+        guard !waiting, !saved.meta.values.contains(where: \.unsent) else { return } // not all gone yet
+        let changes = accountChanges
+        let read = await readState()
+        guard !read.failed, accountChanges == changes, saved.seeding?.epoch == seeding.epoch else { return }
+        if var state = read.state, state.epoch == seeding.epoch, !state.seeded {
+            state.seeded = true
+            state.prevAsOf = seeding.asOf
+            // (Changed meanwhile, or not saved: tried again after the next round.)
+            guard await writeState(state, over: read.record) == .saved, accountChanges == changes else { return }
+            if saved.account?.epoch == state.epoch { saved.account = state }
+        }
+        saved.seeding = nil
         persist()
     }
 
+    // MARK: Questions
+
     enum HouseholdQuestion: Equatable {
-        /// Joined replacing on another device, and this many items here weren't on it.
+        /// In a household joined on another device, and this many items here weren't in it.
         case newItems(Int)
-        /// No word of how it was joined.
+        /// The account has accepted a household's invitation and hasn't joined it.
         case noRecord
         /// Left on another device, starting fresh, and this many items here hadn't gone up.
         case leftFresh(Int)
@@ -1549,10 +1277,35 @@ final class CloudLibrary {
 
     private func ask(_ question: HouseholdQuestion, _ household: SharedZone?) {
         saved.pendingHousehold = household
-        saved.pendingAskedAt = .now
         persist()
         progress.householdQuestion = question
         Self.showQuestion()
+    }
+
+    /// Asks about what's held here (Saved.held): to go to the library this device is in now,
+    /// or not. With none left (deleted here meanwhile), there's nothing to ask.
+    /// `showing`: not asked afresh, only kept right if it's up.
+    private func askHeld(showing: Bool = true) {
+        guard let held = saved.held, let base = saved.base else { return }
+        guard !held.isEmpty else {
+            saved.held = nil
+            persist()
+            if progress.householdQuestion != .noRecord { progress.householdQuestion = nil }
+            // The library fetched afresh: its own version of one that was held wasn't taken.
+            // (Not from within the change here that emptied it.)
+            Task {
+                guard saved.held == nil, saved.base == base, !waiting, !working else { return }
+                moveKeeping(carried(all: false, after: nil), to: base, adding: true)
+            }
+            return
+        }
+        let question: HouseholdQuestion = sharedZone != nil ? .newItems(held.count) : .leftFresh(held.count)
+        if showing {
+            progress.householdQuestion = question
+            Self.showQuestion()
+        } else if progress.householdQuestion != nil, progress.householdQuestion != .noRecord {
+            progress.householdQuestion = question
+        }
     }
 
     /// The questions are asked in the main window: on the Mac, opened for them (the app may be
@@ -1563,404 +1316,130 @@ final class CloudLibrary {
         #endif
     }
 
-    /// The answer to HouseholdQuestion: add this device's (new) items, leave them out, or (nil)
-    /// not now, to be asked again at the next launch.
+    /// The answer to HouseholdQuestion: add this device's (held) items, leave them out, or (nil)
+    /// not now, to be asked again at the next launch. For a household accepted and not joined:
+    /// join it adding, or replacing.
     func answerHousehold(_ question: HouseholdQuestion?, addMine: Bool?) {
         progress.householdQuestion = nil
-        // Left fresh elsewhere: what's only here kept in the (empty) own library, or not.
-        if case .leftFresh? = question {
-            guard let addMine, saved.switchPending != true, saved.askingFresh == true else { return }
-            if addMine {
-                switchKeeping(newItems(nil), to: nil)
-            } else {
-                switchKeeping([:], to: nil, adding: false)
+        guard let addMine, saved.switchPending != true, saved.signedOut == nil else { return }
+        if case .noRecord? = question {
+            guard let household = saved.pendingHousehold else { return }
+            Task { await joinAccepted(household, addMine: addMine) }
+            return
+        }
+        guard saved.held != nil, let base = saved.base else { return }
+        // What else changed here meanwhile and hasn't gone stays, either way.
+        var mine = carried(all: false, after: nil)
+        if !addMine {
+            for (name, _) in saved.held ?? [:] {
+                guard let kind = Self.kind(of: name) else { continue }
+                mine.items[kind] = mine.items[kind]?.filter { Self.recordName(kind, $0.key) != name }
+            }
+        }
+        saved.held = nil
+        moveKeeping(mine, to: base, adding: addMine || mine.count > 0)
+        // (A household accepted and not joined, not asked about while this was open.)
+        Task { await reconcile() }
+    }
+
+    /// Joins a household the account has already accepted (on another device, which didn't
+    /// finish), as answered here.
+    private func joinAccepted(_ household: SharedZone, addMine: Bool) async {
+        if !addMine, saved.held?.isEmpty == false {
+            progress.notice = "Some of this device's items haven't reached iCloud yet, so it can't join replacing them: they'd be lost. Join adding yours, or first answer the question about them."
+            return
+        }
+        await begin()
+        defer { end() }
+        let changes = accountChanges
+        guard let seen = await look(), accountChanges == changes, let read = await established(seen, changes: changes),
+              let state = read.state else {
+            if accountChanges == changes, !outdated {
+                progress.notice = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
+                askedAbout = nil
             }
             return
         }
-        guard let addMine, let household = saved.pendingHousehold else { return }
-        guard saved.shared != household else { return } // joined meanwhile (the join record came)
-        Task {
-            let changes = accountChanges
-            // Not done now (offline, say): kept, and asked again at the next launch or Sync Now.
-            guard await syncOwn(), saved.shared == nil, saved.switchPending != true else {
-                progress.notice = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
-                return
-            }
-            // Still there (it may have been left, or stopped being shared, while the question was up).
-            guard let zones = try? await container.sharedCloudDatabase.allRecordZones() else {
-                progress.notice = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
-                return
-            }
-            guard accountChanges == changes else { return } // signed out meanwhile: asked again later
-            guard zones.contains(where: { $0.zoneID.zoneName == household.zoneName && $0.zoneID.ownerName == household.ownerName }),
-                  saved.shared == nil else {
-                saved.pendingHousehold = nil
-                persist()
-                // Where what's held here goes, then (it may have been waiting on this answer).
-                if saved.shared == nil { await findHousehold() }
-                return
-            }
-            let record = knowledge(of: household)
-            // Left out: the join record learns them too, so the account's other devices (which
-            // get them through its own library) aren't asked about them again.
-            if !addMine, var record {
-                for (kind, list) in newItems(record) {
-                    for (id, (_, modified)) in list { record.items[Self.recordName(kind, id)] = modified }
-                }
-                Task { await saveJoinRecord(record) }
-            }
-            var items: [Kind: [String: (Item, Date)]] = [:]
-            // Deleted here while signed out: what the household had of them goes too.
-            let gone = (saved.returning?.gone ?? []).filter { record?.items[$0] != nil }
-            if addMine {
-                items = newItems(record)
-                // No record (everything here, as on joining adding): the household's own versions win.
-                if record == nil, saved.newHere == nil { items = items.mapValues { list in list.mapValues { entry in (entry.0, Date.distantPast) } } }
-            }
-            switchKeeping(items, deleting: Set(gone), to: household, adding: addMine)
+        // Still there, and still not the account's (it may have been joined, or left, while the
+        // question was up): otherwise as it is now.
+        guard seen.zones.contains(household), state.home != .household(household), saved.joining == nil else {
+            _ = await settle(Seen(read: read, zones: seen.zones), changes: changes)
+            return
         }
-    }
-
-    /// The account's own library fetched and this device's changes sent, offering it first if it
-    /// never has been. Returns whether all of it went.
-    private func syncOwn() async -> Bool {
-        guard let engine, saved.shared == nil else { return false }
-        let changes = accountChanges
-        // (Not while it's settling, or the Apple ID question's open: what goes is decided after.)
-        if !saved.seeded, saved.switchPending != true { seed() }
-        do {
-            try await engine.fetchChanges()
-            try await engine.sendChanges()
-        } catch {
-            return false
-        }
-        // Only if nothing changed meanwhile: an account change (signing in or out) empties the
-        // queue without sending it, which would look the same as all of it having gone.
-        // (This device's own changes gone: a conflict re-sent, or another's, doesn't hold it up.)
-        guard accountChanges == changes, engine === self.engine, saved.seeded || settling,
-              !saved.meta.values.contains(where: \.unsent), saved.deleting.isEmpty else { return false }
-        return true
+        let intent = JoinIntent(household: household, addMine: addMine, epoch: state.epoch)
+        saved.joining = intent
+        saved.pendingHousehold = nil
+        persist()
+        _ = await commitJoin(intent, over: read, zones: seen.zones, changes: changes)
     }
 
     // MARK: Leaving a household
 
-    /// The membership this device has (its household, the join, since when).
-    private var membership: Membership? {
-        saved.shared.map { zone in
-            Membership(zone: zone, joinID: knowledge(of: zone)?.joinID, joinedAt: saved.joinedAt, fetchedAt: saved.householdFetched)
-        }
-    }
-
     /// Leaves the household (Settings' Leave Household), or answers "you're no longer in it":
-    /// the account's own library becomes a copy of it (`keep`) or empty (start fresh). Written
-    /// first for the account's other devices, which follow (HouseholdLeave); then the household's
-    /// left, and the own library made so. Not done (offline, say): nothing changes, and it says so.
+    /// the account's own library becomes a copy of it (`keep`) or empty (start fresh), in a new
+    /// zone. One save of the account's state, which its other devices follow; the household is
+    /// left after (by whichever device gets to). Not done (offline, say): nothing changes, and
+    /// it says so.
     func leaveHousehold(keep: Bool) async {
-        let changes = accountChanges
-        var put = saved.leftQuestion
-        guard var was = put ?? membership, saved.leaving == nil else { return }
-        // Not while joining another household (that switches the library under it): finished first.
-        if joining || saved.joiningTo != nil {
+        progress.leftHousehold = false
+        guard saved.switchPending != true, saved.signedOut == nil else { return }
+        // Not while joining another household: that's finished first.
+        if saved.joining != nil {
             progress.notice = "Joining the other household isn't through yet: check you're online, use Sync Now, then try again."
             return
         }
-        progress.leftHousehold = false
-        var fetched = false
-        let fetchStarted = Date.now.addingTimeInterval(-120) // (clocks a little apart)
-        // Signed back in: what's here isn't the household as last fetched (it may have been removed
-        // on signing out, and misses what changed meanwhile), so the others bring all they have.
-        let asFetched = saved.returning == nil
-        if put == nil {
+        // What was asked about (or is left): the account's state as this device knew it.
+        guard let asked = saved.account, case .household = asked.home else { return }
+        if saved.removed != true {
             // Up to date first: this copy is what it becomes.
-            fetched = (try? await engine?.fetchChanges()) != nil
+            _ = try? await engine?.fetchChanges()
         }
-        guard !leavingNow else { return } // tapped again while it's under way
-        leavingNow = true
-        defer { leavingNow = false }
-        for _ in 0..<4 {
-            let read = await readRecord(Self.leaveRecordName(was.zone))
-            guard accountChanges == changes else { return }
-            guard !read.failed else { break }
-            // Followed meanwhile (the household found gone, as another device left it): done.
-            guard saved.leaving == nil, put != nil ? saved.leftQuestion == put : saved.shared == was.zone else { return }
-            // This device's own, from a save that looked failed but went through, while still in the
-            // household (no other device follows it before the household's left): written over
-            // below, as chosen now.
-            let redo = read.decoded(HouseholdLeave.self).map { put == nil && $0.ends(was) && isOwn($0) } ?? false
-            // Already left (or answered) on another device: as that one said. (Left for another
-            // household that isn't there, it's no answer: this one is.)
-            if !redo, let leave = read.decoded(HouseholdLeave.self), leave.ends(was) {
-                // This device's own, put out of the household (the others may be following it
-                // already): finished as it was written, and said so if that isn't what was tapped.
-                if isOwn(leave) {
-                    let chosen: HouseholdLeave.Mode = keep ? .keep : .fresh
-                    await resumeOwn(leave)
-                    if leave.mode != chosen {
-                        progress.notice = "Your earlier answer on this device had already gone through, so that's what's done: \(leave.mode == .keep ? "keeping a copy" : "starting fresh")."
-                    }
-                    return
-                }
-                // Left for another household that's there: followed there. Gone too, and its own
-                // leave says where the account went since: followed on (followJoin), as that's
-                // the answer now.
-                var standing = !leave.isJoin
-                var answer = leave
-                if case .joined = leave.mode {
-                    guard let zones = try? await container.sharedCloudDatabase.allRecordZones() else { break } // not known: tried again
-                    let end = await chainEnd(leave, zones: zones)
-                    guard accountChanges == changes else { return }
-                    guard saved.leaving == nil, put != nil ? saved.leftQuestion == put : saved.shared == was.zone else { return }
-                    if case .failed = end { break } // not known: tried again
-                    if case .newer = end { return needsUpdate() } // answered with a newer setPilot: not overwritten
-                    if case .unanswered(let target, let since) = end {
-                        // Put out of the one the account went on to, with no word yet: that's what
-                        // this answers, in its record (so the first answer is the one for all).
-                        // This device was never in it, so has no copy of it.
-                        if put == nil {
-                            await leaveZone(was.zone, changes: changes)
-                            guard accountChanges == changes, saved.leaving == nil, saved.shared == was.zone else { return }
-                        }
-                        was = Membership(zone: target, joinID: nil, joinedAt: since, joinedElsewhere: true)
-                        put = was
-                        saved.leftQuestion = was
-                        saved.leftSelf = nil
-                        persist()
-                        continue
-                    }
-                    if case .leave(let last) = end { answer = last }
-                    if case .noWord = end { standing = false } else { standing = true }
-                }
-                guard accountChanges == changes else { return }
-                if standing {
-                    saved.leftQuestion = nil
-                    // Leaving here as asked (the other device may not have left it yet).
-                    if put == nil {
-                        await leaveZone(was.zone, changes: changes)
-                        guard accountChanges == changes, saved.shared == was.zone else { return }
-                    }
-                    follow(leave, chained: was.joinedElsewhere == true)
-                    if progress.householdQuestion == nil { answeredElsewhere(answer) }
-                    return
-                }
-            } else if read.undecodable(HouseholdLeave.self), !predates(read, was) {
-                return needsUpdate() // answered with a newer setPilot: not overwritten (an earlier membership's is)
-            }
-            // (Never in it: what's here is no copy of it, so the others bring all they have.)
-            let noCopy = was.joinedElsewhere == true
-            var leave = HouseholdLeave(zone: was.zone, joinID: was.joinID, mode: keep ? .keep : .fresh, at: .now,
-                                       copyAsOf: asFetched && !noCopy ? (fetched ? fetchStarted : was.fetchedAt ?? was.joinedAt) : nil,
-                                       joinedAt: knowledge(of: was.zone)?.at ?? was.joinedAt)
-            if noCopy { leave.noCopy = true }
-            // Kept before the save: if its answer's lost but it went through, the record's known
-            // later as this device's leave (resumed, not followed).
-            // (Every attempt kept: an earlier one may be the one in the record.)
-            let attempt = UUID()
-            leave.attempt = attempt
-            saved.leaveAttempts = (saved.leaveAttempts ?? []).union([attempt])
-            persist()
-            let result = await saveRecord(Self.leaveRecordName(was.zone), type: Self.leaveRecordType, leave, over: read.record)
-            guard accountChanges == changes else { return } // another account now: not its leave
-            switch result {
-            case .saved:
-                saved.leaving = leave
-                saved.leftQuestion = nil
-                persist()
-                await finishLeaving(leave)
-                return
-            case .changed:
-                continue // another device answered at the same moment: read again
-            case .failed:
-                break
-            }
-            break
-        }
-        // (Put out: asked again at launch, Sync Now or coming back to the app, and from Settings.)
-        progress.notice = "Couldn't leave the household now: check you're online, then try again."
-    }
-
-    private var leavingNow = false
-    private var followingJoin = false
-
-    /// The rest of this device's leave, once its record's written (and again at launch, if it
-    /// didn't get through): the household left, then the own library made what's here.
-    private func finishLeaving(_ leave: HouseholdLeave) async {
-        guard saved.switchPending != true else { return }
+        await begin()
+        defer { end() }
         let changes = accountChanges
-        // Left for another household, and stopped part way (relaunched): the join's finished
-        // here (it was accepted), or, not there after all, asked as if put out.
-        if case .joined(let target) = leave.mode {
-            // The join's noted: that's what's finished (all the households left for it).
-            if let intent = saved.joiningTo, intent.household == target { return await resumeJoin(intent) }
-            guard !joining, let zones = try? await container.sharedCloudDatabase.allRecordZones(), saved.leaving == leave,
-                  accountChanges == changes else { return }
-            let was = membership ?? Membership(zone: leave.zone, joinID: leave.joinID, joinedAt: nil)
-            if zones.contains(where: { $0.zoneID.zoneName == target.zoneName && $0.zoneID.ownerName == target.ownerName }) {
-                let read = await readRecord(Self.joinRecordName)
-                // (How it was joined is known from the leave; the record only to keep.)
-                guard !read.failed || leave.addMine != nil else { return } // tried again later
-                let record = read.join(for: target)
-                guard saved.leaving == leave, accountChanges == changes else { return }
-                // The old one left (or left to try again), then in, as it was joined.
-                let old = CKRecordZone.ID(zoneName: leave.zone.zoneName, ownerName: leave.zone.ownerName)
-                var stillIn: [SharedZone] = []
-                if zones.contains(where: { $0.zoneID == old }) {
-                    if (try? await container.sharedCloudDatabase.deleteRecordZone(withID: old)) == nil { stillIn.append(leave.zone) }
-                }
-                guard saved.leaving == leave, accountChanges == changes else { return }
-                let addMine = leave.addMine ?? record?.addMine ?? true
-                // (Noted before the switch, while the join known here is still the old one's.)
-                if !stillIn.isEmpty { setToLeave(Array(Set((saved.toLeave ?? []) + stillIn)), added: stillIn) }
-                if !addMine { clearLibraryHere() }
-                switchLibrary(to: target, join: record)
-            } else if zones.contains(where: { $0.zoneID.zoneName == leave.zone.zoneName && $0.zoneID.ownerName == leave.zone.ownerName }) {
-                // The one joined has gone, and the one it was leaving is still here: stays in it
-                // (not taken as put out of it), going back into it if it was signed out part way.
-                // Its leave record mustn't send the account's other devices in it after the join:
-                // noted before the leave's forgotten.
-                addWithdrawal(LeaveWithdrawal(household: target, attempt: leave.attempt, zones: [leave.zone]))
-                stay(in: leave.zone)
-                persist()
-                sendChangedHere()
-                householdFailed("Couldn't join the other household: its invitation is no longer there")
-                await withdrawPending(changes: changes)
-            } else {
-                saved.leaving = nil
-                askLeft(was)
+        guard let seen = await look(), accountChanges == changes, let read = await established(seen, changes: changes),
+              let state = read.state else {
+            if accountChanges == changes, !outdated {
+                progress.notice = "Couldn't leave the household now: check you're online, then try again."
             }
             return
         }
-        do {
-            // (Also when this device isn't on it any more: signed out and back in part way.)
-            _ = try await container.sharedCloudDatabase.deleteRecordZone(withID: CKRecordZone.ID(zoneName: leave.zone.zoneName, ownerName: leave.zone.ownerName))
-        } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
-            // Already gone (put out of it): left all the same.
-        } catch {
-            // Still in it (offline, say): tried again at the next launch or Sync Now.
-            householdFailed("Couldn't leave the household yet: check you're online, then use Sync Now")
+        // Changed on another device since (left there, or answered): followed, and said so.
+        guard state.epoch == asked.epoch, case .household(let zone) = state.home else {
+            let wasRemoved = saved.removed == true
+            _ = await settle(Seen(read: read, zones: seen.zones), changes: changes)
+            if !wasRemoved, accountChanges == changes, saved.removed != true { answeredElsewhere(state) }
             return
         }
-        guard saved.leaving == leave else { return }
-        // The join record as it is now (devices that followed late added what they brought).
-        let joinRead = await readRecord(Self.joinRecordName)
-        let joinRecord = joinRead.join(for: leave.zone)
-        guard saved.leaving == leave, accountChanges == changes else { return }
-        // This membership's join record goes with it: a later invitation to the same household
-        // mustn't be taken for this join (its items, how it was joined). Marked left rather than
-        // deleted, and only if it's as read: one another device saved meanwhile (joining another
-        // household) stays.
-        if let joinRecord, let record = joinRead.record,
-           leave.joinID.map({ $0 == joinRecord.joinID }) ?? (joinRecord.at.map { $0 <= leave.at } ?? true) {
-            var left = joinRecord
-            left.left = true
-            if let data = try? JSONEncoder().encode(left) {
-                record.encryptedValues["join"] = data
-                _ = try? await container.privateCloudDatabase.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
-            }
-            guard saved.leaving == leave, accountChanges == changes else { return }
-        }
-        // Never in it (asked where a chain of leaves ended): what's here is another household's,
-        // no copy of this one. Only what hadn't gone up from here is kept (as of when it changed);
-        // the rest goes, and the devices that were in it bring the copy.
-        let mine: [String: Date]?
-        if leave.noCopy == true, leave.mode == .keep {
-            var names: [String: Date] = [:]
-            for (kind, list) in unsentHere().items {
-                for (id, entry) in list { names[Self.recordName(kind, id)] = entry.1 }
-            }
-            mine = names
-            dropAllHere { names[$0] == nil }
-            // So too what's here that this build can't read (none of it goes up as kept): left,
-            // it would be taken for new here once setPilot's updated, bringing that household back.
-            // (Saved at once, so it's gone from what's stored too.)
-            if let model {
-                applying = true
-                model.library.takeFromCloud {
-                    $0.forgetUnreadable()
-                    $0.presets = $0.presets
-                    $0.customScenes = $0.customScenes
-                    $0.cctScales = $0.cctScales
-                }
-                applying = false
-            }
-        } else {
-            mine = nil
-        }
-        if leave.mode == .fresh { clearLibraryHere() }
-        // Everything here (a newer build's items too, left as they are): the rest of the own
-        // library goes, once it's fetched.
-        var keep = leave.mode == .fresh || mine != nil ? Set<String>() : Set((saved.unreadable ?? [:]).keys)
-        for kind in Kind.allCases { for id in current(kind).keys { keep.insert(Self.recordName(kind, id)) } }
-        // (Only what's older than the account's joining: anything since is its devices' that
-        // didn't follow, kept.)
-        let cutoff = leave.cutoff
-        // Signed back in: what's here isn't the household as last fetched, so what wasn't changed
-        // here is as old as can be (the others' versions win over it), and the copy isn't one to
-        // rely on (the others bring everything they have). So too when this device was never in
-        // it (asked where a chain of leaves ended): the copy's the others', and what's kept here
-        // is only this device's own, as of when it changed.
-        let partial = saved.returning != nil || leave.noCopy == true
-        let unreadable = leave.mode == .fresh || mine != nil ? [:] : saved.unreadable ?? [:]
-        let ids = saved.meta.mapValues(\.id)
-        var stamps = saved.meta.mapValues(\.modified)
-        // Changed here since it was synced (while leaving, or asked): as of the leave.
-        for kind in Kind.allCases {
-            for (id, item) in current(kind) {
-                let name = Self.recordName(kind, id)
-                if let meta = saved.meta[name], meta.unsent || meta.hash != Self.hash(item) { stamps[name] = leave.at }
-                if partial { stamps[name] = mine?[name] ?? saved.newHere?[name] ?? .distantPast }
-            }
-        }
-        let had: Set<String> = Set((joinRecord ?? knowledge(of: leave.zone))?.items.keys.map { $0 } ?? [])
-        let household = knowledge(of: leave.zone)
-        switchLibrary(to: nil, replacing: ReplacePlan(keep: keep, before: cutoff, stamp: leave.at, stamps: stamps, householdHad: had))
-        if let household, household.joinID == leave.joinID || leave.joinID == nil { saved.householdJoin = nil } // left: moot
-        // Marked done in its record once the copy's gone up (finishRound, or Sync Now).
-        var done = leave
-        if partial { done.copyAsOf = nil }
-        saved.confirmLeave = done
-        householdProblem = nil
-        persist()
-        // A newer build's items go to the own library as they are (as part of the copy).
-        if !unreadable.isEmpty, let engine {
-            saved.unreadable = unreadable
-            for (name, item) in unreadable {
-                guard let id = ids[name] else { continue }
-                saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: leave.at, orderModified: leave.at, mac: item.mac)
-            }
-            engine.state.add(pendingRecordZoneChanges: unreadable.keys.map { .saveRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) })
-            persist()
+        var next = AccountState(epoch: state.epoch + 1, home: .own(Self.firstZone + "-" + UUID().uuidString))
+        next.previous = state.home
+        next.carry = keep
+        next.seeded = !keep
+        next.discardEpoch = keep ? state.discardEpoch : next.epoch
+        next.prevAsOf = isAt(state) ? fetchedAsOf : nil
+        next.left = state.left.contains(zone) ? state.left : state.left + [zone]
+        switch await writeState(next, over: read.record) {
+        case .saved:
+            guard accountChanges == changes else { return }
+            _ = await settle(Seen(read: StateRead(record: nil, state: next), zones: seen.zones), changes: changes, chooser: true)
+        case .changed:
+            // Answered on another device at the same moment: that one's first.
+            guard let now = await look(), accountChanges == changes else { return }
+            let wasRemoved = saved.removed == true
+            _ = await settle(now, changes: changes)
+            if !wasRemoved, saved.removed != true, let state = saved.account, state.epoch != asked.epoch { answeredElsewhere(state) }
+        case .failed:
+            progress.notice = "Couldn't leave the household now: check you're online, then try again."
         }
     }
 
-    /// The household this device is in has gone: left here or on another device, or its owner
-    /// stopped sharing it or put this account out of it.
-    private func householdGone() async {
-        guard let was = membership, saved.leftQuestion == nil else { return }
-        if let leave = saved.leaving, leave.zone == was.zone { return await finishLeaving(leave) } // this device's own
-        let read = await readRecord(Self.leaveRecordName(was.zone))
-        guard !read.failed, saved.shared == was.zone, saved.leaving == nil, saved.leftQuestion == nil else { return } // tried again later
-        if let leave = read.decoded(HouseholdLeave.self), leave.ends(was) {
-            if isOwn(leave) {
-                await resumeOwn(leave) // this device's own (its save looked failed)
-            } else {
-                follow(leave)
-            }
-        } else if read.undecodable(HouseholdLeave.self), !predates(read, was) {
-            needsUpdate() // answered with a newer setPilot: not asked again over it
-        } else {
-            askLeft(was)
-        }
-    }
-
-    /// Put out of a household, with no device yet asked: asked here (any of the account's devices
-    /// may answer; the first does for them all). Nothing here changes or is sent meanwhile.
-    /// `selfLeft`: this account took itself out (an administrator's Remove Me): asked as leaving.
-    private func askLeft(_ was: Membership, selfLeft: Bool = false) {
-        saved.leftQuestion = was
-        saved.leftSelf = selfLeft ? true : nil
-        persist()
-        progress.leftSelf = selfLeft
-        progress.leftElsewhere = was.joinedElsewhere == true
+    /// Out of the household the account's in by its state, and nobody's answered yet: asked
+    /// here (any of the account's devices may answer; the first does for them all). Nothing
+    /// here changes or is sent meanwhile.
+    private func askRemoved() {
+        progress.leftSelf = saved.leftSelf == true
+        // A household the account went on to from another device, which this one was never in.
+        progress.leftElsewhere = !atHome
         progress.leftHousehold = true
         Self.showQuestion()
     }
@@ -1968,504 +1447,43 @@ final class CloudLibrary {
     /// Stopped sharing in the system's sharing screen. Not the owner, that's this account taking
     /// itself out of the household (an administrator's Remove Me): asked as leaving it.
     func stoppedSharing() async {
-        if let was = membership, saved.leaving == nil, saved.leftQuestion == nil, !leavingNow {
-            askLeft(was, selfLeft: true)
-        } else if let asked = saved.leftQuestion, asked.zone == saved.shared, asked.joinedElsewhere != true, saved.leftSelf != true {
-            // Already asked (the zone was seen gone first): it was this account, so asked as leaving.
-            // (Not when what's asked about is where the account went on to elsewhere: that's
-            // another household, which it wasn't taken out of here.)
+        if sharedZone != nil, saved.signedOut == nil {
             saved.leftSelf = true
             persist()
-            progress.leftSelf = true
+            if saved.removed == true, atHome { progress.leftSelf = true } // already asked: as leaving
+            await reconcile()
         }
         await refreshHousehold()
     }
 
-    /// Back in the app: the question about a household this account's no longer in may have been
-    /// answered on another device (followed here, and said so).
-    func recheckLeft() async {
-        guard saved.leftQuestion != nil, !leavingNow else { return }
-        await checkHousehold()
-    }
-
     /// Asked again (Settings' rows): keeping a copy of the household it's no longer in, or not.
     func askLeftAgain() {
-        guard saved.leftQuestion != nil else { return }
-        progress.leftSelf = saved.leftSelf == true
-        progress.leftElsewhere = saved.leftQuestion?.joinedElsewhere == true
-        progress.leftHousehold = true
+        guard saved.removed == true else { return }
+        askRemoved()
     }
 
-    /// Whether a leave record is this device's own (written here, though its save looked failed).
-    private func isOwn(_ leave: HouseholdLeave) -> Bool {
-        guard let attempt = leave.attempt else { return false }
-        return saved.leaveAttempts?.contains(attempt) == true || attempt == saved.leaving?.attempt
-    }
-
-    /// This device's own leave found in its record: finished here, as it was written.
-    private func resumeOwn(_ leave: HouseholdLeave) async {
-        saved.leaving = leave
-        saved.leftQuestion = nil
-        progress.leftHousehold = false
-        persist()
-        await finishLeaving(leave)
-    }
-
-    /// A leave record a newer setPilot wrote (this build can't read it): the question's answered
-    /// there, so it isn't answered again (overwriting it) here.
-    private func needsUpdate() {
-        progress.leftHousehold = false
-        progress.notice = "This was answered on another of your devices, with a newer version of setPilot. Update setPilot on this device to follow it."
-        // Said in the status too, until it's followed (nothing syncs meanwhile).
-        householdFailed("Update setPilot to finish leaving the household")
-    }
-
-    /// Whether a record was last saved before `was` began: an earlier membership's of the same
-    /// household (moot now), allowing for clocks a little apart.
-    private func predates(_ read: RecordRead, _ was: Membership) -> Bool {
-        guard let began = knowledge(of: was.zone)?.at ?? was.joinedAt, let date = read.record?.modificationDate else { return false }
-        return date < began.addingTimeInterval(-300)
-    }
-
-    /// Following what another device answered, though this one was asked (or Leave was tapped): said so.
-    private func answeredElsewhere(_ leave: HouseholdLeave) {
-        let how: String = switch leave.mode {
-        case .keep: "keeping a copy"
-        case .fresh: "starting fresh"
-        case .joined: "joining another household, which this device joins too"
-        }
-        progress.notice = "This was already answered on another of your devices: \(how)."
-    }
-
-    /// The leave's own-library records from before the household, for a device following it:
-    /// left out here until the leaving device has removed them (ReplacePlan.skipOnly). None if the
-    /// leave's done already (they've been removed).
-    private func followPlan(_ leave: HouseholdLeave, keeping names: Set<String>) -> ReplacePlan? {
-        guard leave.done != true else { return nil }
-        let had = Set(knowledge(of: leave.zone)?.items.keys.map { $0 } ?? [])
-        return ReplacePlan(keep: names, before: leave.cutoff, stamp: leave.at, householdHad: had, skipOnly: true)
-    }
-
-    /// A household left: what was known of how it was joined is moot (a later invitation to it
-    /// is another join).
-    private func forgetJoin(_ leave: HouseholdLeave) {
-        guard let join = saved.householdJoin, join.zone == leave.zone, leave.joinID == nil || join.joinID == leave.joinID else { return }
-        saved.householdJoin = nil
-        persist()
-    }
-
-    /// This device's finished leave marked done in its record, once its copy's all gone up (so the
-    /// others can rely on it). `sync`: synced first (Sync Now, launch); otherwise only if
-    /// nothing's waiting to go.
-    private func confirmLeft(sync: Bool) async {
-        guard let leave = saved.confirmLeave, !confirmingLeave, saved.shared == nil, !settling, saved.switchPending != true else { return }
-        confirmingLeave = true
-        defer { confirmingLeave = false }
-        let changes = accountChanges
-        if sync {
-            guard await syncOwn() else { return }
-        } else {
-            guard saved.seeded, !saved.meta.values.contains(where: \.unsent), saved.deleting.isEmpty else { return }
-        }
-        for _ in 0..<4 {
-            let read = await readRecord(Self.leaveRecordName(leave.zone))
-            guard accountChanges == changes, saved.confirmLeave == leave, !read.failed else { return }
-            // Not this leave's any more (another's since), or not there: nothing to mark.
-            guard var now = read.decoded(HouseholdLeave.self), leave.attempt != nil, now.attempt == leave.attempt else {
-                saved.confirmLeave = nil
-                persist()
-                return
+    /// The zone this device syncs with is gone. A household's: the account's out of it (asked),
+    /// or has left it on another device (followed). Its own: the account's moved on (followed);
+    /// or, still its library by the account's state, iCloud's data was deleted (in Settings,
+    /// say): what was synced is forgotten, the library here stays, and all of it goes up
+    /// again, with the next change here or (`resend`: a save found it missing) now.
+    private func zoneGone(_ gone: CKRecordZone.ID, resend: Bool) async {
+        guard await reconcile(), zoneID == gone, sharedZone == nil else { return }
+        if resend {
+            // Saved as new records (the old change tags would come back as "unknown item",
+            // taken for deletions elsewhere).
+            for name in saved.meta.keys {
+                saved.meta[name]?.systemFields = nil
+                saved.meta[name]?.unsent = true
             }
-            now.done = true
-            now.copyAsOf = leave.copyAsOf
-            switch await saveRecord(Self.leaveRecordName(leave.zone), type: Self.leaveRecordType, now, over: read.record) {
-            case .saved:
-                guard accountChanges == changes else { return }
-                saved.confirmLeave = nil
-                persist()
-                return
-            case .changed:
-                continue
-            case .failed:
-                return // tried again later
-            }
-        }
-    }
-
-    private var confirmingLeave = false
-
-    /// Another device left the household (`leave` says how): this one follows. Only what's here
-    /// that hadn't gone up to the household is its own to bring: kept (merged into the copy the
-    /// other device made), asked about (it started fresh), or taken on to the household it joined.
-    /// `chained`: the leave of a household the account went on to from this one (or one this
-    /// device was asked about without having been in it): nothing synced here is of it, so only
-    /// what's unsent here is brought.
-    private func follow(_ leave: HouseholdLeave, chained: Bool = false) {
-        let was = membership ?? saved.leftQuestion ?? saved.returning?.membership
-        let deletions = saved.newHere == nil ? saved.deleting : saved.returning?.gone ?? []
-        switch leave.mode {
-        case .keep:
-            // Later than the copy (made then), so what's this device's wins over it; with what
-            // changed after the copy was last fetched, which it may not have.
-            // (Not known how up to date the copy was, or not known to have been made at all, as the
-            // leave isn't marked done: everything synced here is brought too, as of when it last
-            // changed, so the later change wins.)
-            let after = leave.at.addingTimeInterval(1)
-            let unsent = unsentHere()
-            let new = chained ? unsent : unsentHere(since: leave.done == true ? leave.copyAsOf ?? .distantPast : .distantPast)
-            var stamped = new.items
-            var orders = new.orders
-            var names = Set<String>()
-            for (kind, list) in new.items {
-                for (id, entry) in list {
-                    let name = Self.recordName(kind, id)
-                    names.insert(name)
-                    if unsent.items[kind]?[id] != nil {
-                        stamped[kind]?[id] = (entry.0, max(entry.1, after))
-                        orders[name] = max(orders[name] ?? entry.1, after)
-                    }
-                }
-            }
-            // The own library's records from before the household aren't taken meanwhile.
-            saved.replacing = followPlan(leave, keeping: names) // (switchKeeping carries it over)
-            switchKeeping(stamped, orders: orders, deleting: deletions, to: nil)
-            forgetJoin(leave)
-        case .fresh:
-            let new = unsentHere().items
-            var names = Set<String>()
-            for (kind, list) in new { for id in list.keys { names.insert(Self.recordName(kind, id)) } }
-            let plan = followPlan(leave, keeping: names)
-            if new.isEmpty {
-                saved.replacing = plan // (switchKeeping carries it over)
-                switchKeeping([:], to: nil, adding: false)
-            } else {
-                hold(new, replacing: plan)
-                saved.askingFresh = true
-                ask(.leftFresh(new.values.reduce(0) { $0 + $1.count }), nil)
-            }
-            forgetJoin(leave)
-        case .joined:
-            Task { await followJoin(leave, from: was, deletions: deletions) }
-        }
-    }
-
-    /// Left for another household on another device (`leave`): joined too, as that device joined
-    /// it (what's only here added, or asked about). Left since as well: followed on, as its own
-    /// leave says. Gone with no word of it: the account was put out of it (the leave for it is
-    /// only written once it's joined), so that's the household asked about, and its record is
-    /// where the answer goes, for all the account's devices.
-    private func followJoin(_ leave: HouseholdLeave, from was: Membership?, deletions: Set<String> = []) async {
-        guard !followingJoin else { return } // once (the household's going can be heard twice)
-        followingJoin = true
-        defer { followingJoin = false }
-        let changes = accountChanges
-        guard let zones = try? await container.sharedCloudDatabase.allRecordZones(), accountChanges == changes else { return } // tried again later
-        // Still where it was (not followed meanwhile).
-        guard saved.leaving == nil, saved.shared == nil || saved.shared == was?.zone else { return }
-        let end = await chainEnd(leave, zones: zones)
-        guard accountChanges == changes, saved.leaving == nil, saved.shared == nil || saved.shared == was?.zone else { return }
-        let other: SharedZone
-        let joinedAdding: Bool?
-        switch end {
-        case .household(let zone, let addMine):
-            other = zone
-            joinedAdding = addMine
-        case .leave(let last):
-            // Left that one too, for the own library: followed as its leave says (not asked
-            // about the first, whose answer could undo what's been done since). Only what's
-            // unsent here: what's synced here is the first one's, older than its leave.
-            return follow(last, chained: true)
-        case .newer:
-            return needsUpdate()
-        case .failed:
-            return // tried again later
-        case .unanswered(let target, let since):
-            // Never in it here: no copy of it (Membership.joinedElsewhere).
-            askLeft(Membership(zone: target, joinID: nil, joinedAt: since, joinedElsewhere: true))
-            return
-        case .noWord:
-            // (Asked as it was: by this account itself, as leaving.)
-            if let was { askLeft(was, selfLeft: saved.leftSelf == true || saved.returning?.leftSelf == true) }
-            return
-        }
-        let read = await readRecord(Self.joinRecordName)
-        guard accountChanges == changes, saved.leaving == nil, saved.shared == nil || saved.shared == was?.zone else { return }
-        let record = read.join(for: other)
-        if let record { saved.householdJoin = record }
-        let unsent = unsentHere()
-        let new = unsent.items
-        let adding = joinedAdding ?? record?.addMine
-        // Deletions here not sent: only of what the other device brought there (joined adding).
-        let deleting: Set<String> = adding == true ? Set(deletions.filter { record?.items[$0] != nil }) : []
-        if new.isEmpty || adding == true {
-            switchKeeping(new, orders: unsent.orders, deleting: deleting, to: other, adding: adding != false)
-        } else {
-            hold(new, deleting: deleting)
-            ask(record == nil && adding == nil ? .noRecord : .newItems(new.values.reduce(0) { $0 + $1.count }), other)
-        }
-    }
-
-    /// `unanswered`: gone, with no leave of it (the account was put out of it), since `since`.
-    private enum ChainEnd { case household(SharedZone, addMine: Bool?), leave(HouseholdLeave), unanswered(SharedZone, since: Date), noWord, newer, failed }
-
-    /// Where the account went after a leave for another household (`leave`): that household if
-    /// it's there and hasn't been left; left or gone, on along its own leave record (to the own
-    /// library, or a further household), as far as the records go.
-    private func chainEnd(_ leave: HouseholdLeave, zones: [CKRecordZone]) async -> ChainEnd {
-        var last = leave
-        var visited = Set<SharedZone>()
-        // The last household on the way that's still there, though its leave says the account went
-        // on: where the account is if what's beyond it comes to nothing (a join from it that didn't
-        // go through can leave such a leave behind).
-        var lastListed: (zone: SharedZone, addMine: Bool?)?
-        var joinRead: RecordRead? // (read only if it's needed below)
-        func nothing(_ end: ChainEnd) -> ChainEnd {
-            guard let lastListed else { return end }
-            return .household(lastListed.zone, addMine: lastListed.addMine)
-        }
-        while case .joined(let target) = last.mode {
-            // Still there, but maybe being left (its leave written, the zone's deletion still to
-            // go through): where the account is only if its leave doesn't say it went on.
-            let listed = zones.contains(where: { $0.zoneID.zoneName == target.zoneName && $0.zoneID.ownerName == target.ownerName })
-            // (Back at one already passed, whose one record was read then: where the account is if
-            // it's there, a loop if it's gone. Longer than any real chain: taken as no word.)
-            guard visited.insert(target).inserted, visited.count <= 8 else { return listed ? .household(target, addMine: last.addMine) : nothing(.noWord) }
-            let read = await readRecord(Self.leaveRecordName(target))
-            if read.failed { return .failed }
-            // Only the leave of the membership that join began, not an earlier one's of it.
-            let began = Membership(zone: target, joinID: nil, joinedAt: last.at)
-            guard let next = read.decoded(HouseholdLeave.self) else {
-                if read.exists && !predates(read, began) { return .newer }
-                return listed ? .household(target, addMine: last.addMine) : nothing(.unanswered(target, since: last.at))
-            }
-            guard next.ends(began) else {
-                return listed ? .household(target, addMine: last.addMine) : nothing(.unanswered(target, since: last.at))
-            }
-            // Its leave is there, so the account got this far: one passed that's still there was
-            // left for it all the same (its zone's deletion only pending).
-            lastListed = nil
-            if listed {
-                // Joined again since that leave (from the account's own library, which writes no
-                // leave record): the account's there, not where that leave went.
-                if joinRead == nil { joinRead = await readRecord(Self.joinRecordName) }
-                guard let joins = joinRead, !joins.failed else { return .failed }
-                if let join = joins.join(for: target), let at = join.at, at > next.at { return .household(target, addMine: join.addMine) }
-                // Only if the join it went on to isn't known to have gone through (the join record
-                // says it did): then it's being left, its deletion still pending on another device.
-                var wentOn = false
-                if case .joined(let onward) = next.mode, let join = joins.join(for: onward), let at = join.at,
-                   at >= next.at.addingTimeInterval(-300) {
-                    wentOn = true
-                }
-                if !wentOn { lastListed = (target, last.addMine) }
-            }
-            last = next
-        }
-        return .leave(last)
-    }
-
-    /// Back on the account's own library with only `new` here, held (not sent) until it's decided
-    /// where it goes; the library's own items arrive as it's fetched.
-    /// `deleting`: deletions here not sent that go where it goes too.
-    /// `replacing`: following a leave, the own library's records it removes, left out (skipOnly).
-    private func hold(_ new: [Kind: [String: (Item, Date)]], deleting: Set<String> = [], replacing: ReplacePlan? = nil) {
-        var names: [String: Date] = [:]
-        var hashes: [String: Data] = [:]
-        for (kind, list) in new {
-            for (id, (item, at)) in list {
-                names[Self.recordName(kind, id)] = at
-                hashes[Self.recordName(kind, id)] = Self.hash(item)
-            }
-        }
-        dropAllHere { names[$0] == nil }
-        let deleted = deleting
-        switchLibrary(to: nil, offerMine: false, replacing: replacing)
-        saved.newHere = names
-        saved.heldHashes = hashes
-        if !deleted.isEmpty { saved.deletedHere = deleted }
-        persist()
-    }
-
-    /// Resumed at launch (or Sync Now): a leave under way, a household gone while the app wasn't
-    /// running, or a question of keeping a copy that another device may have answered since.
-    private func checkHousehold() async {
-        guard saved.switchPending != true, !joining else { return } // the account's library is decided first
-        // Leave records of joins that didn't go through, not withdrawn yet (offline, say).
-        if saved.withdrawing != nil { await withdrawPending(changes: accountChanges) }
-        if let zones = saved.toLeave {
-            let since = saved.toLeaveSince ?? [:]
-            let seen = saved.toLeaveJoins ?? [:]
-            var joinRead: RecordRead? // (read only if they're needed below)
-            var markRead: RecordRead?
-            if zones.contains(where: { since[$0] != nil }) {
-                joinRead = await readRecord(Self.joinRecordName)
-                markRead = await readRecord(Self.joiningRecordName)
-            }
-            var still: [SharedZone] = []
-            for zone in zones {
-                // Joined again since it was noted (here, or on another device, as the join record
-                // says): not left, which would put the account out of where it is now. Not known
-                // (offline): not left yet either.
-                if let noted = since[zone] {
-                    if saved.shared == zone, (saved.joinedAt ?? .distantPast) > noted { continue }
-                    guard let joinRead, !joinRead.failed, let markRead, !markRead.failed else {
-                        still.append(zone)
-                        continue
-                    }
-                    // Another join of it than the one known when it was noted. (Either not known:
-                    // one since then.)
-                    if let join = joinRead.join(for: zone) {
-                        if let id = join.joinID, let was = seen[zone] {
-                            if id != was { continue }
-                        } else if (join.at ?? .distantPast) > noted {
-                            continue
-                        }
-                    }
-                    // Being joined again on another device (accepted, or about to be), its join record
-                    // not written yet: not left now, and looked at again later. (Only for a while: a
-                    // join that didn't go through leaves its marker behind.)
-                    // (Another device's clock: allowing for one a few minutes behind.)
-                    let skewed = noted.addingTimeInterval(-300)
-                    if let mark = markRead.decoded(JoinMarker.self), mark.zone == zone, mark.at > skewed,
-                       mark.at > Date.now.addingTimeInterval(-20 * 60) {
-                        still.append(zone)
-                        continue
-                    }
-                }
-                do {
-                    _ = try await container.sharedCloudDatabase.deleteRecordZone(withID: CKRecordZone.ID(zoneName: zone.zoneName, ownerName: zone.ownerName))
-                } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
-                } catch {
-                    still.append(zone)
-                }
-            }
-            setToLeave(still)
             persist()
-        }
-        // A join stopped part way (accepted): finished, if the household's still there.
-        if let intent = saved.joiningTo { return await resumeJoin(intent) }
-        if let leave = saved.leaving { return await finishLeaving(leave) }
-        if let put = saved.leftQuestion {
-            let read = await readRecord(Self.leaveRecordName(put.zone))
-            guard !read.failed, saved.leftQuestion == put else { return }
-            if let leave = read.decoded(HouseholdLeave.self), leave.ends(put) {
-                if isOwn(leave) { return await resumeOwn(leave) } // this device's answer, its save looked failed
-                // Answered on another device: followed, and said so (it was asked here too). Left
-                // for another household: as far as the account went from there (as followJoin
-                // finds it), which is what's said, and may be no answer yet.
-                var answer = leave
-                if case .joined = leave.mode {
-                    let changes = accountChanges
-                    guard let zones = try? await container.sharedCloudDatabase.allRecordZones() else { return } // tried again later
-                    let end = await chainEnd(leave, zones: zones)
-                    guard accountChanges == changes, saved.leftQuestion == put, saved.leaving == nil, !leavingNow else { return }
-                    switch end {
-                    case .household:
-                        break
-                    case .leave(let last):
-                        answer = last
-                    case .newer:
-                        return needsUpdate()
-                    case .failed:
-                        return // tried again later
-                    case .noWord:
-                        return askLeftAgain() // no answer: asked still, as it was
-                    case .unanswered(let target, let since):
-                        // Put out of the one the account went on to, with no answer yet: that's
-                        // what's asked now (its record read and written), with no copy of it here.
-                        saved.leftQuestion = Membership(zone: target, joinID: nil, joinedAt: since, joinedElsewhere: true)
-                        saved.leftSelf = nil
-                        persist()
-                        return askLeftAgain()
-                    }
-                }
-                saved.leftQuestion = nil
-                progress.leftHousehold = false
-                follow(leave, chained: put.joinedElsewhere == true)
-                if progress.householdQuestion == nil { answeredElsewhere(answer) }
-            } else if read.undecodable(HouseholdLeave.self), !predates(read, put) {
-                needsUpdate()
-            } else if !leavingNow {
-                askLeftAgain()
-            }
-            return
-        }
-        // This device's leave, its save looked failed: if it went through after all, finished now
-        // (its record says the household's left, which the others follow once it's gone).
-        if saved.leaveAttempts?.isEmpty == false, saved.leaving == nil, !leavingNow, let was = membership {
-            let changes = accountChanges
-            let read = await readRecord(Self.leaveRecordName(was.zone))
-            guard !read.failed, accountChanges == changes, saved.leaving == nil, saved.shared == was.zone, !leavingNow else { return }
-            if let leave = read.decoded(HouseholdLeave.self), leave.ends(was), isOwn(leave) {
-                await resumeOwn(leave)
-                progress.notice = "Leaving the household, as answered earlier on this device, went through after all: \(leave.mode == .keep ? "keeping a copy" : "starting fresh")."
-                return
-            }
-            // (Not there, or not this device's: the attempts are kept all the same, until the
-            // membership ends.)
-        }
-        if saved.confirmLeave != nil { await confirmLeft(sync: true) }
-        guard saved.shared != nil, let zones = try? await container.sharedCloudDatabase.allRecordZones() else { return }
-        if saved.shared != nil, !zones.contains(where: { $0.zoneID == zoneID }) { await householdGone() }
-    }
-
-    /// A record of the account's own (the join or leave record): nil if there's none, `failed` if
-    /// it couldn't be read (tried a few times).
-    private func readRecord(_ name: String) async -> RecordRead {
-        let id = CKRecord.ID(recordName: name, zoneID: Self.ownZone)
-        for attempt in 0..<4 {
-            do {
-                return RecordRead(record: try await container.privateCloudDatabase.record(for: id), failed: false)
-            } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
-                return RecordRead(record: nil, failed: false)
-            } catch {
-                if attempt < 3 { try? await Task.sleep(for: .seconds(1)) }
-            }
-        }
-        return RecordRead(record: nil, failed: true)
-    }
-
-    struct RecordRead {
-        var record: CKRecord?
-        var failed: Bool
-
-        func decoded<T: Decodable>(_ type: T.Type, key: String = "value") -> T? {
-            guard let data: Data = record?.encryptedValues[key] else { return nil }
-            return try? JSONDecoder().decode(T.self, from: data)
-        }
-
-        var exists: Bool { record != nil }
-
-        /// The join record, if it's for `zone` and not marked left.
-        func join(for zone: SharedZone) -> HouseholdJoin? {
-            decoded(HouseholdJoin.self, key: "join").flatMap { $0.zone == zone && $0.left != true ? $0 : nil }
-        }
-
-        /// There, but not readable by this build (a newer setPilot's, say).
-        func undecodable<T: Decodable>(_ type: T.Type, key: String = "value") -> Bool {
-            record != nil && decoded(type, key: key) == nil
-        }
-    }
-
-    enum SaveResult { case saved, changed, failed }
-
-    /// Saves a record of the account's own, only if it's as read (`over`; none: only if there
-    /// still isn't one), so two devices can't both write it at once.
-    private func saveRecord<T: Encodable>(_ name: String, type: String, _ value: T, over existing: CKRecord?) async -> SaveResult {
-        let db = container.privateCloudDatabase
-        let id = CKRecord.ID(recordName: name, zoneID: Self.ownZone)
-        guard let data = try? JSONEncoder().encode(value) else { return .failed }
-        _ = try? await db.save(CKRecordZone(zoneID: Self.ownZone))
-        let record = existing ?? CKRecord(recordType: type, recordID: id)
-        record.encryptedValues["value"] = data
-        do {
-            let (results, _) = try await db.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
-            if case .failure(let error as CKError)? = results[id] { return error.code == .serverRecordChanged ? .changed : .failed }
-            return .saved
-        } catch let error as CKError where error.code == .serverRecordChanged {
-            return .changed
-        } catch {
-            return .failed
+            requeueUnsent()
+        } else {
+            saved.meta = [:]
+            saved.unreadable = nil
+            saved.deleting = []
+            saved.seeded = false
+            persist()
         }
     }
 
@@ -2478,181 +1496,6 @@ final class CloudLibrary {
             }
             apply(kind, changes)
         }
-    }
-
-    /// Syncs another library from now on: a new engine on its database, with what's here offered
-    /// to it (`offerMine`). `join`: the household's join record, kept while in it. `replacing`:
-    /// back to the account's own library after leaving a household, which becomes what's here.
-    /// `keepingAttempts`: back into the same membership (signed back in), its leave attempts
-    /// still its. Any other switch ends the membership they were for, even into the same zone
-    /// (a rejoin is another membership).
-    private func switchLibrary(to shared: SharedZone?, offerMine: Bool = true, join: HouseholdJoin? = nil, replacing: ReplacePlan? = nil, keepingAttempts: Bool = false) {
-        let householdJoin = saved.householdJoin
-        let toLeave = saved.toLeave
-        let toLeaveSince = saved.toLeaveSince
-        let toLeaveJoins = saved.toLeaveJoins
-        let withdrawing = saved.withdrawing
-        let confirmLeave = saved.confirmLeave
-        let leaveAttempts = saved.leaveAttempts
-        saved = Saved(shared: shared)
-        // The account's still, whichever library. (Not the one switched to: that's where it is.)
-        saved.toLeave = toLeave
-        saved.toLeaveSince = toLeaveSince
-        saved.toLeaveJoins = toLeaveJoins
-        saved.withdrawing = withdrawing
-        if let shared, saved.toLeave?.contains(shared) == true { setToLeave((saved.toLeave ?? []).filter { $0 != shared }) }
-        if shared == nil {
-            // A leave still to be marked done in its record (in the own library): still to be.
-            saved.confirmLeave = confirmLeave
-        }
-        if keepingAttempts, shared != nil { saved.leaveAttempts = leaveAttempts }
-        saved.replacing = replacing
-        // The account's join record stays known (it's in its own library, fetched again anyway).
-        saved.householdJoin = join ?? householdJoin
-        if shared != nil {
-            saved.joinedAt = .now
-        }
-        if !offerMine { saved.seeded = true }
-        progress.householdQuestion = nil // answered by this, or moot
-        persist()
-        makeEngine()
-        if offerMine { seed() } else { ensureZone() }
-    }
-
-    /// The households still to leave: `added` noted as of now (with the join of it known here),
-    /// the rest as they were.
-    private func setToLeave(_ zones: [SharedZone], added: [SharedZone] = []) {
-        let since = saved.toLeaveSince ?? [:]
-        let joins = saved.toLeaveJoins ?? [:]
-        var noted: [SharedZone: Date] = [:]
-        var seen: [SharedZone: UUID] = [:]
-        for zone in zones {
-            noted[zone] = added.contains(zone) ? .now : since[zone]
-            seen[zone] = added.contains(zone) ? knowledge(of: zone)?.joinID : joins[zone]
-        }
-        saved.toLeave = zones.isEmpty ? nil : zones
-        saved.toLeaveSince = noted.isEmpty ? nil : noted
-        saved.toLeaveJoins = seen.isEmpty ? nil : seen
-    }
-
-    /// Leaves a household's zone, or, if that can't be done now (offline, say), notes it to be
-    /// left later (checkHousehold): one household at a time.
-    private func leaveZone(_ zone: SharedZone, changes: Int) async {
-        do {
-            _ = try await container.sharedCloudDatabase.deleteRecordZone(withID: CKRecordZone.ID(zoneName: zone.zoneName, ownerName: zone.ownerName))
-        } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
-            // Already gone: left all the same.
-        } catch {
-            guard accountChanges == changes else { return } // another account's now
-            setToLeave(Array(Set((saved.toLeave ?? []) + [zone])), added: [zone])
-            persist()
-        }
-    }
-
-    /// Notes a join about to be accepted (JoinMarker), if it can be.
-    private func markJoining(_ household: SharedZone) async {
-        for _ in 0..<3 {
-            let read = await readRecord(Self.joiningRecordName)
-            guard !read.failed else { return }
-            switch await saveRecord(Self.joiningRecordName, type: Self.joiningRecordType, JoinMarker(zone: household, at: .now), over: read.record) {
-            case .saved, .failed:
-                return
-            case .changed:
-                continue // another device's at the same moment: read again
-            }
-        }
-    }
-
-    /// Notes leave records to withdraw (Saved.withdrawing), before the join they were for is forgotten.
-    private func addWithdrawal(_ withdrawal: LeaveWithdrawal) {
-        guard !withdrawal.zones.isEmpty else { return }
-        saved.withdrawing = (saved.withdrawing ?? []) + [withdrawal]
-        persist()
-    }
-
-    /// The leave records noted to withdraw, as far as can be done now; what can't be (offline,
-    /// say) stays noted, tried again by checkHousehold.
-    private func withdrawPending(changes: Int) async {
-        for pending in saved.withdrawing ?? [] {
-            let left = await withdrawLeaves(pending, changes: changes)
-            guard accountChanges == changes else { return } // (another account's now)
-            var list = saved.withdrawing ?? []
-            guard let i = list.firstIndex(of: pending) else { continue }
-            if left.isEmpty { list.remove(at: i) } else { list[i].zones = left }
-            saved.withdrawing = list.isEmpty ? nil : list
-            persist()
-        }
-    }
-
-    /// A join that didn't go through (the household's gone, or the old ones couldn't all be told):
-    /// the leave records the telling wrote for it, of the households in `zones`, written over so
-    /// they read as none (a device still in one doesn't follow it there). Only those its attempt
-    /// wrote (another device's leave for the same household stays), and only if they're as read
-    /// (another device's answer meanwhile stays). Returns the households whose record couldn't
-    /// be looked at or written now.
-    private func withdrawLeaves(_ pending: LeaveWithdrawal, changes: Int) async -> [SharedZone] {
-        var left: [SharedZone] = []
-        for zone in Set(pending.zones) {
-            var done = false
-            for _ in 0..<3 {
-                let read = await readRecord(Self.leaveRecordName(zone))
-                guard accountChanges == changes else { return pending.zones }
-                if read.failed { break }
-                guard var leave = read.decoded(HouseholdLeave.self), leave.mode == .joined(pending.household),
-                      pending.attempt == nil || leave.attempt == pending.attempt else {
-                    done = true // not there, or not the attempt's (any more): nothing to withdraw
-                    break
-                }
-                leave.zone = Self.noHousehold
-                let result = await saveRecord(Self.leaveRecordName(zone), type: Self.leaveRecordType, leave, over: read.record)
-                guard accountChanges == changes else { return pending.zones }
-                if result == .saved {
-                    done = true
-                    break
-                }
-                if result == .failed { break }
-                // Changed meanwhile: read again.
-            }
-            if !done { left.append(zone) }
-        }
-        return left
-    }
-
-    /// A join that didn't go through, with the household it was leaving for it still there: this
-    /// device stays in it. Signed out and back in part way (off it now): back into it, what changed
-    /// here meanwhile as of when it changed (the rest as oldest: the household's wins).
-    private func stay(in zone: SharedZone) {
-        saved.leaving = nil
-        // Staying in it: not left later because an earlier step noted it to go.
-        if let toLeave = saved.toLeave, toLeave.contains(zone) { setToLeave(toLeave.filter { $0 != zone }) }
-        guard saved.shared == nil else { return }
-        let unsent = unsentHere()
-        switchLibrary(to: zone, join: knowledge(of: zone), keepingAttempts: true)
-        for (kind, list) in unsent.items {
-            for (id, (_, at)) in list where at > .distantPast {
-                let name = Self.recordName(kind, id)
-                saved.meta[name]?.modified = at
-                saved.meta[name]?.orderModified = unsent.orders[name] ?? at
-            }
-        }
-        persist()
-    }
-
-    /// Settling over with this device staying where it is (a leave or join that didn't go through):
-    /// what changed here meanwhile, only noted then (changedHere), goes up now, as of when it
-    /// changed, so the library's next change to it doesn't win over it.
-    private func sendChangedHere() {
-        guard !settling, engine != nil else { return }
-        let noted = saved.changedHere ?? [:]
-        for kind in Kind.allCases { localChanged(kind) }
-        for (name, stamp) in noted {
-            guard var meta = saved.meta[name], meta.unsent, meta.hash == stamp.hash else { continue }
-            meta.modified = stamp.at
-            saved.meta[name] = meta
-        }
-        saved.changedHere = nil
-        saved.deletedHere = nil // (sent as deletions above)
-        persist()
     }
 
     /// `keepingUnreadable`: the library's data this build can't read stays (it's never synced, so
@@ -2684,8 +1527,8 @@ final class CloudLibrary {
         lastSync = .now
         guard !sendFailed else { return }
         status = householdProblem ?? waitingStatus ?? "Up to date"
-        // This device's leave is through once its copy's gone up: marked so in its record.
-        if saved.confirmLeave != nil { Task { await confirmLeft(sync: false) } }
+        // The last library's items all gone up: said in the account's state.
+        if saved.seeding != nil, !working { Task { await finishSeeding() } }
     }
 
     /// A household step that couldn't be done yet (offline, say): said until it's tried again.
@@ -2697,21 +1540,18 @@ final class CloudLibrary {
     /// Nothing's sent while this device's library is being sorted out: not "Up to date" then.
     private var waitingStatus: String? {
         if let note = saved.signedOut { return note.answered == true ? "Not signed in to iCloud" : "Waiting for your answer" }
-        if saved.switchPending == true || saved.leftQuestion != nil || saved.askingFresh == true || saved.pendingHousehold != nil {
+        if saved.switchPending == true || saved.removed == true || saved.held != nil || saved.pendingHousehold != nil {
             return "Waiting for your answer"
         }
-        if saved.leaving != nil { return "Leaving the household…" }
-        if settling || saved.joiningTo != nil { return "Working out where this device's library goes…" }
+        if waiting || saved.joining != nil { return "Working out where this device's library goes…" }
         return nil
     }
 
     /// The household rows' state, as it is now.
     private func updateProgress() {
-        let leaving = saved.leaving.map { !$0.isJoin } ?? false
-        if progress.leavingPending != leaving { progress.leavingPending = leaving }
-        let putOut = saved.leftQuestion != nil
+        let putOut = saved.removed == true
         if progress.putOut != putOut { progress.putOut = putOut }
-        let sorting = settling || saved.joiningTo != nil || saved.switchPending == true || saved.pendingHousehold != nil
+        let sorting = waiting || saved.joining != nil || saved.pendingHousehold != nil || saved.held != nil
         if progress.sortingOut != sorting { progress.sortingOut = sorting }
     }
 
@@ -2854,10 +1694,10 @@ final class CloudLibrary {
     // MARK: Records
 
     private func record(for id: CKRecord.ID) -> CKRecord? {
-        // A newer build's (this one can't read it): nothing of this device's goes over it; back from
-        // a household, it goes to the own library as it is.
+        // A newer build's (this one can't read it): nothing of this device's goes over it; brought
+        // from the last library (moveKeeping), it goes to this one as it is.
         if let item = saved.unreadable?[id.recordName] {
-            guard ownPlan != nil, let kind = Self.kind(of: id.recordName), let meta = saved.meta[id.recordName], meta.unsent else { return nil }
+            guard let kind = Self.kind(of: id.recordName), let meta = saved.meta[id.recordName], meta.unsent else { return nil }
             // On top of what's there (its change tag), as the normal path does.
             let kept = meta.systemFields.flatMap(Self.record(fromSystemFields:)).flatMap { $0.recordID == id ? $0 : nil }
             let record = kept ?? CKRecord(recordType: kind.rawValue, recordID: id)
@@ -2920,7 +1760,7 @@ final class CloudLibrary {
                                     orderModified: orderModified, systemFields: fields, unsent: false, mac: mac)
             return (kind, id, remote)
         }
-        // A newer build's item carried here (back from a household), newer than iCloud's: kept,
+        // A newer build's item brought here from the last library, newer than iCloud's: kept,
         // and sent again on top.
         if saved.unreadable?[name] != nil, meta.unsent, meta.modified > modified {
             meta.systemFields = fields
@@ -2941,12 +1781,6 @@ final class CloudLibrary {
             saved.meta[name] = meta
             return (kind, id, remote)
         }
-        // Changed here while leaving (nothing's sent meanwhile): kept, for the copy.
-        if saved.leaving != nil, let mine = current(kind)[id], Self.hash(mine) != meta.hash {
-            meta.systemFields = fields
-            saved.meta[name] = meta
-            return nil
-        }
         let keepContent = meta.modified > modified && meta.hash != remoteHash
         let keepOrder = meta.orderModified > orderModified && meta.order != remote.order
         meta.systemFields = fields
@@ -2961,47 +1795,12 @@ final class CloudLibrary {
         return (kind, id, Item(data: content.data, order: meta.order, mac: content.mac))
     }
 
-    /// Back from a household, a kept item whose record in the own library is from before the
-    /// cut-off (the pre-household one, the same content): saved again all the same, so it's newer
-    /// than that (devices following the leave leave out what's older, ReplacePlan.skipOnly).
-    private func resaveIfStale(_ server: CKRecord) {
-        let name = server.recordID.recordName
-        guard saved.shared == nil, let plan = ownPlan, let before = plan.before, plan.keep.contains(name),
-              (server.modificationDate ?? .distantPast) < before, saved.meta[name] != nil, saved.unreadable?[name] == nil else { return }
-        saved.meta[name]?.unsent = true
-        engine?.state.add(pendingRecordZoneChanges: [.saveRecord(server.recordID)])
-    }
-
-    /// A leave this device followed is done (its copy's in the own library): what the plan left
-    /// out is the copy's now, so nothing's left out, and what was is fetched afresh.
-    private func dropFollowPlan() {
-        saved.replacing = nil
-        // Still settling: the switch it's waiting on fetches everything afresh anyway.
-        guard !settling, saved.shared == nil else { return persist() }
-        saved.state = nil
-        persist()
-        makeEngine()
-        requeueUnsent()
-        // A fetch from scratch reports no deletions: what was synced here and isn't in it has
-        // been deleted since, and goes here too (only once it's all come).
-        refetched = []
-        guard let engine else { return }
-        Task {
-            guard (try? await engine.fetchChanges()) != nil, engine === self.engine, let names = refetched else { return }
-            refetched = nil
-            pruneMissing(names)
-        }
-    }
-
-    /// The records a fetch from scratch (dropFollowPlan) has brought so far, by name.
+    /// The records a fetch from scratch (resume) has brought so far, by name.
     private var refetched: Set<String>?
-    /// A leave this device followed was found done part way through a fetch: its plan's dropped
-    /// once that fetch is over (not in the middle of it, which would lose the rest of it).
-    private var followPlanDone = false
 
     /// After a fetch from scratch: what was synced here and isn't among `names` was deleted meanwhile.
     private func pruneMissing(_ names: Set<String>) {
-        guard !settling, saved.shared == nil else { return }
+        guard !waiting else { return }
         var changes: [Kind: [String: Item?]] = [:]
         // (Not what's still to go up, or was never in iCloud: only what was there.)
         for (name, meta) in saved.meta where !names.contains(name) && !meta.unsent && meta.systemFields != nil && !saved.deleting.contains(name) {
@@ -3056,113 +1855,36 @@ final class CloudLibrary {
 
         case .fetchedDatabaseChanges(let e):
             engineFresh = false // working: a later sign-in is a real one
-            // A household library this account left, or its owner stopped sharing: back to its
-            // own, with what's here (offered to it as on signing in).
-            if saved.shared != nil, e.deletions.contains(where: { $0.zoneID == zoneID }) {
-                Task { await householdGone() }
-                return
-            }
-            // The zone deleted (iCloud's data removed in Settings, say): forget what was synced.
-            // The library here stays, and all of it goes up again with the next change here.
-            if e.deletions.contains(where: { $0.zoneID == zoneID }) {
-                saved.replacing = nil
-                saved.meta = [:]
-                saved.unreadable = nil
-                saved.deleting = []
-                saved.seeded = false
-                persist()
+            // This device's library's zone is gone: a household the account's out of or has left,
+            // an own library it's moved on from, or iCloud's data deleted (zoneGone).
+            if saved.base != nil, e.deletions.contains(where: { $0.zoneID == zoneID }) {
+                let gone = zoneID
+                Task { await zoneGone(gone, resend: false) }
             }
 
         case .fetchedRecordZoneChanges(let e):
+            // The account's state changed (a household joined or left on another device): this
+            // one follows. (Only heard here on the private database; in a household, on coming
+            // back to the app.)
+            if e.modifications.contains(where: { $0.record.recordID.zoneID == Self.controlZone }) {
+                Task { await reconcile() }
+            }
+            // With no library yet, what's here isn't mixed with one: fetched afresh once it's
+            // known where the account is (follow).
+            guard saved.base != nil else { break }
             var changes: [Kind: [String: Item?]] = [:]
-            // Only this library's zone (a shared database can hold others' shares too).
-            var joined = false
-            var followDone = false
+            // Only this library's zone (the private database has the account's state too, and
+            // a shared one can hold others' shares).
             for m in e.modifications where m.record.recordID.zoneID == zoneID {
                 let name = m.record.recordID.recordName
                 refetched?.insert(name)
-                // How another device of this account joined a household (HouseholdJoin).
-                if m.record.recordType == Self.joinRecordType {
-                    if saved.shared == nil, let data: Data = m.record.encryptedValues["join"],
-                       let join = try? JSONDecoder().decode(HouseholdJoin.self, from: data) {
-                        if join.left == true {
-                            saved.householdJoin = nil // marked left (the household left): moot, as if deleted
-                        } else {
-                            saved.householdJoin = join
-                            joined = true
-                        }
-                    }
-                    continue
-                }
-                // A household left on another device: a question about following it is moot.
-                if m.record.recordType == Self.leaveRecordType {
-                    let leave = RecordRead(record: m.record, failed: false).decoded(HouseholdLeave.self)
-                    if let leave, let pending = saved.pendingHousehold, pending == leave.zone,
-                       leave.at > (knowledge(of: pending)?.at ?? saved.pendingAskedAt ?? .distantPast) { // (this join's, not an earlier one's)
-                        saved.pendingHousehold = nil
-                        progress.householdQuestion = nil
-                        if let held = saved.newHere {
-                            // Followed back to the own library (a copy kept, or a fresh start): its
-                            // records from before the household aren't taken meanwhile, as on following it.
-                            if !leave.isJoin { saved.replacing = followPlan(leave, keeping: Set(held.keys)) }
-                            if leave.mode == .fresh, !held.isEmpty, saved.askingFresh != true {
-                                // Left starting fresh: what's held here is asked about, as on following it.
-                                saved.askingFresh = true
-                                ask(.leftFresh(held.count), nil)
-                            } else if leave.mode == .fresh, held.isEmpty {
-                                // Nothing to ask about: started fresh, as on following it (the data
-                                // this build can't read goes too). After this fetch's changes.
-                                Task {
-                                    guard saved.shared == nil, saved.newHere?.isEmpty == true, saved.askingFresh != true else { return }
-                                    switchKeeping([:], to: nil, adding: false)
-                                }
-                            } else {
-                                Task { await findHousehold() } // where what's held goes
-                            }
-                        }
-                    }
-                    // A leave this device followed, now done (its copy's up): nothing of the own
-                    // library is left out any more.
-                    if let leave, leave.done == true, let plan = saved.replacing, plan.skipOnly == true,
-                       let stamp = plan.stamp, leave.at >= stamp {
-                        followDone = true
-                    }
-                    continue
-                }
-                // Held here for where it goes (it's this device's): not replaced by the library's.
-                // Deleted here while signed out: not brought back.
-                // Signed back in, while where this goes is worked out: what's here isn't mixed with
-                // the account's own library (fetched again once it's decided).
-                // Part way through leaving or joining (off the household, signed back in): what's
-                // here is the household's, not mixed with the own library (fetched again after).
-                // Parked here for a household it's asked about: the own library isn't this device's
-                // to take meanwhile (nor what's deleted here then the household's to lose).
-                if saved.newHere?[name] != nil || saved.returning != nil || parked
-                    || (saved.shared == nil && (saved.leaving != nil || (saved.joiningTo != nil && saved.joiningTo?.fromOwn != true))) { continue }
-                // Back from a household, the own library becomes what's here: anything else goes.
-                // (Following another device's leave: left out, for that device to remove.)
-                if let plan = saved.replacing, Self.kind(of: name) != nil, !plan.keep.contains(name),
-                   (m.record.modificationDate ?? .distantPast) < (plan.before ?? .distantFuture)
-                   || (plan.householdHad?.contains(name) == true
-                       && (m.record.modificationDate ?? .distantPast) < (plan.stamp ?? .distantFuture).addingTimeInterval(-120)) {
-                    if plan.skipOnly == true { continue }
-                    saved.deleting.insert(name)
-                    engine?.state.add(pendingRecordZoneChanges: [.deleteRecord(m.record.recordID)])
-                    continue
-                }
+                // Held here until the question about it is answered: not replaced by the library's.
+                if saved.held?[name] != nil { continue }
                 if let (kind, id, item) = take(m.record) { changes[kind, default: [:]].updateValue(item, forKey: id) }
             }
-            // Joined on another device: this one follows (not while a lookup's syncing for it).
-            if joined, saved.switchPending != true, householdLookup == nil, !joining { Task { await findHousehold() } }
             for d in e.deletions where d.recordID.zoneID == zoneID {
                 let name = d.recordID.recordName
-                // The join record removed (the household left): what it said is moot.
-                if name == Self.joinRecordName, saved.shared == nil {
-                    saved.householdJoin = nil
-                    continue
-                }
-                if saved.newHere?[name] != nil || saved.returning != nil || parked
-                    || (saved.shared == nil && (saved.leaving != nil || (saved.joiningTo != nil && saved.joiningTo?.fromOwn != true))) { continue } // held here, or still being worked out
+                if saved.held?[name] != nil { continue }
                 saved.deleting.remove(name)
                 saved.unreadable?.removeValue(forKey: name)
                 guard let kind = Self.kind(of: name), let id = itemID(name, kind) else { continue }
@@ -3171,7 +1893,6 @@ final class CloudLibrary {
             }
             for (kind, c) in changes { apply(kind, readable(kind, c)) }
             persist()
-            if followDone { followPlanDone = true } // dropped once this fetch is over
 
         case .willSendChanges:
             sendFailed = false
@@ -3197,7 +1918,7 @@ final class CloudLibrary {
             }
             var retry: [CKSyncEngine.PendingRecordZoneChange] = []
             var changes: [Kind: [String: Item?]] = [:]
-            var householdMissing = false
+            var zoneMissing = false
             for failure in e.failedRecordSaves {
                 let id = failure.record.recordID
                 switch failure.error.code {
@@ -3205,18 +1926,11 @@ final class CloudLibrary {
                     // Changed elsewhere since we last saw it: the later change wins, part by part.
                     if let server = failure.error.serverRecord {
                         if let (kind, itemID, item) = take(server) { changes[kind, default: [:]].updateValue(item, forKey: itemID) }
-                        resaveIfStale(server)
                     }
-                case .zoneNotFound where saved.shared != nil:
-                    // The household's gone (its owner stopped sharing, say): said once, after the rest.
-                    householdMissing = true
                 case .zoneNotFound:
-                    // Made afresh: saved as new records (the old change tags would come back as
-                    // "unknown item", taken for deletions elsewhere).
-                    ensureZone()
-                    saved.replacing = nil
-                    for name in saved.meta.keys { saved.meta[name]?.systemFields = nil }
-                    retry.append(.saveRecord(id))
+                    // This library's zone is gone: why is looked at once, after the rest (never
+                    // made again before it's known to be the account's still).
+                    if id.zoneID == zoneID { zoneMissing = true }
                 case .unknownItem:
                     let name = id.recordName
                     if saved.meta[name]?.systemFields != nil, let kind = Self.kind(of: name),
@@ -3241,21 +1955,15 @@ final class CloudLibrary {
             if !retry.isEmpty { engine?.state.add(pendingRecordZoneChanges: retry) }
             for (kind, c) in changes { apply(kind, readable(kind, c)) }
             persist()
-            if householdMissing { Task { await householdGone() } }
+            if zoneMissing {
+                let gone = zoneID
+                Task { await zoneGone(gone, resend: true) }
+            }
 
         case .didFetchChanges, .didSendChanges:
-            // (The replace plan stays: only records from before the leave are ever removed, and
-            // a fetch cut short leaves some still to come.)
-            if case .didFetchChanges = event, saved.shared != nil {
-                saved.householdFetched = .now
-                persist()
-            }
             finishRound()
-            // A followed leave found done in that fetch: its plan's dropped now that it's over.
-            if case .didFetchChanges = event, followPlanDone {
-                followPlanDone = false
-                if saved.replacing?.skipOnly == true { dropFollowPlan() }
-            }
+            // The account's state couldn't be read before (offline then): now it may be.
+            if case .didFetchChanges = event, due, !working { Task { await reconcile() } }
 
         default:
             break
@@ -3271,89 +1979,18 @@ final class CloudLibrary {
         return last != nil && last != user.recordName
     }
 
-    /// Signed out of iCloud: what's here stays (asked whether to keep it), with a note of what of
-    /// it was synced, and from where. Off the household (it's the account's), onto the private
-    /// database, which waits for an account.
+    /// Signed out of iCloud: what's here stays (asked whether to keep it), with what's known of
+    /// what was synced, and with where (`meta`, `base`). Changes here meanwhile are noted against
+    /// that (localChanged). Off the household (it's the account's), onto the private database,
+    /// which waits for an account.
     private func signedOut() {
         guard saved.signedOut == nil else { return } // said once (a new engine may report it too)
-        var hashes: [String: Data] = [:]
-        // What changed here and hadn't gone up keeps when it changed (stamped so on signing back in).
-        var changedHere = saved.changedHere ?? [:]
-        for kind in Kind.allCases {
-            for (id, item) in current(kind) {
-                let name = Self.recordName(kind, id)
-                let hash = Self.hash(item)
-                guard let meta = saved.meta[name], meta.hash == hash else { continue }
-                if !meta.unsent {
-                    hashes[name] = hash
-                } else if changedHere[name]?.hash != hash {
-                    changedHere[name] = ChangeStamp(hash: hash, at: meta.modified)
-                }
-            }
-        }
-        // Signed back in and out again before it was worked out where this goes (nothing synced
-        // since): as it was at the last signing out, less what's changed since.
-        if let back = saved.returning {
-            for kind in Kind.allCases {
-                for (id, item) in current(kind) {
-                    let name = Self.recordName(kind, id)
-                    if let hash = back.hashes[name], hash == Self.hash(item) { hashes[name] = hash }
-                }
-            }
-        }
-        // Held for where it goes (left elsewhere, say): those aren't the library's. They keep when
-        // they changed, as what changed here does (they have no meta for it).
-        for (name, at) in saved.newHere ?? [:] {
-            hashes[name] = nil
-            if let hash = saved.heldHashes?[name] { changedHere[name] = ChangeStamp(hash: hash, at: at) }
-        }
-        var note = SignedOut(membership: membership ?? saved.leftQuestion ?? saved.returning?.membership, hashes: hashes)
-        note.gone = saved.returning?.gone // deleted while signed out then: still to go
-        // Put out by this account itself (Remove Me): asked as leaving on signing back in too.
-        // (While it's asked, the household's still this device's: `membership` is set then too.)
-        note.leftSelf = saved.leftQuestion != nil ? saved.leftSelf : (membership == nil ? saved.returning?.leftSelf : nil)
-        let leaveAttempts = saved.leaveAttempts
-        let confirmLeave = saved.confirmLeave
-        let wasShared = saved.shared != nil
-        let householdJoin = saved.householdJoin
-        let leaving = saved.leaving
-        let toLeave = saved.toLeave
-        let toLeaveSince = saved.toLeaveSince
-        let toLeaveJoins = saved.toLeaveJoins
-        let withdrawing = saved.withdrawing
-        let joiningTo = saved.joiningTo
-        // Leaving with a copy: what's known of the household's items stays (for the copy).
-        let leavingMeta = leaving != nil ? saved.meta : [:]
-        let leavingUnreadable = leaving != nil ? saved.unreadable : nil
-        let replacing = saved.shared == nil ? saved.replacing : nil
-        // The question about what's only here (left fresh elsewhere): asked again on signing in.
-        var heldNote: [String: Date]?
-        var heldHashesNote: [String: Data]?
-        if saved.askingFresh == true {
-            heldNote = saved.newHere
-            heldHashesNote = saved.heldHashes
-        }
-        saved = Saved()
-        saved.householdJoin = householdJoin
-        saved.leaving = leaving // finished on signing back in
-        saved.toLeave = toLeave
-        saved.toLeaveSince = toLeaveSince
-        saved.toLeaveJoins = toLeaveJoins
-        saved.withdrawing = withdrawing
-        saved.joiningTo = joiningTo // likewise
-        if leaving != nil {
-            saved.meta = leavingMeta
-            saved.unreadable = leavingUnreadable
-        }
-        saved.replacing = replacing // the own library's still to become the copy
-        saved.leaveAttempts = leaveAttempts // the same account's, on signing back in
-        saved.confirmLeave = confirmLeave
-        saved.changedHere = changedHere.isEmpty ? nil : changedHere
-        note.heldFresh = heldNote
-        if heldNote != nil { note.heldHashes = heldHashesNote }
-        saved.signedOut = note
+        let wasShared = sharedZone != nil
+        saved.signedOut = SignedOut()
         persist()
         if wasShared {
+            saved.state = nil
+            persist()
             makeEngine()
             engineFresh = false // made for this change
         }
@@ -3361,163 +1998,63 @@ final class CloudLibrary {
         progress.householdQuestion = nil
         forgetRole()
         status = "Not signed in to iCloud"
-        // Keep what's here, or remove it (not while leaving with a copy: what's here is the copy).
-        if leaving?.mode != .keep {
-            progress.signedOut = true
-            Self.showQuestion()
-        } else {
-            saved.signedOut?.answered = true
-            persist()
-        }
+        // Keep what's here, or remove it.
+        progress.signedOut = true
+        Self.showQuestion()
     }
 
-    /// The answer to "signed out of iCloud": keep what's here, or remove it from this device.
+    /// The answer to "signed out of iCloud": keep what's here, or remove it from this device
+    /// (then nothing here is anyone's: signing in again, it starts from the account's library).
     func answerSignedOut(keep: Bool) {
         progress.signedOut = false
         guard saved.signedOut != nil else { return }
         saved.signedOut?.answered = true
         if !keep {
             clearLibraryHere()
-            saved.signedOut?.hashes = [:]
-            saved.changedHere = nil
+            saved.meta = [:]
+            saved.deleting = []
+            saved.unreadable = nil
+            saved.held = nil
+            saved.seeding = nil
+            saved.seeded = false
+            saved.base = nil
         }
         persist()
     }
 
-    /// Signed back in (the same Apple ID): only what's changed here since signing out is new;
-    /// where it goes is worked out against where the account is now (lookUpHousehold).
+    /// Signed back in (the same Apple ID): as any device coming back to the account. Its state
+    /// is read again before anything's sent (`verify`), and this device stays where it was, or
+    /// follows the account to where it is now, with what's changed here since (reconcile).
     private func signedIn() {
         progress.signedOut = false // moot: signed back in
-        Task { await refreshHousehold() } // (forgotten on signing out)
         guard saved.switchPending != true else { return }
-        // Signed out part way through leaving a household here: that's finished first (what's
-        // here is the copy, with what was known of it).
-        if let leave = saved.leaving {
-            saved.signedOut = nil
-            persist()
-            Task { await self.finishLeaving(leave) }
-            return
-        }
-        let replacing = saved.replacing
-        reset(reseed: false)
-        saved.replacing = replacing // (the same account's own library)
-        // Part way through joining a household: that's finished first.
-        if let intent = saved.joiningTo {
-            saved.signedOut = nil
-            persist()
-            Task { await self.resumeJoin(intent) }
-            return
-        }
-        guard let note = saved.signedOut else {
-            // Nothing noted (an older build signed out): what's here goes to the account, which wins.
-            Task {
-                let found = await self.findHousehold()
-                if found != .joined, self.saved.shared == nil, self.saved.switchPending != true { self.seed() }
-            }
-            return
-        }
-        // Asked whether to keep what's only here (left fresh elsewhere): asked again.
-        if let held = note.heldFresh {
-            var kept: [String: Date] = [:]
-            var heldHashes: [String: Data] = [:]
-            var here = Set<String>()
-            for kind in Kind.allCases {
-                for (id, item) in current(kind) {
-                    let name = Self.recordName(kind, id)
-                    here.insert(name)
-                    // Still held (as of when it was, unless changed since), or changed or made while
-                    // signed out (as of now).
-                    let hash = Self.hash(item)
-                    let changed = saved.changedHere?[name].flatMap { $0.hash == hash ? $0.at : nil }
-                    if let at = held[name] {
-                        kept[name] = note.heldHashes?[name] == hash ? at : changed ?? .now
-                    } else if note.hashes[name] != hash {
-                        kept[name] = changed ?? .now
-                    }
-                    heldHashes[name] = hash
-                }
-            }
-            // (Before the note's gone: data this build can't read at all is checked against it.)
-            for kind in Kind.allCases { here.formUnion(undecodedHere(kind)) }
-            saved.signedOut = nil
-            saved.changedHere = nil // (taken into what's held)
-            saved.deletedHere = Set(note.hashes.keys).subtracting(here).union(note.gone ?? [])
-            saved.newHere = kept
-            saved.heldHashes = heldHashes.filter { kept[$0.key] != nil }
-            saved.askingFresh = true
-            persist()
-            // Nothing left that's only here (removed on signing out, say): nothing to ask.
-            if kept.isEmpty {
-                switchKeeping([:], to: nil, adding: false)
-            } else {
-                ask(.leftFresh(kept.count), nil)
-            }
-            return
-        }
-        var new: [String: Date] = [:]
-        var newHashes: [String: Data] = [:]
-        var here = Set<String>()
-        for kind in Kind.allCases {
-            for (id, item) in current(kind) {
-                let name = Self.recordName(kind, id)
-                here.insert(name)
-                let hash = Self.hash(item)
-                if note.hashes[name] != hash {
-                    // As of when it changed here (noted while signed out, or before and not sent);
-                    // a copy's item not sent yet: as of its time in the copy.
-                    let changed = saved.changedHere?[name].flatMap { $0.hash == hash ? $0.at : nil }
-                    new[name] = changed ?? ownPlan.flatMap { $0.stamps?[name] ?? $0.stamp } ?? .now
-                    newHashes[name] = hash
-                }
-            }
-        }
-        // What this build can't read isn't deleted, only unread.
-        for kind in Kind.allCases { here.formUnion(undecodedHere(kind)) }
-        var back = note
-        back.gone = Set(note.hashes.keys).subtracting(here).union(note.gone ?? [])
         saved.signedOut = nil
-        saved.changedHere = nil // (taken into what's held)
-        saved.returning = back
-        saved.newHere = new
-        saved.heldHashes = newHashes
+        saved.verify = true
         persist()
-        Task { await self.findHousehold() }
+        Task {
+            await reconcile()
+            await refreshHousehold() // (forgotten on signing out)
+        }
     }
 
     /// Another Apple ID: the question about what's here is asked (AccountSwitchPrompt), and the
-    /// last one's household is nothing to this one.
+    /// last one's library and household are nothing to this one (what's here is all new to it).
     private func switchedAccounts() {
-        if saved.shared != nil {
+        let wasShared = sharedZone != nil
+        saved = Saved()
+        saved.switchPending = true
+        persist()
+        if wasShared {
             // Back on the private database: a household belongs to the account that joined it.
-            saved = Saved()
             makeEngine()
             engineFresh = false // made for this change
         }
-        reset(reseed: false)
-        saved.householdJoin = nil
-        saved.pendingHousehold = nil
-        saved.leftQuestion = nil
-        saved.newHere = nil
-        saved.signedOut = nil
-        saved.returning = nil
-        saved.askingFresh = nil
-        saved.leaving = nil // the last account's
-        saved.leaveAttempts = nil
-        saved.confirmLeave = nil
-        saved.leftSelf = nil
-        saved.toLeave = nil
-        saved.toLeaveSince = nil
-        saved.toLeaveJoins = nil
-        saved.withdrawing = nil
-        saved.joiningTo = nil
-        saved.deletedHere = nil
-        saved.changedHere = nil
+        outdated = false
+        askedAbout = nil
         forgetRole()
         progress.leftHousehold = false
         progress.householdQuestion = nil
         progress.signedOut = false
-        saved.switchPending = true
-        persist()
         progress.accountSwitched = true
         Task { await refreshHousehold() } // this account's own sharing, if any
     }
@@ -3589,22 +2126,16 @@ extension CloudLibrary: CKSyncEngineDelegate {
 
     nonisolated func nextRecordZoneChangeBatch(_ context: CKSyncEngine.SendChangesContext,
                                                syncEngine: CKSyncEngine) async -> CKSyncEngine.RecordZoneChangeBatch? {
-        guard await MainActor.run(body: { syncEngine === self.engine }) else { return nil }
+        // (Nothing's sent while this device isn't known to be in the account's library.)
+        guard await MainActor.run(body: { syncEngine === self.engine && !self.waiting }) else { return nil }
         let scope = context.options.scope
-        // (Leaving a household: no deletions to it either.)
-        let leaving = await MainActor.run { self.saved.leaving != nil }
-        let changes = syncEngine.state.pendingRecordZoneChanges.filter { change in
-            guard scope.contains(change) else { return false }
-            if leaving, case .deleteRecord = change { return false }
-            return true
-        }
+        let changes = syncEngine.state.pendingRecordZoneChanges.filter { scope.contains($0) }
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { id in
             await MainActor.run {
                 // A library switched from meanwhile: nothing of the new one goes to the old one's zone.
-                // Leaving: nothing more to the household (edits here are for the copy).
-                // Held here (where it goes isn't decided): not sent.
-                guard syncEngine === self.engine, id.zoneID == self.zoneID, self.saved.leaving == nil,
-                      self.saved.newHere?[id.recordName] == nil else { return nil }
+                // Held here (the question about it isn't answered): not sent.
+                guard syncEngine === self.engine, !self.waiting, id.zoneID == self.zoneID,
+                      self.saved.held?[id.recordName] == nil else { return nil }
                 let record = self.record(for: id)
                 // Gone since it was queued (deleted here or elsewhere): drop it rather than offer it again.
                 if record == nil { syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(id)]) }
@@ -3636,8 +2167,6 @@ final class CloudProgress {
     var leftSelf = false
     /// It's a household the account went on to from another device, which this one was never in.
     var leftElsewhere = false
-    /// This device's leave of its household is still under way (offline, say).
-    var leavingPending = false
     /// No longer in the household, and keeping a copy or starting fresh isn't answered yet.
     var putOut = false
     /// Where this device's library goes is being sorted out (a question open, signed back in…).
@@ -3660,7 +2189,7 @@ final class CloudProgress {
     /// This account's own library's share, if it has one (as last read): Share Library offers it
     /// rather than making another.
     var ownShare: CKShare?
-    /// A household this account joined elsewhere, and what to ask before joining it here.
+    /// What's asked about a household: joining one accepted elsewhere, or what's only here.
     var householdQuestion: CloudLibrary.HouseholdQuestion?
     #endif
 }
@@ -3744,9 +2273,6 @@ struct HouseholdRows: View {
             LabeledContent("Library", value: "No longer shared with you")
                 .modifier(Refreshing(scenePhase: scenePhase, household: progress.household))
             Button("Keep a Copy or Start Fresh…") { CloudLibrary.shared.askLeftAgain() }
-        } else if progress.leavingPending {
-            LabeledContent("Library", value: "Leaving the household (finished once you're online)")
-                .modifier(Refreshing(scenePhase: scenePhase, household: progress.household))
         } else if progress.household != nil {
             LabeledContent("Library", value: progress.role == .administrator ? "Shared with you (you can add and remove people)" : "Shared with you")
                 .modifier(Refreshing(scenePhase: scenePhase, household: progress.household))
@@ -3934,7 +2460,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         .alert(progress.notice ?? "", isPresented: Binding(get: { progress.notice != nil }, set: { if !$0 { progress.notice = nil } })) {
             Button("OK") { progress.notice = nil }
         }
-        // Joined on another device of this account: what to do with what's only here.
+        // A household accepted and not joined, or what's only here after a change elsewhere.
         .alert(householdTitle(progress.householdQuestion),
                isPresented: Binding(get: { progress.householdQuestion != nil }, set: { if !$0 { progress.householdQuestion = nil } })) {
             if case .noRecord? = progress.householdQuestion {
@@ -3953,10 +2479,11 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         } message: {
             Text(householdMessage(progress.householdQuestion))
         }
-        // Coming back to the app: a question about the household left may have been answered on
-        // another device meanwhile (those don't sync the own library, so they'd not hear of it).
+        // Coming back to the app: the account may have joined or left a household on another
+        // device meanwhile, or a question here been answered there (a device in a household
+        // doesn't sync the private database, so it wouldn't hear of it otherwise).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await CloudLibrary.shared.recheckLeft() } }
+            if phase == .active { Task { await CloudLibrary.shared.becameActive() } }
         }
         #else
         content
@@ -3967,17 +2494,17 @@ private struct HouseholdInvitationPrompt: ViewModifier {
     private func householdTitle(_ question: CloudLibrary.HouseholdQuestion?) -> String {
         if case .newItems(let n)? = question { return n == 1 ? "1 item here isn't in the household" : "\(n) items here aren't in the household" }
         if case .leftFresh(let n)? = question { return n == 1 ? "1 item here is only on this device" : "\(n) items here are only on this device" }
-        return "Your account is in a household library"
+        return "Your account accepted a household's invitation"
     }
 
     private func householdMessage(_ question: CloudLibrary.HouseholdQuestion?) -> String {
         if case .newItems? = question {
-            return "The household was joined on another of your devices, replacing its library. These weren't on that device. Add them to the household, or leave them out?"
+            return "Your account's library was replaced on another of your devices since this one last synced (the household joined replacing it, say). These hadn't reached it. Add them to the household, or leave them out?"
         }
         if case .leftFresh? = question {
             return "The household was left on another of your devices, starting fresh. These hadn't reached the household. Keep them in your library, or remove them?"
         }
-        return "It was joined on another of your devices. Join it here too, adding this device's presets, custom scenes, CCT scales, bulbs and signing keys, or replacing them with the household's?"
+        return "It was accepted on another of your devices, and joining it wasn't finished there. Join it now, adding this device's presets, custom scenes, CCT scales, bulbs and signing keys, or replacing them with the household's?"
     }
 
     private func answer(_ metadata: CKShare.Metadata?, addMine: Bool) {

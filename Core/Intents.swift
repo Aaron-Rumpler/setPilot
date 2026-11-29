@@ -32,7 +32,7 @@ struct ApplyPresetIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try await script(.preset(preset.id.uuidString), fade: fade)
+        _ = try await script(.preset(preset.id.uuidString), fade: fade, asking: self)
         return .result(dialog: "Applied \(preset.name).")
     }
 }

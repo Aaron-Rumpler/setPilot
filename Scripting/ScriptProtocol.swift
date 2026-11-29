@@ -41,6 +41,11 @@ struct ScriptError: Error, Codable, Equatable, Sendable {
     }
     var code: Code
     var message: String
+    /// With a refusal for flashing light: what a place that can ask (the watch, Shortcuts) asks
+    /// about before running it again, confirmed. Not sent to the command-line tool, which can't ask.
+    var question: FlashingQuestion? = nil
+
+    private enum CodingKeys: String, CodingKey { case code, message }
 
     /// For the CLI: each kind its own, so scripts can tell them apart without parsing.
     var exitCode: Int32 {
@@ -54,6 +59,13 @@ struct ScriptError: Error, Codable, Equatable, Sendable {
         case .notApplied: 8
         }
     }
+}
+
+/// A scene that flashes quickly, or may (`unknown`: one stored on the bulb, which can't be
+/// judged), as it's asked about: by its name (a preset's, if it's one).
+struct FlashingQuestion: Codable, Equatable, Sendable {
+    var name: String
+    var unknown = false
 }
 
 /// Something to list (for choosing by name).

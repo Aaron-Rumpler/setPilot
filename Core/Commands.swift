@@ -19,21 +19,18 @@ enum Scripting {
     /// `arrived`: when it got here, if it waited its turn before this (the watch's, in the
     /// relay's own queue): time since then is time spent behind another.
     /// `fromWatch`: asked for on the watch (refusals worded for it).
-    /// `confirmed`: a flashing scene that's been asked about (in the app), or one of the bulb's
-    /// stored scenes started there; otherwise one is refused while "Ask before playing" is on
-    /// (Shortcuts, links, the CLI and AppleScript can't ask), and a stored scene whether or not.
+    /// `confirmed`: a scene that flashes (or one of the bulb's stored scenes, which may) that's been
+    /// asked about (in the app, on the watch, in Shortcuts); otherwise one is refused while "Ask
+    /// before playing it" is on, with the question for where it can be asked (`refusal`). Links,
+    /// the CLI and AppleScript can't ask, so leave it at the refusal.
     /// `askedAbout`: with `confirmed`, what was asked about; checked again just before it goes, so
     /// a preset or scene edited while this waited its turn (or for the bulb) doesn't play unasked.
     static func run(_ command: ScriptCommand, fade: Int? = nil, asked: Date = .now, arrived: Date? = nil, fromWatch: Bool = false, confirmed: Bool = false, askedAbout: AskedAbout? = nil, on model: Model) async -> ScriptResult {
         // Refused at once if it's known by name to flash, or to start a scene stored on the bulb;
         // checked again once the light's been read (below). What depends on what's playing (a
         // speed for it) waits for that read: the state here may be out of date.
-        if !confirmed, let message = storedRefusal(command, fromWatch: fromWatch, onlyByName: true, model) {
-            return ScriptResult(state: state(of: model), error: ScriptError(code: .refused, message: message))
-        }
-        if !confirmed, Flashing.asks, let name = flashingScene(command, onlyByName: true, model) {
-            return ScriptResult(state: state(of: model), error: ScriptError(code: .refused,
-                message: BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unjudged(command, model))))
+        if !confirmed, let error = refusal(command, fromWatch: fromWatch, onlyByName: true, model) {
+            return ScriptResult(state: state(of: model), error: error)
         }
         // Listing reads nothing from the bulb: not kept waiting behind changes.
         if case .list = command { return await runNow(command, fade: fade, fromWatch: fromWatch, confirmed: confirmed, askedAbout: askedAbout, on: model) }
@@ -42,11 +39,8 @@ enum Scripting {
             let queued = min(arrived ?? .now, .now)
             _ = await previous?.value
             // Again after waiting its turn: the one before may have changed what it would play.
-            if !confirmed, let message = storedRefusal(command, fromWatch: fromWatch, onlyByName: true, model) {
-                return ScriptResult(state: state(of: model), error: ScriptError(code: .refused, message: message))
-            }
-            if !confirmed, Flashing.asks, let name = flashingScene(command, onlyByName: true, model) {
-                return ScriptResult(state: state(of: model), error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unjudged(command, model))))
+            if !confirmed, let error = refusal(command, fromWatch: fromWatch, onlyByName: true, model) {
+                return ScriptResult(state: state(of: model), error: error)
             }
             if command.changes, Date.now.timeIntervalSince(asked) > Model.answerTimeout {
                 // Why it's late: waiting behind another, or before it got here (launching the app, say).
@@ -73,10 +67,34 @@ enum Scripting {
         /// The preset, and its custom scene if it's one.
         case preset(Preset, scene: CustomScene?)
         case customScene(CustomScene)
+        /// The custom scene playing, for a speed that makes it flash.
+        case playing(CustomScene)
+    }
+
+    /// What a command would play, as it is now: what's checked again once it's been asked about
+    /// (run's `askedAbout`), for places that ask before running it again (the watch, Shortcuts).
+    static func askedAbout(_ command: ScriptCommand, _ model: Model) -> AskedAbout? {
+        let lib = model.library
+        func scene(_ q: String) -> CustomScene? { find(q, in: lib.customScenes, name: { $0.name }, id: { $0.id.uuidString }) }
+        switch command {
+        case .preset(let q):
+            guard let p = find(q, in: lib.presets, name: { $0.name }, id: { $0.id.uuidString }) else { return nil }
+            return .preset(p, scene: lib.customSceneOf(p.colour))
+        case .customScene(let q, _):
+            return scene(q).map { .customScene($0) }
+        case .set(let c):
+            if let q = c.customScene { return scene(q).map { .customScene($0) } }
+            guard c.speed != nil, c.scene == nil, c.rgbcw == nil, c.temp == nil else { return nil }
+            return model.knownCustomScene.map { .playing($0) }
+        case .speed:
+            return model.knownCustomScene.map { .playing($0) }
+        default:
+            return nil
+        }
     }
 
     /// Why something asked about doesn't go: it's not as it was then.
-    private static func changedSinceAsked(_ name: String) -> ScriptError {
+    static func changedSinceAsked(_ name: String) -> ScriptError {
         ScriptError(code: .refused, message: "“\(name)” was changed or deleted while being asked about; start it again")
     }
 
@@ -171,12 +189,9 @@ enum Scripting {
             }
         }
         // As the light is now it's been read (the speed it's on, perhaps not as it was thought).
-        if !confirmed, let message = storedRefusal(command, fromWatch: fromWatch, model) {
-            throw ScriptError(code: .refused, message: message)
-        }
-        if !confirmed, Flashing.asks, let name = flashingScene(command, model) {
-            throw ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unjudged(command, model)))
-        }
+        if !confirmed, let error = refusal(command, fromWatch: fromWatch, model) { throw error }
+        // A speed asked about: for the custom scene that was playing then, not another since.
+        if case .playing(let asked)? = askedAbout, model.knownCustomScene != asked { throw changedSinceAsked(asked.name) }
         model.mismatch = nil // an earlier change's: this one's own read-back says
         // Its tries end with its time, counted from when it was asked (taken by its change).
         model.changeDeadline = deadline
@@ -238,6 +253,10 @@ enum Scripting {
             // (Through apply, with or without a fade: it's counted for habits and Siri too.)
             guard model.apply(preset, fade: fade) else { throw ScriptError(code: .refused, message: model.refusal ?? model.status) }
         case .set(let change):
+            // As it was asked about: not edited while this waited.
+            if change.customScene != nil, case .customScene(let asked)? = askedAbout, model.library.customScene(asked.id) != asked {
+                throw changedSinceAsked(asked.name)
+            }
             let (light, speed) = try lightChange(change, fromWatch: fromWatch, model)
             if let speed {
                 // Only a speed (with brightness or power): just that goes, as for `speed`, not the
@@ -282,15 +301,12 @@ enum Scripting {
         return .rgbcw(r: v[0], g: v[1], b: v[2], c: v[3], w: v[4])
     }
 
+    /// A built-in scene, or one of the bulb's stored ones (asked about, or not asking: run refuses
+    /// one otherwise). The built-in ones first, so "Custom" can't take one of theirs.
     private static func scene(_ query: String, speed: Int?, fromWatch: Bool) throws -> LightColour {
-        let scenes = Scenes.all.filter { !Scenes.isStoredSlot($0.id) } // the bulb's stored slots: not settable here
-        guard let scene = find(query, in: scenes, name: { $0.name }, id: { String($0.id) }) else {
-            // One stored on the bulb: there, but only started in the app (it can't be judged).
-            // (Refused before this, in run; here too in case it's reached another way.)
-            if let stored = storedScene(query) {
-                throw ScriptError(code: .refused, message: BulbReasons.stored(stored.name, asks: Flashing.asks, fromWatch: fromWatch))
-            }
-            throw ScriptError(code: .notFound, message: "No built-in scene called “\(query)”.")
+        let builtIn = Scenes.all.filter { !Scenes.isStoredSlot($0.id) }
+        guard let scene = find(query, in: builtIn, name: { $0.name }, id: { String($0.id) }) ?? storedScene(query) else {
+            throw ScriptError(code: .notFound, message: "No scene called “\(query)” (built in, or stored on the bulb).")
         }
         if let speed, !(10...200).contains(speed) { throw bad("Speed is 10–200.") }
         return .scene(id: scene.id, speed: speed)
@@ -435,8 +451,8 @@ enum Scripting {
         }
     }
 
-    /// The flashing custom scene a command would play (at its speed), by name: refused where it
-    /// can't be asked about first (widgets, the watch, Shortcuts, links, the CLI, AppleScript).
+    /// The flashing custom scene a command would play (at its speed), by name: asked about, or
+    /// refused where it can't be (`refusal`).
     /// `onlyByName`: not a speed for the one playing, and a custom scene judged at the slowest it
     /// could play (its own speed, or as timed), not the bulb's speed (judged once the light's been
     /// read: the state here may be out of date).
@@ -478,19 +494,35 @@ enum Scripting {
         return find(query, in: Scenes.all.filter { Scenes.isStoredSlot($0.id) }, name: { $0.name }, id: { String($0.id) })
     }
 
-    /// Why a command is refused for starting one of the bulb's stored scenes (Custom Mode 1–10),
-    /// if it would: scripting never starts one, asked about or not (it can't be judged, so it's
-    /// only started in setPilot). By name, as a preset of one, or a speed for the one playing
-    /// (not with `onlyByName`: that's judged once the light's been read).
-    static func storedRefusal(_ command: ScriptCommand, fromWatch: Bool, onlyByName: Bool = false, _ model: Model) -> String? {
-        func refused(_ id: Int, preset: String? = nil) -> String {
-            BulbReasons.stored(Scenes.name(id), preset: preset, asks: Flashing.asks, fromWatch: fromWatch)
+    /// Why a command isn't run unasked, while "Ask before playing it" is on (off, it goes, as in the
+    /// app): it plays a scene that flashes, or one of the bulb's stored scenes, which may. With
+    /// the question, for where it can be asked about first (the watch, Shortcuts, which then run
+    /// it again confirmed); just refused where it can't (links, the CLI, AppleScript).
+    /// `onlyByName`: as for `flashingScene`.
+    static func refusal(_ command: ScriptCommand, fromWatch: Bool, onlyByName: Bool = false, _ model: Model) -> ScriptError? {
+        guard Flashing.asks else { return nil }
+        if let stored = storedRefusal(command, fromWatch: fromWatch, onlyByName: onlyByName, model) { return stored }
+        guard let name = flashingScene(command, onlyByName: onlyByName, model) else { return nil }
+        let unknown = unjudged(command, model)
+        return ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown),
+                           question: FlashingQuestion(name: name, unknown: unknown))
+    }
+
+    /// Why a command is refused for one of the bulb's stored scenes (Custom Mode 1–10), while "Ask
+    /// before playing it" is on: it can't be judged, so it may flash. By name or as a preset of
+    /// one (with the question, as for a scene that flashes), or a speed for the one playing (just
+    /// refused: changed in setPilot; not with `onlyByName`, as that's judged once the light's been
+    /// read).
+    static func storedRefusal(_ command: ScriptCommand, fromWatch: Bool, onlyByName: Bool = false, _ model: Model) -> ScriptError? {
+        guard Flashing.asks else { return nil }
+        func refused(_ id: Int, preset: String? = nil) -> ScriptError {
+            ScriptError(code: .refused, message: BulbReasons.stored(Scenes.name(id), preset: preset, fromWatch: fromWatch),
+                        question: FlashingQuestion(name: preset ?? Scenes.name(id), unknown: true))
         }
-        // The one playing, for a speed alone (once the light's been read): not started, but its
-        // speed isn't changed from here either.
-        func playing() -> String? {
+        // The one playing, for a speed alone (once the light's been read): it may flash faster.
+        func playing() -> ScriptError? {
             guard !onlyByName, model.isOn != nil, model.mode == .scene, Scenes.isStoredSlot(model.sceneId) else { return nil }
-            return BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: fromWatch)
+            return ScriptError(code: .refused, message: BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: fromWatch))
         }
         switch command {
         case .preset(let q):
@@ -553,7 +585,7 @@ enum Scripting {
     static func items(_ kind: ScriptList, _ model: Model) -> [ScriptItem] {
         switch kind {
         case .presets: model.library.presets.map { ScriptItem(name: $0.name, id: $0.id.uuidString) }
-        case .scenes: Scenes.all.filter { !Scenes.isStoredSlot($0.id) }.map { ScriptItem(name: $0.name, id: String($0.id)) }
+        case .scenes: Scenes.all.map { ScriptItem(name: $0.name, id: String($0.id)) } // the stored ones too (asked about, or refused, by run)
         case .customScenes: model.library.customScenes.map { ScriptItem(name: $0.name, id: $0.id.uuidString) }
         case .scales: model.library.scales(for: model.chosenMAC).filter { $0.range != nil }.map { ScriptItem(name: $0.name, id: $0.id.uuidString) } // only those it can use
         case .bulbs: model.namedBulbs.map { ScriptItem(name: $0.name ?? "Unnamed bulb", id: $0.mac ?? $0.address) }

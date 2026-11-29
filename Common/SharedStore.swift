@@ -33,14 +33,12 @@ enum SharedStore {
     static let snapshotKey = "shared.snapshot"
     static let presetsKey = "shared.presets"
     static let presetParamsKey = "shared.presetParams"
-    /// The presets a widget tap refuses (they flash, and the app asks first): their IDs.
+    /// The presets a widget tap doesn't play itself while the app asks before a scene that
+    /// flashes: it opens the app, which asks first. Their IDs (none with the question off).
     static let flashingPresetsKey = "shared.flashingPresets"
-    /// Those of them that play one of the bulb's stored scenes (never started by a tap, asked
-    /// about or not): their IDs.
+    /// Those of them that play one of the bulb's stored scenes (which may flash: they can't be
+    /// judged): their IDs.
     static let storedPresetsKey = "shared.storedPresets"
-    /// Whether the app asks before playing a scene that flashes (Flashing.askKey's value), for
-    /// wording a stored scene's refusal.
-    static let asksFlashingKey = "shared.asksFlashing"
     static let addressKey = "shared.address"
     /// Where builds before the Keychain kept the chosen bulb's signing key (removed at launch).
     static let signingKeyKey = "shared.signingKey"
@@ -60,6 +58,10 @@ enum SharedStore {
     static var snapshot: LightSnapshot? { load(snapshotKey) }
     static var presets: [Preset] { load(presetsKey) ?? [] }
     static var customScenes: [CustomSceneSummary] { load(customScenesKey) ?? [] }
+    /// Whether a widget's tap on a preset opens the app to be asked about it (flashingPresetsKey).
+    static func asksFirst(_ id: UUID) -> Bool {
+        (defaults.stringArray(forKey: flashingPresetsKey) ?? []).contains(id.uuidString)
+    }
 
     /// A preset's swatch, with custom scenes looked up in the shared summaries.
     static func swatch(_ colour: LightColour) -> RGB? {

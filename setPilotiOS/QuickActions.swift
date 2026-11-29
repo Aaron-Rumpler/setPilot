@@ -74,13 +74,11 @@ enum QuickActions {
         }
     }
 
-    /// A person's tap, with nothing to ask (or not asking): as if started in setPilot, so a preset
-    /// of a scene stored on the bulb plays with "Ask before playing" off, as from the app's menus.
+    /// A person's tap, with nothing to ask (or not asking).
     /// `asked`: when it was tapped (its time counts from then).
     private static func run(_ command: ScriptCommand, _ model: Model, asked: Date = .now) {
-        let started = !Flashing.asks
         Task {
-            if let error = await Scripting.run(command, asked: asked, confirmed: started, on: model).error { model.status = error.message }
+            if let error = await Scripting.run(command, asked: asked, on: model).error { model.status = error.message }
         }
     }
 }

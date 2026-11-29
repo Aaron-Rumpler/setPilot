@@ -55,6 +55,9 @@ enum WidgetCommand: Sendable {
 enum WidgetPerformer {
     /// Set by the app; nil in the extension.
     @MainActor static var handler: (@MainActor (WidgetCommand) async throws -> Void)?
+    /// Set by the iPhone app: a preset tapped in a widget or control that it asks about first
+    /// (OpenPresetWidgetIntent), started as from Spotlight. Nil in the extension.
+    @MainActor static var opener: (@MainActor (UUID) async throws -> Void)?
     /// Set by the app: its own presets, for Shortcuts and Siri, which run in the app. Without it
     /// (the extension), those it left in the App Group, which a build without App Groups has none of.
     @MainActor static var library: (@MainActor () -> [Preset])?
@@ -96,6 +99,44 @@ struct ApplyPresetWidgetIntent: WidgetActionIntent {
         try await WidgetPerformer.perform(.applyPreset(preset.id))
         return .result()
     }
+}
+
+/// A preset the app asks about first, from a widget or control: one that flashes, or one of the
+/// bulb's stored scenes (which may), while "Ask before playing it" is on (SharedStore.asksFirst).
+/// A widget can't ask, so the tap opens the app, which does (as for Spotlight), rather than
+/// failing. On iPhone this runs in the app, which it opens (it's in both, as WatchLinkIntent is);
+/// the Mac's widgets run their intents in the extension, so there it opens the app with a link
+/// (setpilot://open-preset, taken by the app delegate in setPilot/App.swift), which goes the same way.
+struct OpenPresetWidgetIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Preset"
+    static let isDiscoverable = false
+    #if os(iOS)
+    static let openAppWhenRun = true
+    #endif
+
+    @Parameter(title: "Preset")
+    var preset: PresetEntity?
+
+    init() {}
+    init(preset: PresetEntity?) { self.preset = preset }
+
+    #if os(iOS)
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard let preset else { throw WidgetError(localizedStringResource: "Choose a preset for this control.") }
+        // (Nil only in the extension, which has nothing to ask with: the app it opens shows the light.)
+        try await WidgetPerformer.opener?(preset.id)
+        return .result()
+    }
+    #else
+    @MainActor
+    func perform() async throws -> some IntentResult & OpensIntent {
+        guard let preset, let url = URL(string: "setpilot://open-preset?id=\(preset.id.uuidString)") else {
+            throw WidgetError(localizedStringResource: "Choose a preset for this control.")
+        }
+        return .result(opensIntent: OpenURLIntent(url))
+    }
+    #endif
 }
 
 struct PowerToggleIntent: SetValueIntent, WidgetActionIntent {

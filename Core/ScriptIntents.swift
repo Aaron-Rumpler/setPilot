@@ -11,6 +11,29 @@ func script(_ command: ScriptCommand, fade: Int? = nil, asked: Date = .now) asyn
     return result.state ?? Scripting.state(of: Shared.model)
 }
 
+/// The same, for an action that can play a scene that flashes, or may (one stored on the bulb):
+/// while "Ask before playing it" is on, `intent` asks first (Shortcuts' or Siri's confirmation,
+/// as the app's question words it), then it runs confirmed, as asked about. Cancelling ends the
+/// action. (Play or Cancel only: a confirmation has no third choice for "Don't Ask Again".)
+@MainActor
+func script(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightState {
+    let model = Shared.model
+    let result = await Scripting.run(command, fade: fade, on: model)
+    guard let question = result.error?.question else {
+        if let error = result.error { throw WizIntentError(localizedStringResource: "\(error.message)") }
+        return result.state ?? Scripting.state(of: model)
+    }
+    // As it is now, while it's asked about: checked again before it goes.
+    let about = Scripting.askedAbout(command, model)
+    let title = Flashing.questionTitle(question.name, unknown: question.unknown)
+    let message = Flashing.questionMessage(unknown: question.unknown)
+    try await intent.requestConfirmation(result: .result(dialog: "\(title). \(message) Play it?"))
+    // A new request, with its own time: the question may have taken longer than anything waits.
+    let confirmed = await Scripting.run(command, fade: fade, confirmed: true, askedAbout: about, on: model)
+    if let error = confirmed.error { throw WizIntentError(localizedStringResource: "\(error.message)") }
+    return confirmed.state ?? Scripting.state(of: model)
+}
+
 // MARK: Entities
 
 struct BulbEntity: AppEntity {
@@ -44,9 +67,10 @@ struct SceneEntity: AppEntity {
     var name: String
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
-    /// The bulb's built-in scenes (not its stored slots, 256–265).
+    /// The bulb's scenes: built in, and its stored ones (Custom Mode 1–10, 256–265), which may
+    /// flash, so they're asked about while "Ask before playing it" is on.
     static var all: [SceneEntity] {
-        Scenes.all.filter { !Scenes.isStoredSlot($0.id) }.map { SceneEntity(id: $0.id, name: $0.name) }
+        Scenes.all.map { SceneEntity(id: $0.id, name: $0.name) }
     }
 }
 
@@ -229,7 +253,7 @@ struct SetTemperatureIntent: AppIntent {
 
 struct SetSceneIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Scene"
-    static let description = IntentDescription("Plays one of the bulb's built-in scenes.")
+    static let description = IntentDescription("Plays one of the bulb's scenes: built in, or stored on it (Custom Mode 1–10).")
 
     @Parameter(title: "Scene") var scene: SceneEntity
     @Parameter(title: "Speed", description: "10–200; empty leaves it as it is.") var speed: Int?
@@ -246,7 +270,7 @@ struct SetSceneIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<LightStateEntity> & ProvidesDialog {
-        let s = try await script(.scene(String(scene.id), speed: speed, power: switchOn ? true : nil), fade: fade)
+        let s = try await script(.scene(String(scene.id), speed: speed, power: switchOn ? true : nil), fade: fade, asking: self)
         return .result(value: LightStateEntity(s), dialog: s.on == false
                        ? "\(scene.name), for when the bulb's switched on (it's off)."
                        : "Playing \(scene.name).")
@@ -272,7 +296,7 @@ struct PlayCustomSceneIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<LightStateEntity> & ProvidesDialog {
         // Said, for Siri (an App Shortcut), as the watch says it.
-        let s = try await script(.customScene(scene.id.uuidString, power: switchOn ? true : nil), fade: fade)
+        let s = try await script(.customScene(scene.id.uuidString, power: switchOn ? true : nil), fade: fade, asking: self)
         return .result(value: LightStateEntity(s), dialog: s.on == false
                        ? "\(scene.name), for when the bulb's switched on (it's off)."
                        : "Playing \(scene.name).")
@@ -376,7 +400,7 @@ struct SetLightIntent: AppIntent {
             change.customScene = customScene.id.uuidString
         }
         // Said, for Siri, as the watch's Set Light says it.
-        let state = LightStateEntity(try await script(.set(change), fade: fade))
+        let state = LightStateEntity(try await script(.set(change), fade: fade, asking: self))
         return .result(value: state, dialog: "\(state.summary)")
     }
 }

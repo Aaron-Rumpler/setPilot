@@ -164,6 +164,31 @@ enum WatchKey {
     /// In the context, true while the iPhone's presets are a newer build's it can't read
     /// (Library.newerNote): the watch saves and edits none, as the iPhone refuses them.
     static let presetsLocked = "presetsLocked"
+
+    // Asking about flashing light. New keys rather than new commands or replies: each end ignores
+    // keys it doesn't know, so a watch from before this still gets the refusal (`error`, sent
+    // alongside), and an iPhone from before this never asks, so it's never sent a confirmation.
+
+    /// In a reply: the command plays a scene that flashes, or may, so the watch asks first
+    /// (WatchQuestion), and sends it again with `confirmed` if it's to play.
+    static let ask = "ask"
+    /// In a command's message: the question it was asked about (WatchQuestion's `id`) was answered
+    /// Play. The iPhone runs it as asked about, if it's still as it was then.
+    static let confirmed = "confirmed"
+    /// With `confirmed`, true for "Play, and Don't Ask Again": the iPhone turns the question off
+    /// (a setting it syncs), as its own does.
+    static let stopAsking = "stopAsking"
+}
+
+/// The question about flashing light the iPhone has the watch ask (WatchKey.ask), as the iPhone's
+/// own words it (Flashing.questionTitle).
+struct WatchQuestion: Codable, Equatable, Sendable {
+    /// The scene's name (a preset's, if it's one); empty for none known.
+    var name: String
+    /// It can't be judged (one of the bulb's stored scenes), so it may flash.
+    var unknown: Bool
+    /// What the iPhone asked about, as it was then, for its answer (WatchKey.confirmed).
+    var id: String
 }
 
 /// A custom scene's name and swatch, which is all the watch needs.

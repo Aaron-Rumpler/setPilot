@@ -25,6 +25,10 @@ final class PhoneRelay: NSObject {
         let asked: Date
         /// When it reached the iPhone (waiting here after that is waiting behind another).
         var arrived = Date.now
+        /// The question it was asked about on the watch and answered Play (WatchKey.confirmed).
+        var confirmed: String?
+        /// With it, "Don't Ask Again".
+        var stopAsking = false
     }
     private let incoming: AsyncStream<Incoming>
     nonisolated private let incomingQueue: AsyncStream<Incoming>.Continuation
@@ -86,6 +90,10 @@ final class PhoneRelay: NSObject {
     /// The change number before the command in hand sent its change (set once the bulb's ready).
     private var sentFrom: Int?
 
+    /// The questions about flashing light the watch has been sent, by ID: what each was about
+    /// then. The last few, for ten minutes (a question left that long is asked again).
+    private var questions: [(id: String, about: Scripting.AskedAbout?, at: Date)] = []
+
     /// The bulb can take a command now. As everywhere (Model.waitUntilControllable): waits as long
     /// as the bulb's own retries, and not at all if it's just been found not answering (a burst of
     /// taps during an outage is answered at once, not queued to land late). Woken from a
@@ -101,13 +109,17 @@ final class PhoneRelay: NSObject {
 
     /// Runs a command as far as sending it (the runner's, as far as its result: the runner keeps
     /// its own order). Waiting for the bulb to settle is otherwise left to the caller.
-    private func run(_ command: WatchCommand, asked: Date, arrived: Date) async -> Outcome {
+    /// `confirmed`: asked about on the watch, and answered Play; `askedAbout`, what it was then
+    /// (checked again, as the runner checks it).
+    private func run(_ command: WatchCommand, asked: Date, arrived: Date, confirmed: Bool, askedAbout: Scripting.AskedAbout?) async -> Outcome {
         guard let model else { return .now(LightSnapshot()) }
         if let (scripted, fade) = Self.scripted(command) {
             // The runner waits for the bulb as everything does (failing at once just after it's
             // been found not answering; not for switching bulbs or listing, which don't need it).
-            // It also refuses a scene that flashes quickly, once it knows the bulb's speed.
-            return .scripted(await Scripting.run(scripted, fade: fade, asked: asked, arrived: arrived, fromWatch: true, on: model))
+            // It also refuses a scene that flashes quickly (once it knows the bulb's speed), with
+            // the question the watch asks.
+            return .scripted(await Scripting.run(scripted, fade: fade, asked: asked, arrived: arrived, fromWatch: true,
+                                                 confirmed: confirmed, askedAbout: askedAbout, on: model))
         }
         if case .script = command {
             return .failed(model.snapshot, "setPilot on your iPhone didn't understand that; update both apps.")
@@ -122,8 +134,9 @@ final class PhoneRelay: NSObject {
         if editsPresets, !model.library.canEdit(Library.presetsKey) {
             return .failed(model.snapshot, "Your presets were saved by a newer version of setPilot. Update setPilot on your iPhone to edit them.")
         }
-        // A stored scene (Custom Mode 1–10) can't be judged for flashing, so it's never started from
-        // here, asked about or not, as scripts' aren't: refused at once, not after waiting for the bulb.
+        // A stored scene (Custom Mode 1–10) can't be judged for flashing, so while "Ask before
+        // playing it" is on it's asked about on the watch first, as the runner has it: at once,
+        // not after waiting for the bulb.
         var stored: Int?
         switch command {
         case let .set(values, fields):
@@ -133,9 +146,11 @@ final class PhoneRelay: NSObject {
         default:
             break
         }
-        if let stored {
+        if let stored, !confirmed, Flashing.asks {
+            let name = Scenes.name(stored)
             return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                          error: ScriptError(code: .refused, message: BulbReasons.stored(Scenes.name(stored), asks: Flashing.asks, fromWatch: true))))
+                                          error: ScriptError(code: .refused, message: BulbReasons.stored(name, fromWatch: true),
+                                                             question: FlashingQuestion(name: name, unknown: true))))
         }
         switch command {
         case .state:
@@ -209,11 +224,12 @@ final class PhoneRelay: NSObject {
             model.sync()
             pause = .milliseconds(500)
         case .set(let values, let fields):
-            // (A stored scene was refused above.)
-            // A speed alone (the Speed row): not for a scene stored on the bulb, or an inline one
-            // setPilot doesn't know, which can't be judged (as the watch's intents are refused).
+            // (A stored scene was asked about above.)
+            // A speed alone (the Speed row): not for a scene stored on the bulb while asking (it
+            // may flash faster), or an inline one setPilot doesn't know, which can't be judged (as
+            // the watch's intents are refused).
             if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene {
-                let refusal: String? = if Scenes.isStoredSlot(model.sceneId) {
+                let refusal: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil {
                     BulbReasons.unknownSceneSpeed(fromWatch: true)
@@ -229,36 +245,41 @@ final class PhoneRelay: NSObject {
             // when this answers. Later state reaches it as the iPhone's usual updates.
             return .now(model.snapshot)
         case .compose(let change):
-            // A scene that flashes quickly is asked about before it plays, which the watch can't
-            // do: started on the iPhone instead (not queued there to start later, unasked-for).
-            // Judged once the light's been read: until then its speed isn't known. (A stored scene
-            // was refused above.)
-            if Flashing.asks, model.flashes(change.colour) {
-                let name = change.colour.flatMap(model.library.customSceneOf)?.name
+            // A scene that flashes quickly is asked about before it plays: on the watch, which
+            // sends it again once it's answered Play. Judged once the light's been read: until
+            // then its speed isn't known. (A stored scene was asked about above.)
+            let scene = change.colour.flatMap(model.library.customSceneOf)
+            if confirmed {
+                // As it was asked about: not edited or deleted meanwhile.
+                if case .customScene(let asked)? = askedAbout, model.library.customScene(asked.id) != asked {
+                    return .scripted(ScriptResult(state: Scripting.state(of: model), error: Scripting.changedSinceAsked(asked.name)))
+                }
+            } else if Flashing.asks, model.flashes(change.colour) {
+                let name = scene?.name ?? ""
                 // BulbReasons quotes the name, so with none it's said without one.
-                let message = name.map { BulbReasons.flashes($0, fromWatch: true) }
-                    ?? "That scene flashes quickly, so it's only started in setPilot on your iPhone, which asks first (or turn off “Ask Before Playing It” in setPilot's Settings)."
+                let message = name.isEmpty
+                    ? "That scene flashes quickly, so it's only started in setPilot on your iPhone, which asks first (or turn off “Ask Before Playing It” in setPilot's Settings)."
+                    : BulbReasons.flashes(name, fromWatch: true)
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: ScriptError(code: .refused, message: message)))
+                                              error: ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name))))
             }
             guard model.send(change) else {
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
                                               error: ScriptError(code: .refused, message: model.refusal ?? model.status)))
             }
         case .modeChoice(let choice):
-            // Already on it (the watch's copy was behind): nothing sent, so a scene playing (one
-            // stored on the bulb, say, which the watch never starts) isn't started again.
+            // Already on it (the watch's copy was behind): nothing sent, so a scene playing isn't
+            // started again.
             guard choice != model.mode.choice else { return .now(model.snapshot) }
-            // Back to Scenes from a stored scene (Custom Mode 1–10): not started again from here,
-            // Ask before playing on or off (the watch never starts one), so the first built-in
-            // scene instead, saying why. So too a custom scene that flashes, while asking: the
-            // watch can't ask (the iPhone's own note would say to start it from Custom Scenes,
-            // which the watch refuses).
+            // Back to Scenes, while "Ask before playing it" is on, from a stored scene (Custom Mode
+            // 1–10, which may flash) or a custom scene that flashes: not started again unasked, so
+            // the first built-in scene instead, saying why (worded for the watch: choosing it
+            // there asks first). With the question off, it plays again.
             let custom = model.sceneId == Scenes.inlineCustom ? model.customSceneId.flatMap(model.library.customScene) : nil
-            let skipped: String? = if Scenes.isStoredSlot(model.sceneId) {
-                "“\(Scenes.name(model.sceneId))” is stored on the bulb, so it isn't started from your watch (start it in setPilot on your iPhone)"
+            let skipped: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
+                "“\(Scenes.name(model.sceneId))” is stored on the bulb and may flash quickly, so it wasn't started again (choose it to be asked first)"
             } else if let custom, Flashing.asks, model.flashes(custom) {
-                "“\(custom.name)” flashes quickly, so it isn't started again from your watch (start it in setPilot on your iPhone, which asks first)"
+                "“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes to be asked first)"
             } else {
                 nil
             }
@@ -467,10 +488,15 @@ extension PhoneRelay: WCSessionDelegate {
         // means the clocks differ).
         let sent = (message[WatchKey.sentAt] as? Double).map(Date.init(timeIntervalSince1970:))
         let asked = sent.flatMap { $0 <= arrived.addingTimeInterval(1) && arrived.timeIntervalSince($0) < 60 ? min($0, arrived) : nil } ?? arrived
-        incomingQueue.yield(Incoming(command: command, reply: replyHandler, asked: asked))
+        incomingQueue.yield(Incoming(command: command, reply: replyHandler, asked: asked,
+                                     confirmed: message[WatchKey.confirmed] as? String,
+                                     stopAsking: message[WatchKey.stopAsking] as? Bool ?? false))
     }
 
     private func handle(_ message: Incoming) async {
+        // "Play, and Don't Ask Again" on the watch: the question goes off here (and syncs), as the
+        // app's own does, whether or not this one still goes (it may be too late, below).
+        if message.stopAsking { UserDefaults.standard.set(false, forKey: Flashing.askKey) }
         // Woken for this, perhaps from the background: commands for the bulb get live updates
         // going again (and the state read again if the app was suspended) through
         // waitUntilControllable, so changes from elsewhere reach the watch while it's awake.
@@ -506,8 +532,12 @@ extension PhoneRelay: WCSessionDelegate {
         }
         // Not the runner's (it keeps its own): a reason from before isn't this one's.
         if sends, Self.scripted(message.command) == nil { model?.forgetRefusal() }
+        // Answered Play: as it was asked about. A question this doesn't know (long ago, or from
+        // before the app was relaunched) is asked again.
+        let answered = message.confirmed.flatMap { takeQuestion($0) }
         sentFrom = nil
-        let outcome = await run(message.command, asked: message.asked, arrived: message.arrived)
+        let outcome = await run(message.command, asked: message.asked, arrived: message.arrived,
+                                confirmed: answered != nil, askedAbout: answered ?? nil)
         // The change this sent, if it sent one (its result is its own, whatever follows).
         let ticket = model.flatMap { m in sentFrom.flatMap { m.ticket != $0 ? m.ticket : nil } }
         switch outcome {
@@ -516,7 +546,13 @@ extension PhoneRelay: WCSessionDelegate {
         case let .failed(snapshot, why):
             finish(message, snapshot, error: why)
         case .scripted(let result):
-            finish(message, model?.snapshot ?? LightSnapshot(), error: result.error?.message, code: result.error?.code.rawValue)
+            // One to ask about: the watch asks, and sends it again if it's to play (a watch from
+            // before this shows the refusal, sent too).
+            let question = result.error?.question.map { q in
+                WatchQuestion(name: q.name, unknown: q.unknown, id: keepQuestion(model.flatMap { askedAbout(message.command, $0) }))
+            }
+            finish(message, model?.snapshot ?? LightSnapshot(), error: result.error?.message, code: result.error?.code.rawValue,
+                   question: question)
         case .settle(let pause):
             Task {
                 try? await Task.sleep(for: pause)
@@ -539,7 +575,30 @@ extension PhoneRelay: WCSessionDelegate {
         }
     }
 
-    private func finish(_ message: Incoming, _ snapshot: LightSnapshot, error: String? = nil, code: String? = nil) {
+    /// What a command would play, as it is now it's asked about (Scripting.askedAbout).
+    private func askedAbout(_ command: WatchCommand, _ model: Model) -> Scripting.AskedAbout? {
+        if let (scripted, _) = Self.scripted(command) { return Scripting.askedAbout(scripted, model) }
+        if case .compose(let change) = command, let scene = change.colour.flatMap(model.library.customSceneOf) {
+            return .customScene(scene)
+        }
+        return nil
+    }
+
+    private func keepQuestion(_ about: Scripting.AskedAbout?) -> String {
+        let id = UUID().uuidString
+        let kept = questions.filter { Date.now.timeIntervalSince($0.at) < 600 }
+        questions = Array((kept + [(id: id, about: about, at: Date.now)]).suffix(10))
+        return id
+    }
+
+    /// A question answered Play: what it was about (itself optional), once.
+    private func takeQuestion(_ id: String) -> Scripting.AskedAbout?? {
+        guard let i = questions.firstIndex(where: { $0.id == id }), Date.now.timeIntervalSince(questions[i].at) < 600 else { return nil }
+        return .some(questions.remove(at: i).about)
+    }
+
+    private func finish(_ message: Incoming, _ snapshot: LightSnapshot, error: String? = nil, code: String? = nil,
+                        question: WatchQuestion? = nil) {
         let command = message.command
         // The presets changed: the watch's copy for when the iPhone is out of reach.
         switch command {
@@ -554,6 +613,7 @@ extension PhoneRelay: WCSessionDelegate {
         }
         if let error { response[WatchKey.error] = error }
         if let code { response[WatchKey.errorCode] = code }
+        if let question, let data = try? JSONEncoder().encode(question) { response[WatchKey.ask] = data }
         message.reply(response)
     }
 }

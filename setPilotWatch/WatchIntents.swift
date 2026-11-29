@@ -13,6 +13,53 @@ struct WatchIntentError: Error, CustomLocalizedStringResourceConvertible {
 /// Runs a scripting command on the iPhone and waits for its answer.
 @MainActor
 private func relay(_ command: ScriptCommand, fade: Int? = nil) async throws -> LightSnapshot {
+    switch try await relayOnce(command, fade: fade) {
+    case .done(let snapshot): return snapshot
+    case .asks(let q): throw flashingRefusal(q) // (not for these: none plays a scene)
+    }
+}
+
+/// The same, for an action that can play a scene that flashes, or may (one stored on the bulb):
+/// while the iPhone asks before one plays, `intent` asks first (Shortcuts' or Siri's
+/// confirmation, as the iPhone's question words it), then it's sent again, answered Play, for the
+/// iPhone to run as it was asked about. Cancelling ends the action. (Play or Cancel only: a
+/// confirmation has no third choice for "Don't Ask Again".)
+@MainActor
+private func relay(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightSnapshot {
+    switch try await relayOnce(command, fade: fade) {
+    case .done(let snapshot): return snapshot
+    case .asks(let q):
+        let title = Flashing.questionTitle(q.name, unknown: q.unknown)
+        let message = Flashing.questionMessage(unknown: q.unknown)
+        try await intent.requestConfirmation(result: .result(dialog: "\(title). \(message) Play it?"))
+        // A new request, with its own time: the question may have taken longer than anything waits.
+        switch try await relayOnce(command, fade: fade, answer: PhoneLink.Answer(id: q.id)) {
+        case .done(let snapshot): return snapshot
+        case .asks(let again): throw flashingRefusal(again) // the iPhone lost the question (relaunched, say)
+        }
+    }
+}
+
+/// A question the iPhone has asked that can't be asked here, said as the iPhone refuses it.
+private func flashingRefusal(_ q: WatchQuestion) -> WatchIntentError {
+    WatchIntentError(localizedStringResource: "\(BulbReasons.flashes(q.name.isEmpty ? "That scene" : q.name, unknown: q.unknown))")
+}
+
+/// Where a reply's question is kept until its answer resumes the action.
+@MainActor
+private final class QuestionBox {
+    var question: WatchQuestion?
+}
+
+/// What the iPhone answered: done, or a question to ask first.
+private enum Relayed {
+    case done(LightSnapshot)
+    case asks(WatchQuestion)
+}
+
+/// `answer`: the question it was asked about, answered Play.
+@MainActor
+private func relayOnce(_ command: ScriptCommand, fade: Int?, answer: PhoneLink.Answer? = nil) async throws -> Relayed {
     guard let data = try? JSONEncoder().encode(command) else {
         throw WatchIntentError(localizedStringResource: "Couldn't send that.")
     }
@@ -32,14 +79,18 @@ private func relay(_ command: ScriptCommand, fade: Int? = nil) async throws -> L
     }
     try Task.checkCancellation() // dismissed meanwhile: nothing goes
     // The reason taken with the answer (the shared error may be cleared by another send before
-    // this resumes).
+    // this resumes). A question comes just before it, for this action to ask (not the app).
+    let asks = QuestionBox()
     let (ok, reason) = await withCheckedContinuation { (done: CheckedContinuation<(Bool, String?), Never>) in
-        MainActor.assumeIsolated { link.send(.script(data, fade: fade), asked: asked) { done.resume(returning: ($0, link.error)) } } // called right away, here
+        MainActor.assumeIsolated { // called right away, here
+            link.send(.script(data, fade: fade), asked: asked, answer: answer, onAsk: { asks.question = $0 }) { done.resume(returning: ($0, link.error)) }
+        }
     }
+    if let question = asks.question { return .asks(question) }
     guard ok, let snapshot = link.snapshot else {
         throw WatchIntentError(localizedStringResource: "\(reason ?? "Your iPhone didn't answer.")")
     }
-    return snapshot
+    return .done(snapshot)
 }
 
 /// As the iPhone's Get Light State says it (Common/LightSummary.swift).
@@ -89,9 +140,9 @@ struct WatchSceneEntity: AppEntity {
 }
 
 struct WatchSceneQuery: EntityQuery {
-    /// The bulb's built-in scenes (not its stored slots, 256–265), as on the iPhone.
+    /// The bulb's scenes, built in and stored on it (256–265, asked about first), as on the iPhone.
     private static var all: [WatchSceneEntity] {
-        Scenes.all.filter { !Scenes.isStoredSlot($0.id) }.map { WatchSceneEntity(id: $0.id, name: $0.name) }
+        Scenes.all.map { WatchSceneEntity(id: $0.id, name: $0.name) }
     }
 
     func entities(for identifiers: [Int]) async throws -> [WatchSceneEntity] {
@@ -180,7 +231,7 @@ struct WatchApplyPresetIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try await relay(.preset(preset.id.uuidString), fade: fade)
+        _ = try await relay(.preset(preset.id.uuidString), fade: fade, asking: self)
         return .result(dialog: "Applied \(preset.name).")
     }
 }
@@ -329,7 +380,7 @@ struct WatchSetTemperatureIntent: AppIntent {
 
 struct WatchSetSceneIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Scene"
-    static let description = IntentDescription("Plays one of the bulb's built-in scenes.")
+    static let description = IntentDescription("Plays one of the bulb's scenes: built in, or stored on it (Custom Mode 1–10).")
 
     @Parameter(title: "Scene") var scene: WatchSceneEntity
     @Parameter(title: "Speed", description: "10–200; empty leaves it as it is.") var speed: Int?
@@ -343,7 +394,7 @@ struct WatchSetSceneIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = try await relay(.scene(String(scene.id), speed: speed, power: switchOn ? true : nil), fade: fade)
+        let s = try await relay(.scene(String(scene.id), speed: speed, power: switchOn ? true : nil), fade: fade, asking: self)
         return .result(dialog: s.isOn == false
                        ? "\(scene.name), for when the bulb's switched on (it's off)."
                        : "Playing \(scene.name).")
@@ -367,7 +418,7 @@ struct WatchPlayCustomSceneIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = try await relay(.customScene(scene.id.uuidString, power: switchOn ? true : nil), fade: fade)
+        let s = try await relay(.customScene(scene.id.uuidString, power: switchOn ? true : nil), fade: fade, asking: self)
         return .result(dialog: s.isOn == false
                        ? "\(scene.name), for when the bulb's switched on (it's off)."
                        : "Playing \(scene.name).")
@@ -453,7 +504,7 @@ struct WatchSetLightIntent: AppIntent {
             guard let customScene else { throw WatchIntentError(localizedStringResource: "Choose a custom scene.") }
             change.customScene = customScene.id.uuidString
         }
-        let s = try await relay(.set(change), fade: fade)
+        let s = try await relay(.set(change), fade: fade, asking: self)
         return .result(dialog: "\(summary(s))")
     }
 }

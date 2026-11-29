@@ -155,10 +155,19 @@ struct PresetsWidgetView: View {
                     ForEach(rows, id: \.first?.id) { row in
                         GridRow {
                             ForEach(row) { preset in
-                                Button(intent: ApplyPresetWidgetIntent(preset: PresetEntity(preset))) {
-                                    tile(preset)
+                                // One the app asks about first (it flashes, or may): opens the app,
+                                // which asks, rather than failing.
+                                if SharedStore.asksFirst(preset.id) {
+                                    Button(intent: OpenPresetWidgetIntent(preset: PresetEntity(preset))) {
+                                        tile(preset)
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    Button(intent: ApplyPresetWidgetIntent(preset: PresetEntity(preset))) {
+                                        tile(preset)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -407,8 +416,16 @@ struct PowerValueProvider: ControlValueProvider {
 struct PresetControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: "preset", intent: PresetControlConfiguration.self) { config in
-            ControlWidgetButton(action: ApplyPresetWidgetIntent(preset: config.preset)) {
-                Label(config.preset?.name ?? "Preset", systemImage: "square.grid.2x2")
+            // One the app asks about first (it flashes, or may): opens the app, which asks.
+            // (Drawn again when that changes: the app reloads the controls.)
+            if let preset = config.preset, SharedStore.asksFirst(preset.id) {
+                ControlWidgetButton(action: OpenPresetWidgetIntent(preset: preset)) {
+                    Label(preset.name, systemImage: "square.grid.2x2")
+                }
+            } else {
+                ControlWidgetButton(action: ApplyPresetWidgetIntent(preset: config.preset)) {
+                    Label(config.preset?.name ?? "Preset", systemImage: "square.grid.2x2")
+                }
             }
         }
         .displayName("Preset")

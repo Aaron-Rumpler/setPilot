@@ -37,7 +37,7 @@ final class WidgetPublisher {
             MainActor.assumeIsolated { WidgetPublisher.shared.awoke() }
         }
         #endif
-        // "Ask before playing" turned on or off: which presets a widget refuses.
+        // "Ask before playing it" turned on or off: which presets a widget opens the app for.
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, Flashing.asks != self.publishedAsks else { return }
@@ -247,24 +247,24 @@ final class WidgetPublisher {
             }
         }
         SharedStore.defaults.set(params, forKey: SharedStore.presetParamsKey)
-        // Those a tap can't play: the app asks before a flashing scene (a person's tap, which a
-        // widget can't ask about), and one of the bulb's stored scenes is only started in the app,
-        // asked about or not (it can't be judged), as scripts refuse it.
+        // Those a tap doesn't play itself while "Ask before playing it" is on: it opens the app,
+        // which asks first (a widget can't). Ones that flash, and those of the bulb's stored scenes,
+        // which may (they can't be judged). With the question off, every one plays.
         publishedAsks = Flashing.asks
-        let stored = model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString)
+        let stored = publishedAsks ? model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString) : []
         // At the fastest speed: the widgets' requests carry no speed, so it plays at the bulb's.
         let flashing = publishedAsks
             ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []
         SharedStore.defaults.set(stored + flashing, forKey: SharedStore.flashingPresetsKey)
         SharedStore.defaults.set(stored, forKey: SharedStore.storedPresetsKey)
-        SharedStore.defaults.set(publishedAsks, forKey: SharedStore.asksFlashingKey)
         SharedStore.defaults.set(model.fadeForControls, forKey: SharedStore.controlsTransKey)
         // Only when something they show or send has changed (most library edits, a custom scene's
         // steps say, don't).
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        // (Which presets open the app too: their buttons are drawn for it. The fade stays last.)
         let shown = [try? encoder.encode(model.library.presets), try? encoder.encode(model.library.summaries),
-                     try? encoder.encode(params), try? encoder.encode(model.fadeForControls)]
+                     try? encoder.encode(params), try? encoder.encode(stored + flashing), try? encoder.encode(model.fadeForControls)]
         guard shown != publishedLibrary else { return }
         let onlyFade = publishedLibrary.count == shown.count && Array(shown.dropLast()) == Array(publishedLibrary.dropLast())
         publishedLibrary = shown

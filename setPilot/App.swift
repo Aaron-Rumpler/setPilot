@@ -187,8 +187,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// setpilot:// links (Core/URLCommands.swift).
     func application(_ application: NSApplication, open urls: [URL]) {
         Task { @MainActor in
-            for url in urls { await URLCommands.handle(url, model: Shared.model) }
+            for url in urls {
+                if let id = Self.widgetPreset(url) {
+                    do { try await openPreset(id) } catch { Shared.model.status = error.localizedDescription }
+                } else {
+                    await URLCommands.handle(url, model: Shared.model)
+                }
+            }
         }
+    }
+
+    /// A widget's or control's preset that the app asks about first (WidgetShared's
+    /// OpenPresetWidgetIntent: the Mac's run in their extension, which opens the app with this
+    /// link): asked about here, as from Spotlight, not refused as other links are.
+    private static func widgetPreset(_ url: URL) -> UUID? {
+        guard url.scheme?.lowercased() == "setpilot", url.host()?.lowercased() == "open-preset" else { return nil }
+        return URLCommands.queryItems(url).first { $0.name == "id" }?.value.flatMap(UUID.init(uuidString:))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -50,7 +50,9 @@ enum Scenes {
     static func isKnown(_ id: Int) -> Bool { all.contains { $0.id == id } }
 
     /// The bulb's stored scenes (Custom Mode 1–10): whatever the WiZ app saved in them, which
-    /// nothing here can judge for flashing, so they're always asked about (FlashingGuard).
+    /// nothing here can judge for flashing, so they're asked about as ones that may flash
+    /// (FlashingGuard, the watch, Shortcuts), or refused where that can't be (links, the CLI,
+    /// AppleScript), while "Ask before playing it" is on; with it off, they play as any scene.
     static func isStoredSlot(_ id: Int) -> Bool { (256...265).contains(id) }
 
     /// One of the scenes built into the bulb (`all`, less the stored slots), which plays as its
@@ -218,6 +220,21 @@ enum Flashing {
         guard steps.count >= 2, Set(steps.map(\.look)).count >= 2 else { return false }
         let scale = 100 / Double(min(max(speed, 10), 200))
         return steps.contains { $0.shortest(timing) * scale < 333 }
+    }
+
+    /// The question before one plays, worded the same wherever it's asked (the app's windows,
+    /// the watch, Shortcuts): its title, by the scene's name (or with none, just this).
+    /// `unknown`: it can't be judged (one of the bulb's stored scenes), so it may flash.
+    static func questionTitle(_ name: String, unknown: Bool = false) -> String {
+        let verb = unknown ? "may flash quickly" : "flashes quickly"
+        return name.isEmpty ? "This scene \(verb)" : "“\(name)” \(verb)"
+    }
+
+    /// The question's message, under its title.
+    static func questionMessage(unknown: Bool = false) -> String {
+        unknown
+            ? "setPilot can't tell how fast it changes the light (a scene stored on the bulb, say). Take care if you, or anyone who'll see it, is sensitive to flashing light."
+            : "It changes the light more than 3 times a second. Take care if you, or anyone who'll see it, is sensitive to flashing light."
     }
 }
 

@@ -30,12 +30,16 @@ struct SetPilotMobileApp: App {
             case .power(let on): .power(on)
             case .dimDelta(let delta): .adjustBrightness(delta)
             }
-            // A tap by a person, which can't be asked about first: the runner refuses a scene that
-            // flashes (started in the app instead), judged once it knows the bulb's speed (an app
-            // the tap woke hasn't read the light yet).
+            // A tap by a person, which can't be asked about here: a preset the app asks about first
+            // opens the app instead (OpenPresetWidgetIntent, below), so the runner refuses one only
+            // if it became one since the widget was drawn (judged once it knows the bulb's speed:
+            // an app the tap woke hasn't read the light yet).
             let result = await Scripting.run(script, on: Shared.model)
             if let error = result.error { throw WidgetError(localizedStringResource: "\(error.message)") }
         }
+        // A widget's or control's preset that's asked about first: the tap opened the app, which
+        // asks, as for Spotlight (Core/Spotlight.swift).
+        WidgetPerformer.opener = { id in try await openPreset(id) }
         // Shortcuts' and Siri's presets, from the library itself (there may be no App Group).
         WidgetPerformer.library = { Shared.model.library.presets }
         // Siri learns the preset and custom scene names from this (also refreshed whenever the

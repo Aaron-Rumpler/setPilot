@@ -60,30 +60,26 @@ struct OpenPresetIntent: OpenIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let model = Shared.model
-        let tapped = Date.now // its time counts from the tap, not from the end of this wait
-        // Started by a person in the app (which this opens): asked about if it flashes, and one
-        // of a scene stored on the bulb plays as from the app's menus (scripting unconfirmed
-        // never starts one). Judged once the light's been read, as for a custom scene.
-        if let error = await Scripting.readyToJudge(model) { throw WizIntentError(localizedStringResource: "\(error.message)") }
-        if let preset = model.library.presets.first(where: { $0.id == target.id }) {
-            if model.asksFirst(preset) {
-                model.applyAsking(preset)
-                return .result()
-            }
-            // Not asked about: through the runner, which waits for a bulb the launch is still
-            // connecting to. Confirmed, as from the menus, so a stored scene isn't refused; and
-            // checked again before it goes, as it was here (not edited meanwhile, by a sync say).
-            if preset.colour.isStoredScene {
-                let result = await Scripting.run(.preset(preset.id.uuidString), asked: tapped, confirmed: true,
-                                                 askedAbout: .preset(preset, scene: model.library.customSceneOf(preset.colour)), on: model)
-                if let error = result.error { throw WizIntentError(localizedStringResource: "\(error.message)") }
-                return .result()
-            }
-        }
-        _ = try await script(.preset(target.id.uuidString), asked: tapped)
+        try await openPreset(target.id)
         return .result()
     }
+}
+
+/// A preset a person started from outside the app's windows, opening the app (Spotlight; a widget
+/// or control for one the app asks about first, WidgetShared/WidgetIntents.swift): asked about if
+/// it flashes, or may (in the app, which this opens), applied otherwise.
+@MainActor
+func openPreset(_ id: UUID) async throws {
+    let model = Shared.model
+    let tapped = Date.now // its time counts from the tap, not from the end of this wait
+    // Judged once the light's been read, as for a custom scene.
+    if let error = await Scripting.readyToJudge(model) { throw WizIntentError(localizedStringResource: "\(error.message)") }
+    if let preset = model.library.presets.first(where: { $0.id == id }), model.asksFirst(preset) {
+        model.applyAsking(preset)
+        return
+    }
+    // Not asked about: through the runner, which waits for a bulb the launch is still connecting to.
+    _ = try await script(.preset(id.uuidString), asked: tapped)
 }
 
 @MainActor

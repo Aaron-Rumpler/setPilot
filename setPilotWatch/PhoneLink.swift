@@ -87,10 +87,14 @@ final class PhoneLink: NSObject {
     /// Sends a command; the reply updates `snapshot`. Errors show in `error`, unless `quiet`
     /// (background refreshes). A live change still waiting goes first, so it isn't lost or
     /// applied after this.
-    /// `done`: true once the iPhone has answered without an error.
+    /// `done`: true once the iPhone has answered without an error. One the iPhone has asked about
+    /// (`questions`) is false, and again with how it went if it's played.
     /// `asked`: when it was asked for (a tap that waited for the session), sent with it so the
     /// iPhone counts its waits from then.
-    func send(_ command: WatchCommand, quiet: Bool = false, asked: Date = .now, done: (@MainActor (Bool) -> Void)? = nil) {
+    /// `answer`: the question it was asked about, answered Play. `onAsk`: a question the iPhone
+    /// has it ask is for the caller (a Shortcuts action's own confirmation), not the app's.
+    func send(_ command: WatchCommand, quiet: Bool = false, asked: Date = .now, answer: Answer? = nil,
+              onAsk: (@MainActor (WatchQuestion) -> Void)? = nil, done: (@MainActor (Bool) -> Void)? = nil) {
         if !quiet, let next = livePending {
             livePending = nil
             if Date.now.timeIntervalSince(next.at) < BulbTiming.answerTimeout { transmitLive(next.values, fields: next.fields, at: next.at) }
@@ -98,7 +102,7 @@ final class PhoneLink: NSObject {
         // What's waiting for the iPhone and bulb to confirm, for its spinner.
         let key = Self.pendingKey(command)
         if let key { pendingCounts[key, default: 0] += 1 }
-        transmit(command, quiet: quiet, asked: asked) { [weak self] ok in
+        transmit(command, quiet: quiet, asked: asked, answer: answer, onAsk: onAsk, then: done) { [weak self] ok in
             if let key, let self {
                 // Counted: the same one tapped twice spins until the last has answered.
                 let left = (self.pendingCounts[key] ?? 1) - 1
@@ -121,7 +125,49 @@ final class PhoneLink: NSObject {
         }
     }
 
-    private func transmit(_ command: WatchCommand, quiet: Bool, asked: Date = .now, done: (@MainActor (Bool) -> Void)? = nil) {
+    // MARK: Asking about flashing light
+
+    /// A question about flashing light answered Play, sent with the command again (WatchKey.confirmed).
+    struct Answer: Sendable {
+        var id: String
+        /// "Play and Don't Ask Again": the iPhone turns the question off.
+        var stopAsking = false
+    }
+
+    /// A command the iPhone has the watch ask about first (it plays a scene that flashes, or may),
+    /// as the iPhone's own question asks (Core/FlashingGuard.swift).
+    struct Question: Identifiable {
+        let question: WatchQuestion
+        let command: WatchCommand
+        /// Its sender's `done`, for when it's played.
+        let then: (@MainActor (Bool) -> Void)?
+        var id: String { question.id }
+    }
+
+    /// Waiting to be asked, in turn (PresetsView asks them).
+    private(set) var questions: [Question] = []
+
+    /// The next to ask, taken from those waiting.
+    func nextQuestion() -> Question? {
+        questions.isEmpty ? nil : questions.removeFirst()
+    }
+
+    /// Answered Play: sent again, as a new tap (its own time: the question may have taken longer
+    /// than anything waits), for the iPhone to run as it was asked about. With `stopAsking`, the
+    /// iPhone asks no more, so the others waiting go too, as the iPhone's own question has it.
+    func play(_ q: Question, stopAsking: Bool = false) {
+        send(q.command, answer: Answer(id: q.id, stopAsking: stopAsking), done: q.then)
+        guard stopAsking else { return }
+        let rest = questions
+        questions = []
+        for r in rest { send(r.command, answer: Answer(id: r.id), done: r.then) }
+    }
+
+    /// `then`: for a question it raises, the sender's `done` (not a live change's, which has
+    /// finished with this one).
+    private func transmit(_ command: WatchCommand, quiet: Bool, asked: Date = .now, answer: Answer? = nil,
+                          onAsk: (@MainActor (WatchQuestion) -> Void)? = nil, then: (@MainActor (Bool) -> Void)? = nil,
+                          done: (@MainActor (Bool) -> Void)? = nil) {
         let session = WCSession.default
         // Not answered: `done` still comes afterwards, as a reply would.
         // (Each failure's reason set just before `done`, which may read it.)
@@ -143,16 +189,32 @@ final class PhoneLink: NSObject {
             waiting += 1
             error = nil
         }
-        session.sendMessage([WatchKey.command: data, WatchKey.sentAt: asked.timeIntervalSince1970], replyHandler: { reply in
+        var payload: [String: Any] = [WatchKey.command: data, WatchKey.sentAt: asked.timeIntervalSince1970]
+        if let answer {
+            payload[WatchKey.confirmed] = answer.id
+            if answer.stopAsking { payload[WatchKey.stopAsking] = true }
+        }
+        session.sendMessage(payload, replyHandler: { reply in
             let snapshot = (reply[WatchKey.snapshot] as? Data).flatMap { try? JSONDecoder().decode(LightSnapshot.self, from: $0) }
             let message = reply[WatchKey.error] as? String
             let info = (reply[WatchKey.deviceInfo] as? Data).flatMap { try? JSONDecoder().decode([DeviceInfoEntry].self, from: $0) }
+            // Refused, to be asked about first (the refusal comes too, for watches before this).
+            let question = (reply[WatchKey.ask] as? Data).flatMap { try? JSONDecoder().decode(WatchQuestion.self, from: $0) }
             Task { @MainActor in
                 if !quiet { self.waiting -= 1 }
                 if let snapshot { self.apply(snapshot) }
                 if let info { self.deviceInfo = info }
-                if let message, !quiet { self.error = message } // before `done`, which may read it
-                done?(message == nil)
+                if let question, !quiet {
+                    // Asked, rather than said as refused.
+                    if let onAsk {
+                        onAsk(question)
+                    } else {
+                        self.questions.append(Question(question: question, command: command, then: then))
+                    }
+                } else if let message, !quiet {
+                    self.error = message // before `done`, which may read it
+                }
+                done?(message == nil && question == nil)
             }
         }, errorHandler: { error in
             let text = error.localizedDescription

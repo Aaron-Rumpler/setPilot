@@ -86,8 +86,7 @@ private struct FlashingGuard: ViewModifier {
     /// The question's title: the scene by name, or with none (the console's inline scene) just this.
     private func title(_ p: Pending) -> String {
         if p.unparsed { return "This message may make the light flash quickly" }
-        let verb = p.unknown ? "may flash quickly" : "flashes quickly"
-        return p.name.isEmpty ? "This scene \(verb)" : "“\(p.name)” \(verb)"
+        return Flashing.questionTitle(p.name, unknown: p.unknown)
     }
 
     /// One question at a time: another asked meanwhile waits its turn.
@@ -143,9 +142,7 @@ private struct FlashingGuard: ViewModifier {
             } message: { p in
                 Text(p.unparsed
                      ? "setPilot can't read this message, so it can't tell whether it makes the light flash. Take care if you, or anyone who'll see it, is sensitive to flashing light."
-                     : p.unknown
-                     ? "setPilot can't tell how fast it changes the light (a scene stored on the bulb, say). Take care if you, or anyone who'll see it, is sensitive to flashing light."
-                     : "It changes the light more than 3 times a second. Take care if you, or anyone who'll see it, is sensitive to flashing light.")
+                     : Flashing.questionMessage(unknown: p.unknown))
             }
     }
 }

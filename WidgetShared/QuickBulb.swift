@@ -29,21 +29,16 @@ enum QuickBulb {
         }
         switch command {
         case .applyPreset(let id):
-            if (SharedStore.defaults.stringArray(forKey: SharedStore.flashingPresetsKey) ?? []).contains(id.uuidString) {
+            // One the app asks about first (the widget opens the app for it, OpenPresetWidgetIntent):
+            // this button was drawn before it was one, and the widget's not been redrawn yet.
+            if SharedStore.asksFirst(id) {
                 // Not in the shared list (rarely: both are written together): gone, as far as this knows.
                 guard let preset = SharedStore.presets.first(where: { $0.id == id }) else {
                     throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
                 }
-                let name = preset.name
-                // One of the bulb's stored scenes: worded as the app's runner words it.
-                if (SharedStore.defaults.stringArray(forKey: SharedStore.storedPresetsKey) ?? []).contains(id.uuidString) {
-                    let asks = SharedStore.defaults.object(forKey: SharedStore.asksFlashingKey) as? Bool ?? true
-                    guard case .scene(let sceneId, _) = preset.colour else {
-                        throw WidgetError(localizedStringResource: "\(BulbReasons.stored(name, asks: asks))")
-                    }
-                    throw WidgetError(localizedStringResource: "\(BulbReasons.stored(Scenes.name(sceneId), preset: name, asks: asks))")
-                }
-                throw WidgetError(localizedStringResource: "\(BulbReasons.flashes(name))")
+                // One of the bulb's stored scenes may flash: worded as the app's runner words it.
+                let stored = (SharedStore.defaults.stringArray(forKey: SharedStore.storedPresetsKey) ?? []).contains(id.uuidString)
+                throw WidgetError(localizedStringResource: "\(BulbReasons.flashes(preset.name, unknown: stored))")
             }
             let all = SharedStore.defaults.dictionary(forKey: SharedStore.presetParamsKey) as? [String: Data] ?? [:]
             guard let data = all[id.uuidString],

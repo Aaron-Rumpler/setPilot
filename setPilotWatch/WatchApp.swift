@@ -42,6 +42,10 @@ struct PresetsView: View {
     @State private var editing: Preset?
     /// Every preset, not just the favourites.
     @State private var showAll = false
+    /// The question about flashing light being asked (PhoneLink.questions), and the last one, kept
+    /// while it closes.
+    @State private var asking: PhoneLink.Question?
+    @State private var shown: PhoneLink.Question?
 
     var body: some View {
         NavigationStack {
@@ -142,6 +146,34 @@ struct PresetsView: View {
         // On the stack, not its root list: the list's task would be cancelled while a screen
         // (Controls, say) is pushed over it.
         .task { await link.poll() } // live updates while the app is open
+        // A scene that flashes, or may, from any screen (or a complication or control): asked
+        // about here, as the iPhone asks, before it's sent again to play. One at a time.
+        .onChange(of: link.questions.map(\.id), initial: true) { askNext() }
+        .onChange(of: asking == nil) { askNext() }
+        .alert(title(asking ?? shown),
+               isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+               presenting: asking) { q in
+            Button("Play") { link.play(q) }
+            Button("Play and Don't Ask Again") { link.play(q, stopAsking: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { q in
+            Text(Flashing.questionMessage(unknown: q.question.unknown))
+        }
+    }
+
+    private func title(_ q: PhoneLink.Question?) -> String {
+        guard let q else { return "" }
+        return Flashing.questionTitle(q.question.name, unknown: q.question.unknown)
+    }
+
+    /// The next question waiting, once the one before has gone.
+    private func askNext() {
+        guard asking == nil, !link.questions.isEmpty else { return }
+        Task { @MainActor in // once the alert before has gone
+            guard asking == nil, let next = link.nextQuestion() else { return }
+            shown = next
+            asking = next
+        }
     }
 
     /// The swatch in words, for VoiceOver ("warm white"), or the scene's name.
