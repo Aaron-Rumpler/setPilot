@@ -131,7 +131,8 @@ trademark of Signify.
   All Presets, and the quick actions fill in with your most used).
 - **Sharing**: a preset or custom scene can be shared as a `.setpilot` file (AirDrop, Messages,
   Files) or copied as a `setpilot://import` link; opened in setPilot, it's added once you confirm. A
-  preset brings the custom scene or CCT scale it uses. When something coming in (shared, or a
+  preset brings the custom scene or CCT scale it uses; the scale goes without your bulb's MAC, and
+  joins the scales of the bulb chosen where it's added. When something coming in (shared, or a
   library file imported) is already here, you choose: replace yours, keep both, or add only the new.
 - **Custom scenes** (Window › Custom Scenes, or Edit Scenes… next to the scene picker): up to 12
   steps, each with a colour (RGBCW, a temperature, or dark), a level, how long it holds and how
@@ -172,7 +173,7 @@ trademark of Signify.
   own, kept per bulb (several per bulb; Window › CCT Scales). A new scale starts as the bulb's own table, rebuilt from
   `getModelConfig` (`cctRange`, `renderFactor`) exactly as firmware 1.38.0 builds it, with the same
   interpolation, so it gives what `temp` gives until you change it. Edit any point's kelvin and
-  RGBCW, add points, or extend it below its lowest point along WiZ's own line (red rising to full,
+  RGBCW, add points (up to 256), or extend it below its lowest point along WiZ's own line (red rising to full,
   about 1540 K on this bulb). It's sent as RGBCW; the bulb can't tell it apart, so when the bulb
   reports RGBCW while a scale is in use, setPilot stays on it if the scale gives exactly those
   values at some kelvin (the nearest), and otherwise shows RGBCW. (The bulb's own custom CCT table,

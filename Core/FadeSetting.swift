@@ -222,9 +222,14 @@ struct MillisecondsField: View {
             .onChange(of: text) { _, new in
                 let digits = new.filter { $0.isASCII && $0.isNumber } // what Int() can read
                 if digits != new { text = digits; return }
-                // Every digit, saturating: a long number pasted is over the limit, not cut short.
+                // Every digit, saturating at Int.max (a maximum may be that): a long number pasted
+                // is over the limit, not cut short, and can't overflow.
                 if !digits.isEmpty {
-                    let n = digits.reduce(0) { n, d in n > maximum ? n : n * 10 + (d.wholeNumberValue ?? 0) }
+                    let n = digits.reduce(0) { (n: Int, d: Character) -> Int in
+                        let (tens, over) = n.multipliedReportingOverflow(by: 10)
+                        let (sum, past) = tens.addingReportingOverflow(d.wholeNumberValue ?? 0)
+                        return over || past ? .max : sum
+                    }
                     let clamped = min(max(n, 0), maximum)
                     if clamped != value { value = clamped }
                     // Over the limit (or too long): show what's used.

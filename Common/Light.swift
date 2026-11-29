@@ -151,19 +151,17 @@ enum LightColour: Codable, Hashable, Sendable {
 /// The ranges a library item's numbers are kept to when it's read (from a file, a link, iCloud,
 /// the watch, or what's stored here), as the editors keep them. An item made elsewhere can then
 /// never hold a number that makes the app trap or hang (a channel near Int.max, say).
+/// A custom scene step's hold and fade have no upper limit, only a lower one (0 ms): whatever
+/// works with them takes any Int (Doubles for the flashing judgement, as Ints in `elm`).
 enum ItemLimits {
     static let channel = 0...255
     static let kelvin = 500...20_000
     static let percent = 0...100
     static let speed = 10...200
-    /// A custom scene step's hold or fade, in ms.
-    static let time = 0...999_999
-    /// The most points a CCT scale keeps as it's read (the editor makes up to editorScalePoints):
-    /// the scale's maths tries each kelvin against the points, so a file with very many can't
-    /// hang the app.
+    /// The most points a CCT scale has: the editor makes up to this many, and a scale read with
+    /// more keeps its first ones, so the scale's maths (each kelvin against the points) stays
+    /// small.
     static let scalePoints = 256
-    /// The most points the CCT scale editor makes.
-    static let editorScalePoints = 32
 }
 
 extension ClosedRange {
@@ -257,7 +255,7 @@ enum Flashing {
     static func flashes(_ scene: CustomScene, speed: Int = 100) -> Bool {
         flashes(timing: scene.timing, steps: scene.steps.map {
             // A jitter out of 0–100 (not one the editors give) can't make a step longer than it's timed.
-            StepTime(look: $0.look, hold: $0.hold, fade: $0.fade, holdJitter: ItemLimits.percent.clamp($0.holdJitter),
+            StepTime(look: $0.look, hold: Double($0.hold), fade: Double($0.fade), holdJitter: ItemLimits.percent.clamp($0.holdJitter),
                      fadeJitter: ItemLimits.percent.clamp($0.fadeJitter))
         }, speed: speed)
     }
@@ -276,7 +274,8 @@ enum Flashing {
             let jitter = step.count > 10 ? step[10].intValue : 0
             let holds = CustomScene.Step.holdJitters, fades = CustomScene.Step.fadeJitters
             let h = jitter >> 2 & 7, f = jitter >> 5 & 7
-            return StepTime(look: Array(step.prefix(8).map(\.intValue)), hold: step[8].intValue, fade: step[9].intValue,
+            // The times as Doubles: any number a file or the console holds, without an Int to overflow.
+            return StepTime(look: Array(step.prefix(8).map(\.intValue)), hold: step[8].doubleValue, fade: step[9].doubleValue,
                             holdJitter: h < holds.count ? holds[h] : 100, fadeJitter: f < fades.count ? fades[f] : 100) // unknown: at its widest
         }
         return flashes(timing: timing, steps: parsed, speed: speed)
@@ -284,19 +283,20 @@ enum Flashing {
 
     private struct StepTime {
         var look: [Int]
-        var hold: Int
-        var fade: Int
+        /// In ms, as Doubles: a step's times have no upper limit.
+        var hold: Double
+        var fade: Double
         var holdJitter: Int
         var fadeJitter: Int
 
         /// At its shortest (ms), with its jitter, its hold and fade as the timing has them.
         func shortest(_ timing: CustomScene.Timing) -> Double {
-            let (h, f): (Int, Int) = switch timing {
+            let (h, f): (Double, Double) = switch timing {
             case .steps: (hold, fade)
             case .slow: (1500, 1500)
             case .quick: (400, 500)
             }
-            return Double(max(h, 0)) * (1 - Double(holdJitter) / 100) + Double(max(f, 0)) * (1 - Double(fadeJitter) / 100)
+            return max(h, 0) * (1 - Double(holdJitter) / 100) + max(f, 0) * (1 - Double(fadeJitter) / 100)
         }
     }
 
@@ -463,9 +463,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         var temp = 2700
         /// Brightness of this step, 0–100, on top of the bulb's dimming.
         var level = 100
-        /// How long the step holds, in ms.
+        /// How long the step holds, in ms: 0 or more, with no upper limit.
         var hold = 1000
-        /// How long the fade into the next step takes, in ms.
+        /// How long the fade into the next step takes, in ms: 0 or more, with no upper limit.
         var fade = 1000
         /// Random variation of the hold and the fade, at most this many percent either way, on
         /// this percentage of the times the step plays. The bulb takes only the values in the lists.
@@ -509,6 +509,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         /// jitter, then two with no known effect.
         /// The fields the step doesn't use are sent as 0: the channels for a temperature step, the
         /// kelvin for an RGBCW one. A dark step is a colour step with every channel at 0.
+        /// Hold and fade go as they are (at least 0): JSON has no limit on a number, and every Int
+        /// is written exactly, so nothing needs clamping to send them. Which values the firmware
+        /// takes isn't known (it may wrap or cap a very long time itself).
         var elm: [Int] {
             let temperature = useTemp && !dark
             let channels = temperature || dark ? [0, 0, 0, 0, 0] : [r, g, b, w, c]
@@ -523,7 +526,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         }
 
         // Steps saved before jitter existed have no jitter keys. The numbers are kept to
-        // ItemLimits, and a jitter that isn't one of the lists is none (as jitterByte sends it).
+        // ItemLimits (hold and fade only to 0 or more), and a jitter that isn't one of the lists
+        // is none (as jitterByte sends it).
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let ch = ItemLimits.channel
@@ -537,8 +541,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             w = ch.clamp(try c.decode(Int.self, forKey: .w))
             temp = ItemLimits.kelvin.clamp(try c.decode(Int.self, forKey: .temp))
             level = ItemLimits.percent.clamp(try c.decode(Int.self, forKey: .level))
-            hold = ItemLimits.time.clamp(try c.decode(Int.self, forKey: .hold))
-            fade = ItemLimits.time.clamp(try c.decode(Int.self, forKey: .fade))
+            hold = max(try c.decode(Int.self, forKey: .hold), 0)
+            fade = max(try c.decode(Int.self, forKey: .fade), 0)
             let holdJitter = try c.decodeIfPresent(Int.self, forKey: .holdJitter) ?? 0
             let fadeJitter = try c.decodeIfPresent(Int.self, forKey: .fadeJitter) ?? 0
             let jitterChance = try c.decodeIfPresent(Int.self, forKey: .jitterChance) ?? 100
@@ -642,7 +646,11 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         guard pts.count > 1, let i = pts.indices.dropFirst().first(where: { pts[$0].kelvin >= t }) else {
             return first.channels
         }
-        let a = pts[i - 1], b = pts[i]
+        return between(pts[i - 1], pts[i], at: t)
+    }
+
+    /// At `t` on the line from `a` to `b` (`t` within their kelvins), as the firmware steps it.
+    private static func between(_ a: Point, _ b: Point, at t: Int) -> Channels {
         if a.kelvin == b.kelvin { return a.channels }
         func lerp(_ x: Int, _ y: Int) -> Int { x + (y - x) * (t - a.kelvin) / (b.kelvin - a.kelvin) }
         return Channels(r: lerp(a.r, b.r), g: lerp(a.g, b.g), b: lerp(a.b, b.b), c: lerp(a.c, b.c), w: lerp(a.w, b.w))
@@ -650,12 +658,18 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
 
     /// The kelvin value that gives exactly these channels, nearest to `near`; nil if none does.
     func kelvin(matching ch: Channels, near: Int) -> Int? {
-        // At most ItemLimits.kelvin's 19 501 values tried (range is within it).
+        // At most ItemLimits.kelvin's 19 501 values tried (range is within it), walking the points
+        // alongside: each value is worked out in one step, however many points (up to
+        // ItemLimits.scalePoints), as channels(at:) would.
         guard let range else { return nil }
         let pts = sorted.map(\.inRange) // once, not for each of the thousands of kelvin values tried
+        guard pts.count > 1 else { return nil } // (a range needs two)
         if range.contains(near), Self.channels(at: near, sorted: pts) == ch { return near }
         var best: Int?
-        for k in range where Self.channels(at: k, sorted: pts) == ch {
+        var i = 1 // the first point at or above k, after pts[0], as channels(at:) finds it
+        for k in range {
+            while i < pts.count - 1, pts[i].kelvin < k { i += 1 }
+            guard Self.between(pts[i - 1], pts[i], at: k) == ch else { continue }
             if best == nil || abs(k - near) < abs(best! - near) { best = k }
         }
         return best

@@ -4,7 +4,9 @@ import UniformTypeIdentifiers
 
 /// A preset or custom scene to give to another device or person: as a small library file (AirDrop,
 /// Messages, Files; it opens in setPilot) or as a setpilot://import link (Universal Clipboard,
-/// a message). A preset brings the custom scene or CCT scale it uses with it.
+/// a message). A preset brings the custom scene or CCT scale it uses with it; the scale goes
+/// without its bulb's MAC (LibraryFile.scales), and joins the scales of the bulb chosen where
+/// it's added.
 struct SharedItem: Transferable {
     let file: LibraryFile
     let name: String
@@ -29,22 +31,20 @@ struct SharedItem: Transferable {
 
     @MainActor
     static func preset(_ p: Preset, from library: Library) -> SharedItem {
-        var scenes: [CustomScene] = []
-        var scales: [String: [CCTScale]] = [:]
+        var scene: CustomScene?
+        var scale: CCTScale?
         switch p.colour {
-        case .custom(let id, _): if let s = library.customScene(id) { scenes = [s] }
-        case .customCCT(let id, _): if let (mac, s) = library.scale(id) { scales[mac] = [s] }
+        case .custom(let id, _): scene = library.customScene(id)
+        case .customCCT(let id, _): scale = library.scale(id)?.scale // not which bulb it's for
         default: break
         }
-        var shared = p
-        shared.favourite = nil // someone else's favourites are theirs
-        return SharedItem(file: LibraryFile(presets: [shared], customScenes: scenes, cctScales: scales), name: p.name, from: library)
+        return SharedItem(file: .shared(preset: p, scene: scene, scale: scale), name: p.name, from: library)
     }
 
     /// With the library, the scene's newer-build fields go with it.
     @MainActor
     static func scene(_ s: CustomScene, from library: Library? = nil) -> SharedItem {
-        SharedItem(file: LibraryFile(presets: [], customScenes: [s], cctScales: [:]), name: s.name, from: library)
+        SharedItem(file: .shared(scene: s), name: s.name, from: library)
     }
 
     /// The name, safe as a file's: no "/" or ":" (path characters), nor a dot or space at the start.
@@ -156,10 +156,10 @@ final class IncomingItems {
 
     /// The items by name, or for more than a few (a whole library), how many of each.
     static func summary(of f: LibraryFile) -> String {
-        let names = f.presets.map(\.name) + f.customScenes.map(\.name) + f.cctScales.values.flatMap { $0.map(\.name) }
+        let scales = f.allScales
+        let names = f.presets.map(\.name) + f.customScenes.map(\.name) + scales.map(\.name)
         guard names.count > 4 else { return names.map { "“\($0)”" }.joined(separator: ", ") }
-        return LibraryFile.counted(presets: f.presets.count, scenes: f.customScenes.count,
-                                   scales: f.cctScales.values.reduce(0) { $0 + $1.count })
+        return LibraryFile.counted(presets: f.presets.count, scenes: f.customScenes.count, scales: scales.count)
     }
 }
 
@@ -188,7 +188,7 @@ private struct IncomingItemsPrompt: ViewModifier {
 
     private func question(for offer: IncomingItems.Offer) -> Question {
         if let shown, shown.id == offer.id { return shown.question }
-        return Question(clashes: model.library.clashes(offer.file), summary: IncomingItems.summary(of: offer.file))
+        return Question(clashes: model.library.clashes(offer.file, bulb: model.chosenMAC), summary: IncomingItems.summary(of: offer.file))
     }
 
     func body(content: Content) -> some View {
@@ -228,7 +228,7 @@ private struct IncomingItemsPrompt: ViewModifier {
     private func add(_ offer: IncomingItems.Offer, _ clash: Library.Clash) {
         keep(offer)
         // What was added, as an import without clashes says it (a status line: no full stop).
-        model.say(model.library.merge(offer.file, clash: clash, verb: offer.imported ? "Imported" : "Added"))
+        model.say(model.library.merge(offer.file, bulb: model.chosenMAC, clash: clash, verb: offer.imported ? "Imported" : "Added"))
         IncomingItems.shared.finish(offer)
     }
 

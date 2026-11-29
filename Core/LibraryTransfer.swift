@@ -2,87 +2,6 @@ import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Presets, custom scenes and CCT scales as one JSON file, to move them between devices without
-/// iCloud (which needs a paid account).
-struct LibraryFile: Codable, Sendable {
-    /// Marks the file as setPilot's, and its format.
-    var setPilotLibrary = 1
-    var presets: [Preset]
-    var customScenes: [CustomScene]
-    /// Per bulb, keyed by lower-case MAC.
-    var cctScales: [String: [CCTScale]]
-    /// Each item as it was in the file read, by place: a newer build's fields are taken from it
-    /// when it's merged (Library.takeExtras). Not written.
-    var raw: Raw?
-
-    struct Raw: Sendable {
-        var presets: [Data] = []
-        var customScenes: [Data] = []
-        var cctScales: [String: [Data]] = [:]
-    }
-
-    private enum CodingKeys: String, CodingKey { case setPilotLibrary, presets, customScenes, cctScales }
-
-    /// The file in `data`, with each item's JSON as it came (`raw`); nil if it won't decode.
-    static func read(_ data: Data) -> LibraryFile? {
-        guard var file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return nil }
-        if let top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            // In the order decoded, so each is found by its item's place.
-            func items(_ value: Any?) -> [Data] {
-                (value as? [Any] ?? []).map {
-                    JSONSerialization.isValidJSONObject($0) ? (try? JSONSerialization.data(withJSONObject: $0)) ?? Data() : Data()
-                }
-            }
-            var raw = Raw(presets: items(top["presets"]), customScenes: items(top["customScenes"]))
-            for (mac, list) in top["cctScales"] as? [String: Any] ?? [:] { raw.cctScales[mac] = items(list) }
-            file.raw = raw
-        }
-        return file
-    }
-
-    /// The format a file says it's in, read on its own: a newer file may not decode as this one.
-    /// Any number (2.5 is newer too), but not true (an NSNumber as well, told apart by CF's type).
-    static func format(of data: Data) -> Double? {
-        guard let n = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["setPilotLibrary"] as? NSNumber,
-              CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
-        return n.doubleValue
-    }
-
-    /// A file opened to add, or imported in Settings (`verb`: "add" or "import"), or why it can't
-    /// be (the two say it alike).
-    enum Checked {
-        case file(LibraryFile)
-        case problem(String)
-    }
-
-    static func check(_ data: Data, verb: String) -> Checked {
-        // A later format may mean something else by the same keys: don't guess. Read first, since
-        // a newer file may not decode here at all.
-        let format = LibraryFile.format(of: data)
-        if let format, format > 1 {
-            return .problem("That's from a newer version of setPilot. Update setPilot here to \(verb) it.")
-        }
-        guard let file = LibraryFile.read(data) else {
-            // setPilot's, but not readable here: likely newer (a colour this version lacks, say).
-            return .problem(format != nil
-                ? "That couldn't be read: it may be from a newer version of setPilot. Update setPilot here to \(verb) it."
-                : "That isn't a setPilot preset, scene or library.")
-        }
-        guard !file.presets.isEmpty || !file.customScenes.isEmpty || file.cctScales.values.contains(where: { !$0.isEmpty }) else {
-            return .problem("There's nothing in that to \(verb).")
-        }
-        return .file(file)
-    }
-
-    /// "2 presets and 1 CCT scale": zero counts left out.
-    static func counted(presets: Int, scenes: Int, scales: Int) -> String {
-        func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
-        let parts = [(presets, "preset"), (scenes, "custom scene"), (scales, "CCT scale")].filter { $0.0 > 0 }.map { count($0.0, $0.1) }
-        guard let last = parts.last else { return "" }
-        return parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last
-    }
-}
-
 extension Library {
     /// The file with the items already here given new IDs and names of their own; presets of a
     /// copied scene or scale follow it to the copy.
@@ -148,9 +67,10 @@ extension Library {
     /// or exported before).
     enum Clash { case replace, keepBoth, skip }
 
-    /// How many of `file`'s items are already here.
-    func clashes(_ original: LibraryFile) -> Int {
-        let file = scalesOfOtherBulbsRenumbered(original) // as they'll be merged
+    /// How many of `file`'s items are already here, with a shared item's scales taken as `bulb`'s
+    /// (the bulb chosen here).
+    func clashes(_ original: LibraryFile, bulb: String?) -> Int {
+        let file = scalesOfOtherBulbsRenumbered(original.filingScales(under: bulb)) // as they'll be merged
         let p = Set(presets.map(\.id)), s = Set(customScenes.map(\.id))
         // Scales per bulb, as they're merged.
         let scaleClashes = file.cctScales.reduce(0) { n, entry in
@@ -201,10 +121,12 @@ extension Library {
     }
 
     /// Adds what's in `file`, keeping everything else; an item that's already here is replaced, or
-    /// added again as a copy (a new ID, and a name of its own), or left as it is. Returns what
-    /// changed, as a sentence starting with `verb` (with no full stop, for a status line).
-    func merge(_ file: LibraryFile, clash: Clash = .replace, verb: String = "Imported") -> String {
-        var file = scalesOfOtherBulbsRenumbered(file)
+    /// added again as a copy (a new ID, and a name of its own), or left as it is. A shared item's
+    /// scales (which carry no bulb) go with `bulb`'s, the bulb chosen here; with none chosen,
+    /// they're left out. Returns what changed, as a sentence starting with `verb` (with no full
+    /// stop, for a status line).
+    func merge(_ file: LibraryFile, bulb: String?, clash: Clash = .replace, verb: String = "Imported") -> String {
+        var file = scalesOfOtherBulbsRenumbered(file.filingScales(under: bulb))
         if clash == .keepBoth { file = copiesOfClashes(file) }
         // A shared preset carries no favourite (it's the sender's): one replacing yours keeps yours.
         for i in file.presets.indices where file.presets[i].favourite == nil {
@@ -250,8 +172,15 @@ extension Library {
             }
         }
         cctScales = scales
-        guard presetCount + sceneCount + scaleCount > 0 else { return "Nothing new to add: you already have all of these" }
+        // A shared item's scales, with no bulb chosen to put them with.
+        let unfiled = file.scales?.count ?? 0
+        let noBulb = unfiled == 1 ? "the CCT scale wasn't added, as no bulb is chosen: choose one, then add it again"
+            : "the \(unfiled) CCT scales weren't added, as no bulb is chosen: choose one, then add them again"
+        guard presetCount + sceneCount + scaleCount > 0 else {
+            return unfiled > 0 ? noBulb.prefix(1).uppercased() + noBulb.dropFirst() : "Nothing new to add: you already have all of these"
+        }
         var text = "\(verb) \(LibraryFile.counted(presets: presetCount, scenes: sceneCount, scales: scaleCount))"
+        if unfiled > 0 { text += "; " + noBulb }
         if scalesApart > 0 {
             let single = scalesApart == 1
             // Synced only in a build with iCloud (one without may still have such bulbs, after a downgrade).
@@ -348,10 +277,10 @@ struct LibraryTransferSection: View {
             }
             // Items already here: asked about first (IncomingItems).
             // (After any other still being asked about; the main window asks, opened for it on the Mac.)
-            if model.library.clashes(file) > 0 {
+            if model.library.clashes(file, bulb: model.chosenMAC) > 0 {
                 IncomingItems.shared.offer(file, imported: true)
             } else {
-                result = model.library.merge(file) + "." // a sentence here, in an alert
+                result = model.library.merge(file, bulb: model.chosenMAC) + "." // a sentence here, in an alert
             }
         } catch {
             result = "Couldn't import: \(error.localizedDescription)"

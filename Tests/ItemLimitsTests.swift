@@ -67,8 +67,8 @@ final class ItemLimitsTests: XCTestCase {
         XCTAssertEqual(read.r, 255)
         XCTAssertEqual(read.temp, 500)
         XCTAssertEqual(read.level, 0)
-        XCTAssertEqual(read.hold, 999_999)
-        XCTAssertEqual(read.fade, 0)
+        XCTAssertEqual(read.hold, Int.max) // no upper limit
+        XCTAssertEqual(read.fade, 0) // only a lower one
         XCTAssertEqual(read.holdJitter, 0)
         XCTAssertEqual(read.fadeJitter, 0)
         XCTAssertEqual(read.jitterChance, 100)
@@ -78,6 +78,32 @@ final class ItemLimitsTests: XCTestCase {
         step["jitterChance"] = 10
         let listed = try JSONDecoder().decode(CustomScene.Step.self, from: json(step))
         XCTAssertEqual([listed.holdJitter, listed.fadeJitter, listed.jitterChance], [75, 50, 10])
+    }
+
+    func testStepTimesHaveNoUpperLimit() throws {
+        // As long as an Int holds: kept as read, sent as they are, and judged without trapping.
+        var step = try object(CustomScene.Step())
+        for long in [1_000_000, 86_400_000, Int.max] {
+            step["hold"] = long
+            step["fade"] = long
+            let read = try JSONDecoder().decode(CustomScene.Step.self, from: json(step))
+            XCTAssertEqual([read.hold, read.fade], [long, long])
+            XCTAssertEqual(Array(read.elm[8...9]), [long, long])
+            let scene = CustomScene(name: "Slow", steps: [read, CustomScene.Step(r: 0, b: 255, hold: long, fade: long)])
+            XCTAssertFalse(scene.flashes)
+            XCTAssertFalse(scene.flashes(atSpeed: 200))
+            // As the bulb gets it, and a console or light show cue would carry it (NSNumbers).
+            let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: json(scene.elm)) as? [String: Any])
+            XCTAssertFalse(Flashing.flashes(elm: sent, speed: 200))
+            // Stored as it was.
+            XCTAssertEqual(try JSONDecoder().decode(CustomScene.self, from: JSONEncoder().encode(scene)), scene)
+        }
+        // Below 0 is 0, read or sent.
+        step["hold"] = Int.min
+        step["fade"] = -1
+        let read = try JSONDecoder().decode(CustomScene.Step.self, from: json(step))
+        XCTAssertEqual([read.hold, read.fade], [0, 0])
+        XCTAssertEqual(Array(CustomScene.Step(hold: -5, fade: Int.min).elm[8...9]), [0, 0])
     }
 
     func testCustomSceneStartsOnOneOfItsSteps() throws {
@@ -112,9 +138,38 @@ final class ItemLimitsTests: XCTestCase {
         XCTAssertEqual(scale.points.count, ItemLimits.scalePoints)
         XCTAssertEqual(scale.points.first?.kelvin, 500)
         XCTAssertEqual(scale.points.last?.kelvin, 500 + (ItemLimits.scalePoints - 1) * 10)
-        // A scale the editor makes (up to 32 points) is kept whole.
-        let small = CCTScale(name: "Mine", points: (0..<32).map { CCTScale.Point(kelvin: 2000 + $0 * 100, w: 255) })
-        XCTAssertEqual(try JSONDecoder().decode(CCTScale.self, from: JSONEncoder().encode(small)), small)
+        // A scale the editor makes (up to ItemLimits.scalePoints points) is kept whole.
+        let full = CCTScale(name: "Mine", points: (0..<ItemLimits.scalePoints).map { CCTScale.Point(kelvin: 2000 + $0 * 50, w: 255) })
+        XCTAssertEqual(try JSONDecoder().decode(CCTScale.self, from: JSONEncoder().encode(full)), full)
+    }
+
+    func testKelvinMatchingOnAFullScale() throws {
+        // As many points as the editor makes, unevenly spaced, some pairs at the same kelvin, in
+        // no order: the kelvin found is the nearest whose channels(at:) are the ones asked for.
+        let points = (0..<ItemLimits.scalePoints).map { i in
+            CCTScale.Point(kelvin: 1000 + (i * 37 % 128) * 120 + (i % 3 == 0 ? 0 : 7),
+                           r: i * 7 % 256, g: i % 2 == 0 ? 0 : 255, b: i * 13 % 256, c: i, w: 255 - i)
+        }
+        let scale = CCTScale(name: "Full", points: points)
+        let range = try XCTUnwrap(scale.range)
+        // Every kelvin's channels, from the points in order (so each lookup doesn't sort them again).
+        let ordered = CCTScale(name: "Ordered", points: scale.sorted)
+        let table = range.map { ordered.channels(at: $0) }
+        func slow(_ ch: CCTScale.Channels, near: Int) -> Int? {
+            var best: Int?
+            for (n, k) in range.enumerated() where table[n] == ch {
+                if best == nil || abs(k - near) < abs(best! - near) { best = k }
+            }
+            return best
+        }
+        for (k, near) in [(range.lowerBound, 5000), (range.upperBound, 2000), (4321, 4000), (9000, 9000), (12_345, 20_000)] {
+            let ch = try XCTUnwrap(scale.channels(at: k))
+            let found = scale.kelvin(matching: ch, near: near)
+            XCTAssertNotNil(found)
+            XCTAssertEqual(found, slow(ch, near: near))
+            XCTAssertEqual(found.flatMap { scale.channels(at: $0) }, ch)
+        }
+        XCTAssertNil(scale.kelvin(matching: CCTScale.Channels(r: 300, g: 0, b: 0, c: 0, w: 0), near: 3000))
     }
 
     func testScaleInMemoryWithHugeNumbersDoesntTrapOrHang() {

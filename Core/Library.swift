@@ -216,7 +216,7 @@ final class Library {
         encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : .sortedKeys
         guard let data = try? encoder.encode(file) else { return nil }
         guard !extras.isEmpty, var top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return data }
-        for key in ["presets", "customScenes"] {
+        for key in ["presets", "customScenes", "scales"] { // ("scales": a shared item's, LibraryFile.scales)
             if let list = top[key] as? [Any] { top[key] = list.map(addingExtras) }
         }
         if let lists = top["cctScales"] as? [String: Any] {
