@@ -80,6 +80,9 @@ final class CloudLibrary {
         /// For a CCT scale, its bulb's MAC: a scale of a bulb whose stored scales this build can't
         /// read isn't taken for deleted when it's missing here (undecodedHere).
         var mac: String? = nil
+        /// iCloud's time for the version in `systemFields` (kept apart: decoding those is slow).
+        /// None: not known (kept by an earlier build).
+        var serverModified: Date? = nil
     }
 
     /// An item held here (Saved.held): its content as held, and when it last changed.
@@ -144,10 +147,6 @@ final class CloudLibrary {
         /// (the app quit in between): done at launch. Its value: whether data this build can't
         /// read stays.
         var finishSwitch: Bool?
-        /// Bringing the last library's items was dropped here unfinished (signing out removing
-        /// them), at this epoch: said in the account's state as done once it's read again, so the
-        /// account isn't kept waiting on this device.
-        var seedingDropped: Int?
         /// The engine started afresh (resume), and a fetch from scratch reports no deletions: what
         /// was synced here and isn't in iCloud now is still to go here (pruneIfDue). Kept over a
         /// relaunch, which fetches from scratch again.
@@ -188,11 +187,15 @@ final class CloudLibrary {
         /// They've gone up, from a device that had them. Until then every device that has
         /// them brings all of them (the one that chose may never get to).
         var seeded = true
+        /// They were taken as brought at the deadline (seedingOverdue), not brought: a device
+        /// that has them still brings all of them, as oldest. (None: brought, or not yet.)
+        var seededLate: Bool? = nil
         /// The latest epoch that didn't carry. A device whose base is older may have items that
         /// were left behind then: it asks about them, rather than adding them.
         var discardEpoch = 0
         /// The newest change (iCloud's time) the device that brought the items had of the last
-        /// library: the others bring what they have that's newer. (None: only what hadn't gone up.)
+        /// library: the others bring what they have that's newer. (None: it had none of it
+        /// fetched, so they bring all of it.)
         var prevAsOf: Date? = nil
         /// Households the account has left: any of its devices leaves one still listed. (One
         /// whose items are still to be brought stays until they have been: they're read from it.)
@@ -563,7 +566,8 @@ final class CloudLibrary {
                 let name = Self.recordName(kind, id)
                 guard saved.held?[name] == nil else { continue } // asked about first
                 saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: .distantPast,
-                                        orderModified: .distantPast, systemFields: saved.meta[name]?.systemFields, mac: item.mac)
+                                        orderModified: .distantPast, systemFields: saved.meta[name]?.systemFields, mac: item.mac,
+                                        serverModified: saved.meta[name]?.serverModified)
                 pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
             }
         }
@@ -760,13 +764,28 @@ final class CloudLibrary {
         // One the account has left: not listed as left any more before it's accepted, or a
         // device reconciling meanwhile would leave it again before the join's written.
         if state.left.contains(household) {
-            var unlisted = state
-            unlisted.left.removeAll { $0 == household }
+            var over = read
+            var result = SaveResult.failed
+            for _ in 0..<2 {
+                guard var unlisted = over.state else { break }
+                unlisted.left.removeAll { $0 == household }
+                result = await writeState(unlisted, over: over.record)
+                guard accountChanges == changes else { return }
+                guard result == .changed else { break }
+                // Changed on another device meanwhile: written again over that, once, if it's
+                // only its bookkeeping (the last library's items brought, say).
+                over = await readState()
+                guard accountChanges == changes else { return }
+                if over.failed { result = .failed }
+                guard let newer = over.state, newer.epoch == state.epoch, newer.home == state.home else { break }
+            }
             var now = StateRead(failed: true)
-            if await writeState(unlisted, over: read.record) == .saved { now = await readState() }
+            if result == .saved { now = await readState() }
             guard accountChanges == changes else { return }
             guard let after = now.state, after.epoch == state.epoch, !after.left.contains(household) else {
-                progress.notice = "Couldn't join the household: check you're online, then try again."
+                progress.notice = result == .changed
+                    ? "Your account's household was changed on another of your devices meanwhile: try again."
+                    : "Couldn't join the household: check you're online, then try again."
                 return
             }
             read = now
@@ -843,9 +862,12 @@ final class CloudLibrary {
         next.carry = intent.addMine
         // Back into the one it was put out of: it has the library already, less what's been
         // removed from it since, so only what hadn't reached it goes (nothing's brought in full).
-        next.seeded = !intent.addMine || state.home == home
+        let rejoin = state.home == home
+        next.seeded = !intent.addMine || rejoin
         next.discardEpoch = intent.addMine ? state.discardEpoch : next.epoch
-        next.prevAsOf = isAt(state) ? saved.fetchedAsOf : nil
+        // (Back in it with no time to go by: only what hadn't gone up.)
+        let asOf = isAt(state) ? saved.fetchedAsOf : nil
+        next.prevAsOf = rejoin ? (asOf ?? Date.distantFuture) : asOf
         next.writer = intent.id
         next.changedAt = .now
         // The household it was in is left for it (by whichever device gets to): once its items
@@ -1095,22 +1117,20 @@ final class CloudLibrary {
             saved.leaving = nil
             persist()
         }
-        // The last library's items still to be brought, and nobody's going to: dropped here
-        // (signing out removing them), or not done in three days (the device that was to may
-        // be gone for good). Taken as brought, so the household they're read from is left, and
-        // devices that come later bring only what's newer.
-        if state.carry, !state.seeded, saved.seedingDropped == state.epoch || Self.seedingOverdue(state, read.record) {
-            let marked = await markSeeded(epoch: state.epoch, asOf: state.prevAsOf, changes: changes)
+        // The last library's items still to be brought three days on (the devices that have
+        // them may be gone for good): taken as brought, so the household they're read from is
+        // left. Not by a device that has them, which brings them (follow, finishSeeding); and
+        // said as late, so those that come later still bring all of theirs.
+        let hasThem = saved.seeding?.epoch == state.epoch
+            || saved.base.map { $0.home == state.previous && $0.epoch == state.epoch - 1 } == true
+        if state.carry, !state.seeded, !hasThem, Self.seedingOverdue(state, read.record) {
+            let marked = await markSeeded(epoch: state.epoch, asOf: state.prevAsOf, late: true, changes: changes)
             guard accountChanges == changes else { return false }
             if let now = marked.wrote {
                 state = now
             } else if marked.done {
                 again = true // (said already, or moved on: looked at again)
             }
-        }
-        if let dropped = saved.seedingDropped, dropped != state.epoch || state.seeded {
-            saved.seedingDropped = nil
-            persist()
         }
         // Households the account has left: left here, if still listed (and still left as read
         // again just before: one joined again since isn't).
@@ -1247,7 +1267,7 @@ final class CloudLibrary {
     }
 
     private static func serverDate(_ meta: Meta) -> Date? {
-        meta.systemFields.flatMap(Self.record(fromSystemFields:))?.modificationDate
+        meta.serverModified ?? meta.systemFields.flatMap(Self.record(fromSystemFields:))?.modificationDate
     }
 
     /// The account's state is a newer setPilot's (this build can't read it): not written over,
@@ -1290,8 +1310,9 @@ final class CloudLibrary {
     /// not sent, or held), and what was deleted here and hadn't gone.
     /// `all`: everything here (this device is bringing the library's items to the next one).
     /// `after`: what iCloud had later than this too (the device that brought them hadn't it).
+    /// `old`: what's in only for `all` is stamped as oldest: whatever the library has wins.
     /// With no library yet (`base`), all of it, as oldest: whatever the account has wins.
-    private func carried(all: Bool, after late: Date?) -> Carried {
+    private func carried(all: Bool, after late: Date?, old: Bool = false) -> Carried {
         var out = Carried()
         let known = saved.base != nil
         for kind in Kind.allCases {
@@ -1313,6 +1334,11 @@ final class CloudLibrary {
                 let changed = meta.unsent || meta.hash != hash || meta.order != item.order
                 let isLate = late.map { (Self.serverDate(meta) ?? .distantPast) > $0 } ?? false
                 guard changed || all || isLate else { continue }
+                if old, !changed {
+                    out.items[kind, default: [:]][id] = (item, .distantPast)
+                    out.orders[name] = .distantPast
+                    continue
+                }
                 out.items[kind, default: [:]][id] = (item, meta.hash != hash ? .now : meta.modified)
                 // Its place: only moved, its content keeps its own older time.
                 out.orders[name] = meta.order != item.order ? .now : meta.orderModified
@@ -1337,14 +1363,17 @@ final class CloudLibrary {
     /// - Something since this device's base didn't carry (`discardEpoch`): asked about what
     ///   hadn't been sent, or with none, the library taken as it is.
     /// - Otherwise it's merged in. From the library just before, while its items haven't been
-    ///   brought (`seeded`), all of them; once they have, what iCloud had later than them too.
+    ///   brought (`seeded`), all of them; once they have, what iCloud had later than them too
+    ///   (all of them, if they were taken as brought at the deadline, or no time was said).
     private func follow(_ state: AccountState, chooser: Bool) {
         let target = Base(home: state.home, epoch: state.epoch)
         guard saved.base != target else { return }
         // The account's state is no later than this device's base, and not it: it was lost and
         // written again (iCloud's data deleted, say). Nothing here is known to be in its
         // library, then: all of it's offered, as on a first sync.
+        var sameHome = false
         if let base = saved.base, base.epoch >= state.epoch {
+            sameHome = base.home == state.home
             saved.base = nil
             saved.meta = [:]
             saved.deleting = []
@@ -1359,11 +1388,16 @@ final class CloudLibrary {
             moveKeeping(Carried(), to: target, adding: false)
             return
         }
-        let seeds = direct && state.carry && !state.seeded
+        let carries = direct && state.carry
+        let seeds = carries && !state.seeded
         let asOf = direct ? saved.fetchedAsOf : nil
-        // (No time from the device that brought them, or from the one that chose this: only
-        // what hadn't gone up, as everything else may have been deleted there since.)
-        let mine = carried(all: seeds, after: direct && state.carry ? state.prevAsOf : nil)
+        // Taken as brought at the deadline, by a device without them: all of them still come,
+        // as oldest, so nothing the new library has had since is overwritten.
+        let late = carries && state.seeded && state.seededLate == true
+        // Brought by a device that had none of the last library fetched (no time): all of them
+        // too, as what it brought may be only part.
+        let mine = carried(all: seeds || late || (carries && state.prevAsOf == nil),
+                           after: carries ? state.prevAsOf : nil, old: late)
         // Another Apple ID's, kept on this device only: known here, and not sent until changed.
         if from == nil, arrival == .keepHereOnly {
             moveKeeping(mine, to: target, adding: true, known: true)
@@ -1376,7 +1410,9 @@ final class CloudLibrary {
         // asked about unless it was answered already (add them to this account, or joined
         // adding them here).
         if from == nil {
-            if case .household = state.home { asks = !chooser } else { asks = false }
+            // (Not if it's the household it was in before the state was written again: what's
+            // here is mostly in it, and it's offered as oldest, so the household's versions win.)
+            if case .household = state.home { asks = !chooser && !sameHome } else { asks = false }
             if arrival == .merge { asks = false }
         }
         if asks {
@@ -1409,7 +1445,6 @@ final class CloudLibrary {
         next.joining = saved.joining
         next.leaving = saved.leaving
         next.pendingHousehold = saved.pendingHousehold
-        next.seedingDropped = saved.seedingDropped
         if saved.base == target { next.seeding = saved.seeding } // (the same library, after a question)
         next.seeded = true
         next.finishSwitch = adding
@@ -1512,13 +1547,15 @@ final class CloudLibrary {
     /// Says in the account's state, read again now and saved over that, that the last
     /// library's items (at `epoch`) have been brought, as of `asOf`: the household they came
     /// from is to be left then. `done`: said, already said, or moot (the account's moved on);
-    /// not if it couldn't be read or saved. `wrote`: the state as saved, if it was.
-    private func markSeeded(epoch: Int, asOf: Date?, changes: Int) async -> (done: Bool, wrote: AccountState?) {
+    /// not if it couldn't be read or saved. `wrote`: the state as saved, if it was. `late`:
+    /// taken as brought at the deadline, not brought (AccountState.seededLate).
+    private func markSeeded(epoch: Int, asOf: Date?, late: Bool = false, changes: Int) async -> (done: Bool, wrote: AccountState?) {
         let read = await readState()
         guard !read.failed, !read.unreadable, accountChanges == changes else { return (false, nil) }
         guard var state = read.state, state.epoch == epoch, !state.seeded else { return (true, nil) }
         state.seeded = true
         state.prevAsOf = asOf
+        if late { state.seededLate = true }
         if case .household(let zone)? = state.previous, state.home != .household(zone), !state.left.contains(zone) {
             state.left.append(zone)
         }
@@ -1617,7 +1654,8 @@ final class CloudLibrary {
                 let name = Self.recordName(kind, id)
                 guard let stamp = held[name] else { continue }
                 saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: stamp.at,
-                                        orderModified: stamp.at, systemFields: saved.meta[name]?.systemFields, mac: item.mac)
+                                        orderModified: stamp.at, systemFields: saved.meta[name]?.systemFields, mac: item.mac,
+                                        serverModified: saved.meta[name]?.serverModified)
                 saved.deleting.remove(name)
                 pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
             }
@@ -1658,6 +1696,37 @@ final class CloudLibrary {
         saved.pendingHousehold = nil
         persist()
         _ = await commitJoin(intent, over: read, zones: seen.zones, changes: changes)
+    }
+
+    /// A household the account has accepted and not joined, declined (HouseholdQuestion.noRecord):
+    /// left again, if the account's state, read again just before, still isn't in it (joined on
+    /// another device meanwhile, it stays).
+    func declineHousehold() async {
+        progress.householdQuestion = nil
+        guard let household = saved.pendingHousehold, saved.switchPending != true, saved.signedOut == nil else { return }
+        await begin()
+        defer { end() }
+        let changes = accountChanges
+        let now = await readState()
+        guard accountChanges == changes else { return }
+        if now.unreadable { return needsUpdate() }
+        guard !now.failed, let state = now.state else {
+            progress.notice = "Couldn't decline the household now: check you're online, then try again."
+            askedAbout = nil // (asked again by Sync Now)
+            return
+        }
+        if state.home != .household(household), !Self.leaving(state).contains(household) {
+            let left = await leaveZone(household)
+            guard accountChanges == changes else { return }
+            guard left else {
+                progress.notice = "Couldn't decline the household now: check you're online, then try again."
+                askedAbout = nil
+                return
+            }
+        }
+        saved.pendingHousehold = nil
+        persist()
+        again = true // (looked at again: followed, if it was joined meanwhile)
     }
 
     // MARK: Leaving a household
@@ -1806,6 +1875,7 @@ final class CloudLibrary {
             // taken for deletions elsewhere).
             for name in saved.meta.keys {
                 saved.meta[name]?.systemFields = nil
+                saved.meta[name]?.serverModified = nil
                 saved.meta[name]?.unsent = true
             }
             persist()
@@ -2099,13 +2169,15 @@ final class CloudLibrary {
         let fields = Self.systemFields(of: record)
         guard var meta = saved.meta[name] else {
             saved.meta[name] = Meta(id: id, hash: remoteHash, order: remote.order, modified: modified,
-                                    orderModified: orderModified, systemFields: fields, unsent: false, mac: mac)
+                                    orderModified: orderModified, systemFields: fields, unsent: false, mac: mac,
+                                    serverModified: record.modificationDate)
             return (kind, id, remote)
         }
         // A newer build's item brought here from the last library, newer than iCloud's: kept,
         // and sent again on top.
         if saved.unreadable?[name] != nil, meta.unsent, meta.modified > modified {
             meta.systemFields = fields
+            meta.serverModified = record.modificationDate
             saved.meta[name] = meta
             engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
             return nil
@@ -2114,6 +2186,7 @@ final class CloudLibrary {
         // device's goes over it (its place either: the save would carry this device's older content).
         guard Self.canRead(kind, remote) else {
             meta.systemFields = fields
+            meta.serverModified = record.modificationDate
             meta.hash = remoteHash
             meta.modified = modified
             meta.order = remote.order
@@ -2126,6 +2199,7 @@ final class CloudLibrary {
         let keepContent = meta.modified > modified && meta.hash != remoteHash
         let keepOrder = meta.orderModified > orderModified && meta.order != remote.order
         meta.systemFields = fields
+        meta.serverModified = record.modificationDate
         if !keepContent { meta.hash = remoteHash; meta.modified = modified; meta.mac = mac }
         if !keepOrder { meta.order = remote.order; meta.orderModified = orderModified }
         meta.unsent = keepContent || keepOrder
@@ -2248,6 +2322,7 @@ final class CloudLibrary {
                 let name = record.recordID.recordName
                 refetched?.insert(name)
                 saved.meta[name]?.systemFields = Self.systemFields(of: record)
+                saved.meta[name]?.serverModified = record.modificationDate
                 // Changed again while that went (its save was already on its way): sent again. (Against
                 // what would be sent now, as record(for:) builds it: not the bookkeeping.)
                 if let meta = saved.meta[name], let kind = Self.kind(of: name), let now = current(kind)[meta.id],
@@ -2290,6 +2365,7 @@ final class CloudLibrary {
                     } else {
                         // Never in iCloud (or its record lost): saved afresh.
                         saved.meta[name]?.systemFields = nil
+                        saved.meta[name]?.serverModified = nil
                         retry.append(.saveRecord(id))
                     }
                 case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .notAuthenticated,
@@ -2311,15 +2387,12 @@ final class CloudLibrary {
         case .didFetchChanges, .didSendChanges:
             // A whole fetch done: nothing older than the newest change this device has of the
             // library (fetched, or its own saves) is missing here now.
+            // (Nothing in it: the earliest, so that none means never fetched.)
             if case .didFetchChanges = event, saved.base != nil {
-                let zone = zoneID
-                let newest = saved.meta.values.compactMap { meta -> Date? in
-                    guard let record = meta.systemFields.flatMap(Self.record(fromSystemFields:)), record.recordID.zoneID == zone else { return nil }
-                    return record.modificationDate
-                }.max()
-                let date = [fetching, newest].compactMap { $0 }.max()
+                let newest = saved.meta.values.compactMap(\.serverModified).max()
+                let date = [fetching, newest].compactMap { $0 }.max() ?? .distantPast
                 fetching = nil
-                if let date, date > (saved.fetchedAsOf ?? .distantPast) {
+                if saved.fetchedAsOf.map({ date > $0 }) ?? true {
                     saved.fetchedAsOf = date
                     persist()
                 }
@@ -2379,9 +2452,8 @@ final class CloudLibrary {
             saved.deleting = []
             saved.unreadable = nil
             saved.held = nil
-            // Bringing the last library's items, which this device won't now: said once signed
-            // back in, so the account isn't kept waiting on it.
-            if let seeding = saved.seeding { saved.seedingDropped = seeding.epoch }
+            // (Bringing the last library's items, if it was: left to its other devices, which
+            // have them, or the deadline. Signing out is only this device's.)
             saved.seeding = nil
             saved.pruneDue = nil
             saved.seeded = false
@@ -2837,8 +2909,12 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         .alert(householdTitle(progress.householdQuestion),
                isPresented: Binding(get: { progress.householdQuestion != nil }, set: { if !$0 { progress.householdQuestion = nil } })) {
             if case .noRecord? = progress.householdQuestion {
-                Button("Join, Adding Mine") { CloudLibrary.shared.answerHousehold(question, addMine: true) }
-                Button("Join, Replacing Mine", role: .destructive) { CloudLibrary.shared.answerHousehold(question, addMine: false) }
+                // (Sharing its own library, the account can't join another: only declined.)
+                if progress.role != .owner {
+                    Button("Join, Adding Mine") { CloudLibrary.shared.answerHousehold(question, addMine: true) }
+                    Button("Join, Replacing Mine", role: .destructive) { CloudLibrary.shared.answerHousehold(question, addMine: false) }
+                }
+                Button("Decline") { Task { await CloudLibrary.shared.declineHousehold() } }
             } else if case .leftFresh? = progress.householdQuestion {
                 Button("Keep Them") { CloudLibrary.shared.answerHousehold(question, addMine: true) }
                 Button("Remove Them", role: .destructive) { CloudLibrary.shared.answerHousehold(question, addMine: false) }
@@ -2850,7 +2926,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
                 Button("Not Now", role: .cancel) { CloudLibrary.shared.answerHousehold(question, addMine: nil) }
             }
         } message: {
-            Text(householdMessage(progress.householdQuestion))
+            Text(householdMessage(progress.householdQuestion, sharing: progress.role == .owner))
         }
         // Coming back to the app: the account may have joined or left a household on another
         // device meanwhile, or a question here been answered there (a device in a household
@@ -2871,14 +2947,17 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         return "Your account accepted a household's invitation"
     }
 
-    private func householdMessage(_ question: CloudLibrary.HouseholdQuestion?) -> String {
+    private func householdMessage(_ question: CloudLibrary.HouseholdQuestion?, sharing: Bool) -> String {
         if case .newItems? = question {
             return "Your account's library is now this household's, and these items on this device aren't in it: it was joined on another of your devices replacing what was there, say, or this device hadn't synced with it before. Add them to the household, or leave them out?"
         }
         if case .leftFresh? = question {
             return "Your account's library was replaced on another of your devices since this one last synced (a household left starting fresh, say), and these items on this device hadn't reached it. Keep them in your library, or remove them?"
         }
-        return "It was accepted, and joining it wasn't finished. Join it now, adding this device's presets, custom scenes, CCT scales, bulbs and signing keys, or replacing them with the household's?"
+        if sharing {
+            return "It was accepted, and joining it wasn't finished. You share your own library with a household, so you can't join another: decline it, or first stop sharing yours (Settings › Manage Household)."
+        }
+        return "It was accepted, and joining it wasn't finished. Join it now, adding this device's presets, custom scenes, CCT scales, bulbs and signing keys, or replacing them with the household's, or decline it?"
     }
 
     private func answer(_ metadata: CKShare.Metadata?, addMine: Bool) {
