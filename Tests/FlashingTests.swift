@@ -172,6 +172,27 @@ final class StatusLineTests: XCTestCase {
         XCTAssertEqual(BulbReasons.announcement(BulbReasons.statusLine(BulbReasons.notAnswering)), BulbReasons.statusLine(BulbReasons.notAnswering))
     }
 
+    func testAnnouncementRepeats() {
+        let failed = "The bulb didn't answer"
+        var a = StatusAnnouncements()
+        XCTAssertEqual(a.next(failed), failed)
+        // Set again to the same text, or back to it after a moment's progress: not said again.
+        XCTAssertNil(a.next(failed))
+        XCTAssertNil(a.next("Connecting to the bulb…"))
+        XCTAssertNil(a.next(failed))
+        // A new change of the person's own failing the same way: said, once.
+        a.changeStarted()
+        XCTAssertEqual(a.next(failed), failed)
+        XCTAssertNil(a.next(failed))
+        // A routine answer between: the same problem later is news too.
+        XCTAssertNil(a.next("setPilot ok"))
+        XCTAssertEqual(a.next(failed), failed)
+        // Nothing to say isn't noted as said.
+        a.changeStarted()
+        XCTAssertNil(a.next(""))
+        XCTAssertEqual(a.next(failed), failed)
+    }
+
     func testWatchSettingsOnTheIPhone() {
         // The watch has no Settings: a refusal worded for it says the iPhone's.
         XCTAssertTrue(BulbReasons.flashes("Edge", fromWatch: true).contains("in setPilot's Settings on your iPhone)."))

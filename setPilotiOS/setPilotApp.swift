@@ -20,9 +20,12 @@ struct SetPilotMobileApp: App {
         // Widgets and Control Center controls run their actions here, on the app's connection.
         // Through the shared runner, as Shortcuts are: one at a time with them, waiting for the
         // bulb as everything does, and done only once read back as asked (or why not).
+        // Why one didn't go is also put in the app's status line (said by VoiceOver as it changes),
+        // as for the opener below: the system shows nothing of a widget's or control's error.
         WidgetPerformer.handler = { command in
             // A preset deleted since the widget last updated: said as the widget would.
             if case .applyPreset(let id) = command, !Shared.model.library.presets.contains(where: { $0.id == id }) {
+                Shared.model.status = BulbReasons.statusLine(BulbReasons.presetGone)
                 throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
             }
             let script: ScriptCommand = switch command {
@@ -36,7 +39,10 @@ struct SetPilotMobileApp: App {
             // Preset control always (judged once it knows the bulb's speed: an app the tap woke
             // hasn't read the light yet).
             let result = await Scripting.run(script, on: Shared.model)
-            if let error = result.error { throw WidgetError(localizedStringResource: "\(error.message)") }
+            if let error = result.error {
+                Shared.model.status = BulbReasons.statusLine(error.message)
+                throw WidgetError(localizedStringResource: "\(error.message)")
+            }
         }
         // A widget's preset that's asked about first: the tap opened the app, which asks, as for
         // Spotlight (Core/Spotlight.swift). Why it doesn't go is said in the app, as the Mac does:

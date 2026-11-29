@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 import WatchConnectivity
 
 /// The iPhone end of the watch link. The watch can't talk to the bulb itself (watchOS only allows
@@ -38,11 +39,39 @@ final class PhoneRelay: NSObject {
         super.init()
     }
 
+    /// Watch commands taken and not yet answered, and the background task that keeps the app
+    /// running for them: a watch message wakes it, suspended, but a command can wait several
+    /// seconds for the bulb (and its read-back), which the wake alone may not give it.
+    private var commandsInHand = 0
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+    /// `change`: one more command taken (1), or one answered (-1).
+    private func inHand(_ change: Int) {
+        commandsInHand = max(commandsInHand + change, 0)
+        if commandsInHand > 0, backgroundTask == .invalid {
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Watch command") {
+                // Out of time: let go. (The command carries on for as long as the app is still running.)
+                MainActor.assumeIsolated { PhoneRelay.shared.endBackgroundTask() }
+            }
+        } else if commandsInHand == 0 {
+            endBackgroundTask()
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
     func start(model: Model) {
         guard self.model == nil else { return }
         self.model = model
         Task { [incoming] in
-            for await message in incoming { await self.handle(message) }
+            for await message in incoming {
+                self.inHand(1) // until it's answered (finish)
+                await self.handle(message)
+            }
         }
         observeState()
         keepContextHeardCurrent()
@@ -616,5 +645,6 @@ extension PhoneRelay: WCSessionDelegate {
         if let code { response[WatchKey.errorCode] = code }
         if let question, let data = try? JSONEncoder().encode(question) { response[WatchKey.ask] = data }
         message.reply(response)
+        inHand(-1)
     }
 }

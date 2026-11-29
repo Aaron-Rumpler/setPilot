@@ -198,7 +198,15 @@ final class LightShowPlayer {
     private(set) var duration = 0.0
     private(set) var show: LightShow?
     private(set) var showName: String?
-    var error: String?
+    /// Why the media can't be played, and why the last show file couldn't be opened (or a note
+    /// about Play): kept apart, so opening one doesn't wipe what's still true of the other.
+    private(set) var mediaError: String?
+    var showError: String?
+    /// What's wrong, if anything: both, if both are.
+    var error: String? {
+        let both = [mediaError, showError].compactMap { $0 }
+        return both.isEmpty ? nil : both.joined(separator: "; ")
+    }
     /// Counts shows opened: a question about one isn't the answer for another opened meanwhile.
     @ObservationIgnored private(set) var opened = 0
     /// Why the light wasn't wholly put back after the last show, until the next one starts.
@@ -335,7 +343,7 @@ final class LightShowPlayer {
         hasVideo = false
         duration = 0
         time = 0
-        error = nil
+        mediaError = nil
         showPosition(at: 0) // a cue at the very start is highlighted from the start, not from Play
         let name = url.lastPathComponent
         Task {
@@ -343,7 +351,7 @@ final class LightShowPlayer {
                 let (playable, length) = try await asset.load(.isPlayable, .duration)
                 let video = try await asset.loadTracks(withMediaType: .video)
                 guard player.currentItem === item else { return }
-                if !playable { error = "\(name) can't be played" }
+                if !playable { mediaError = "\(name) can't be played" }
                 hasVideo = !video.isEmpty
                 let seconds = CMTimeGetSeconds(length)
                 duration = seconds.isFinite ? seconds : 0
@@ -355,7 +363,7 @@ final class LightShowPlayer {
                 // (The system's text ends in a full stop, which the status line doesn't have.)
                 var why = error.localizedDescription
                 while why.hasSuffix(".") || why.hasSuffix(" ") { why.removeLast() }
-                self.error = "Couldn't open \(name): \(why)"
+                mediaError = "Couldn't open \(name): \(why)"
             }
         }
     }
@@ -364,7 +372,7 @@ final class LightShowPlayer {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else {
-            error = "Couldn't read \(url.lastPathComponent)"
+            showError = "Couldn't read \(url.lastPathComponent)"
             return
         }
         switch LightShow.parse(data) {
@@ -385,7 +393,7 @@ final class LightShowPlayer {
             showName = url.lastPathComponent
             showURL = url
             LastShow.remember(show: url)
-            error = nil
+            showError = nil
             sentUpTo = nil // catch up to wherever the media is, on the next tick that plays
             pendingSpeed = nil // the old show's
             speedTask?.cancel()
@@ -393,7 +401,7 @@ final class LightShowPlayer {
             nextCue = 0
             showPosition(at: time)
         case .failure(let e):
-            error = "\(url.lastPathComponent): \(e.message)"
+            showError = "\(url.lastPathComponent): \(e.message)"
         }
     }
 

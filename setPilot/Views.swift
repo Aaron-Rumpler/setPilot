@@ -42,7 +42,9 @@ struct ContentView: View {
             } else {
                 model.startIfSaved()
             }
+            MainWindowPresence.shared.open = true
         }
+        .onDisappear { MainWindowPresence.shared.open = false }
     }
 
     // MARK: Bulb
@@ -187,7 +189,7 @@ struct ContentView: View {
                         .help(model.status)
                 }
             }
-            .announcesStatus(model.mismatch ?? model.status) // (VoiceOver: as it changes)
+            .announcesStatus(model.mismatch ?? model.status, busy: model.pending) // (VoiceOver: as it changes)
         }
     }
 

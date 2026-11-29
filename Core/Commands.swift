@@ -44,6 +44,8 @@ enum Scripting {
         let task = Task { @MainActor () -> ScriptResult in
             let queued = min(arrived ?? .now, .now)
             _ = await previous?.value
+            // Stopped by its caller while it waited its turn (a Shortcut stopped): not sent.
+            if Task.isCancelled { return ScriptResult(state: state(of: model), error: stopped) }
             // Again after waiting its turn: the one before may have changed what it would play.
             if !confirmed, let error = refusal(command, fromWatch: fromWatch, onlyByName: true, model) {
                 return ScriptResult(state: state(of: model), error: error)
@@ -61,9 +63,13 @@ enum Scripting {
             return await runNow(command, fade: fade, fromWatch: fromWatch, confirmed: confirmed, askedAbout: askedAbout, on: model)
         }
         queue = Task { @MainActor in _ = await task.value }
-        return await task.value
+        // The caller stopped (a Shortcut stopped, say): so is this. Before it's sent, nothing goes;
+        // once it's sent, only the wait for its answer stops (the model reads it back as ever).
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
     private static var queue: Task<Void, Never>?
+    /// A command whose caller stopped it before it went.
+    static let stopped = ScriptError(code: .refused, message: "It was stopped before it went to the bulb.")
     /// When the command being run has to have gone out by (see run).
     private static var deadline: Date?
 
@@ -168,7 +174,8 @@ enum Scripting {
             }
             if bulb.address.isEmpty {
                 // Known only by its MAC (from the WiZ import): find it first.
-                guard let mac = bulb.mac, let address = await model.locate(mac: mac) else {
+                guard let mac = bulb.mac, let address = await model.locate(mac: mac), !Task.isCancelled else {
+                    if Task.isCancelled { throw stopped } // stopped while it was looked for: not chosen
                     let name = bulb.name.map { "“\($0)”" } ?? "That bulb" // (in quotes, so a status line keeps it whole)
                     throw ScriptError(code: .notFound, message: "\(name) hasn't been found on the network yet.")
                 }
@@ -440,9 +447,10 @@ enum Scripting {
         guard let a = UserDefaults.standard.string(forKey: Model.addressKey), !a.isEmpty else { throw noBulb }
         let left = deadline.map { $0.timeIntervalSinceNow } ?? Model.answerTimeout
         let started = Date.now
-        guard await model.waitUntilControllable(timeout: max(left, 0), fresh: fresh) else {
-            throw notReady(model, left: left, waitStarted: started)
-        }
+        let controllable = await model.waitUntilControllable(timeout: max(left, 0), fresh: fresh)
+        // Stopped by its caller meanwhile: nothing (more) goes.
+        if Task.isCancelled { throw stopped }
+        guard controllable else { throw notReady(model, left: left, waitStarted: started) }
         // Ready, but with too little of its time left for a try and its answer: not sent.
         if let deadline, deadline.timeIntervalSinceNow < BulbTiming.tryWaits[0], sends() {
             throw ScriptError(code: .notAnswering, message: Model.tooLate)

@@ -67,8 +67,11 @@ struct RootView: View {
             }
         }
         .onChange(of: sizeClass) { _, now in switchedLayout(regular: now == .regular) }
+        // A scene or scale opened from its list (a new one too): on the stack it's listed in,
+        // as a route, so what's open is known when the layout changes (openDetail).
+        .environment(\.openRoute, OpenRoute(run: openFromList))
         .providesUndo(to: model) // shake to undo a light change
-        .announcesStatus(model.mismatch ?? model.status) // (VoiceOver: as it changes)
+        .announcesStatus(model.mismatch ?? model.status, busy: model.pending) // (VoiceOver: as it changes)
         .flashingGuard(outside: true)
         .accountSwitchPrompt()
         .incomingItemsPrompt(model)
@@ -119,6 +122,11 @@ struct RootView: View {
             path = p
             detailPath = NavigationPath()
         }
+    }
+
+    /// A scene or scale opened from the list it's in: pushed on that list's stack.
+    private func openFromList(_ route: HandoffRoute) {
+        if sizeClass == .regular { detailPath.append(route) } else { path.append(route) }
     }
 
     private func go(_ route: HandoffRoute) {
@@ -385,5 +393,22 @@ struct RootView: View {
                 .disabled(model.lastSent.isEmpty)
             }
         }
+    }
+}
+
+/// Opens a scene or scale from the list it's in (RootView pushes it as a route, in either layout).
+struct OpenRoute {
+    fileprivate var run: (HandoffRoute) -> Void = { _ in }
+    func callAsFunction(_ route: HandoffRoute) { run(route) }
+}
+
+private struct OpenRouteKey: EnvironmentKey {
+    static let defaultValue = OpenRoute()
+}
+
+extension EnvironmentValues {
+    var openRoute: OpenRoute {
+        get { self[OpenRouteKey.self] }
+        set { self[OpenRouteKey.self] = newValue }
     }
 }

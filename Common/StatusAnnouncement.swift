@@ -19,31 +19,52 @@ extension BulbReasons {
     }
 }
 
+/// Which of a status line's changes are said (BulbReasons.announcement), and not the same text
+/// twice running: a status set again to it, or back to it after a moment's progress, isn't said
+/// again until something else is, a routine answer comes between, or the person starts another
+/// change (the same failure again is then news: it's that change's).
+struct StatusAnnouncements {
+    private var said: String?
+
+    /// A change of the person's own started.
+    mutating func changeStarted() { said = nil }
+
+    /// What to say now the line is `status`, if anything.
+    mutating func next(_ status: String) -> String? {
+        if BulbReasons.routine(status.trimmingCharacters(in: .whitespaces)) {
+            said = nil // it went: the same problem again later is news
+            return nil
+        }
+        guard let text = BulbReasons.announcement(status), text != said else { return nil }
+        said = text
+        return text
+    }
+}
+
 extension View {
     /// Says a status line's changes to VoiceOver as they happen (otherwise it's only read when
-    /// reached). The same text isn't said twice running: a status set again to it, or back to
-    /// it after a moment's progress, isn't said again until something else is (or a routine
-    /// answer comes between). `initial`: said as the view appears too (a line shown only while
-    /// there's something to say).
-    func announcesStatus(_ status: String, initial: Bool = false) -> some View {
-        modifier(StatusAnnouncer(status: status, initial: initial))
+    /// reached), as StatusAnnouncements has it. `busy`: whether a change of the person's own is
+    /// waiting (Model.pending); each one starting makes the same text news again. `initial`: said
+    /// as the view appears too (a line shown only while there's something to say). `enabled`:
+    /// false while another view says the same line (nothing's said, or noted as said).
+    func announcesStatus(_ status: String, busy: Bool = false, initial: Bool = false, enabled: Bool = true) -> some View {
+        modifier(StatusAnnouncer(status: status, busy: busy, initial: initial, enabled: enabled))
     }
 }
 
 private struct StatusAnnouncer: ViewModifier {
     let status: String
+    let busy: Bool
     let initial: Bool
-    @State private var said: String?
+    let enabled: Bool
+    @State private var announcements = StatusAnnouncements()
 
     func body(content: Content) -> some View {
-        content.onChange(of: status, initial: initial) { _, new in
-            if BulbReasons.routine(new.trimmingCharacters(in: .whitespaces)) {
-                said = nil // it went: the same problem again later is news
-                return
+        content
+            .onChange(of: busy) { _, now in if now { announcements.changeStarted() } }
+            .onChange(of: status, initial: initial) { _, new in
+                guard enabled, let text = announcements.next(new) else { return }
+                AccessibilityNotification.Announcement(AttributedString(text)).post()
             }
-            guard let text = BulbReasons.announcement(new), text != said else { return }
-            said = text
-            AccessibilityNotification.Announcement(AttributedString(text)).post()
-        }
     }
 }

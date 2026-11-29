@@ -458,16 +458,30 @@ final class Model {
                 // Couldn't confirm; stop showing the request as pending.
                 pending = false
                 verifyingSeq = nil
-                refusal = message
+                // Said plainly, as the other paths say it (the log keeps Bulb's own text).
+                let noReply = message.contains("no reply")
+                let unsent = message.contains("couldn't send")
+                let reason = noReply ? "The bulb didn't answer."
+                    : unsent ? (bulb.localNetworkDenied ? Self.localNetworkStatus + "." : "Couldn't send that to the bulb.")
+                    : message
+                refusal = reason
+                status = BulbReasons.statusLine(reason)
                 // Not answered (every retry, or it couldn't be sent); otherwise the reason.
-                settle(ticket, message.contains("no reply") ? .notAnswered(message)
-                    : message.contains("couldn't send") ? (bulb.localNetworkDenied ? .notAnswered(message) : .notKnown(message))
-                    : .refused(message))
+                settle(ticket, noReply ? .notAnswered(reason)
+                    : unsent ? (bulb.localNetworkDenied ? .notAnswered(reason) : .notKnown(reason))
+                    : .refused(reason))
                 if pilotSwitches { // it was to switch the bulb: as far as we know, it didn't
                     isOn = powerBefore
                     lastState = powerBefore
                     pilotSwitches = false
                     status = "The bulb didn't answer the power switch"
+                }
+                // Every try unanswered: whether the bulb's still there is read now (quietly), so
+                // the link and controls don't stay "Connected" on values it never took until the
+                // next check. That read unanswered says it isn't answering (getPilot, above).
+                if noReply, link == .connected {
+                    sceneTracker.readSent(quiet: true)
+                    bulb.send("getPilot", retry: true)
                 }
             case "setState"?:
                 isOn = powerBefore
@@ -2398,6 +2412,11 @@ final class Model {
             lastState = powerBefore
             pilotSwitches = false
             status = "The bulb didn't answer the power switch"
+        }
+        // Whether the bulb's still there, read now (quietly), as when its tries give up (onError).
+        if link == .connected {
+            sceneTracker.readSent(quiet: true)
+            bulb.send("getPilot", retry: true)
         }
     }
 

@@ -3,9 +3,8 @@ import SwiftUI
 /// The custom scenes, each opening its editor.
 struct CustomScenesList: View {
     @Environment(\.confirmFlashing) private var confirmFlashing
+    @Environment(\.openRoute) private var openRoute
     let model: Model
-    /// A scene just created, opened straight away.
-    @State private var created: UUID?
     @State private var deleting: CustomScene?
     /// The name in the delete confirmation, kept while it closes (deleting is cleared first).
     @State private var deletingName = ""
@@ -21,7 +20,7 @@ struct CustomScenesList: View {
                 Text(note).font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(lib.customScenes) { scene in
-                NavigationLink(value: scene.id) { CustomSceneRow(scene: scene) }
+                NavigationLink(value: HandoffRoute.customScene(scene.id)) { CustomSceneRow(scene: scene) }
                     .swipeActions(edge: .leading) {
                         Button { confirmFlashing(scene.name, flashes: model.flashes(scene)) { model.playAsked(scene) } } label: { Label("Play", systemImage: "play.fill") }
                             .tint(.green)
@@ -57,18 +56,17 @@ struct CustomScenesList: View {
                 } description: {
                     Text(lib.newerNote(Library.customScenesKey) ?? "Scenes of up to 12 steps, each with its own colour, level, hold and fade.")
                 } actions: {
-                    Button("New Scene") { created = lib.addCustomScene().id }
+                    Button("New Scene") { openRoute(.customScene(lib.addCustomScene().id)) }
                         .disabled(!lib.canEdit(Library.customScenesKey))
                 }
             }
         }
         .navigationTitle("Custom Scenes")
         .handoff(.customScenes)
-        .navigationDestination(for: UUID.self) { id in CustomSceneEditor(model: model, sceneID: id).handoff(.customScene(id)) }
-        .navigationDestination(item: $created) { id in CustomSceneEditor(model: model, sceneID: id).handoff(.customScene(id)) }
+        // (Its editor, a new scene's too, is RootView's destination for the route.)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { created = lib.addCustomScene().id } label: { Label("New Scene", systemImage: "plus") }
+                Button { openRoute(.customScene(lib.addCustomScene().id)) } label: { Label("New Scene", systemImage: "plus") }
                     .disabled(!lib.canEdit(Library.customScenesKey))
             }
             if !lib.customScenes.isEmpty, !locked {

@@ -38,6 +38,22 @@ struct MenuBarPanel: View {
                     Divider()
                 }
                 LightControls(model: model, compact: true)
+                // What became of the last change, as the window's status line says it: a Mac used
+                // from the menu bar alone has no other.
+                if let mismatch = model.mismatch {
+                    Label(mismatch, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .help(mismatch)
+                } else if !model.status.isEmpty {
+                    Text(model.status)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(model.status)
+                }
             } else {
                 Text(ip.isEmpty ? "Choose a bulb above"
                      : model.link == .unreachable ? (model.status.isEmpty ? BulbReasons.statusLine(BulbReasons.notAnswering) : model.status)
@@ -67,6 +83,15 @@ struct MenuBarPanel: View {
         }
         .padding(14)
         .frame(width: 400)
+        // (VoiceOver: as it changes. Said by the main window instead while it's open, so once.)
+        .announcesStatus(model.mismatch ?? model.status, busy: model.pending, enabled: !MainWindowPresence.shared.open)
         .onAppear { model.startIfSaved() }
     }
+}
+
+/// Whether the main window is open: it says status changes then, not the menu bar panel.
+@MainActor @Observable
+final class MainWindowPresence {
+    static let shared = MainWindowPresence()
+    var open = false
 }

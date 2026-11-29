@@ -3,7 +3,7 @@ import SwiftUI
 /// The chosen bulb's custom CCT scales, each opening its editor.
 struct CCTScalesList: View {
     let model: Model
-    @State private var created: UUID?
+    @Environment(\.openRoute) private var openRoute
     @State private var deleting: CCTScale?
     /// The name in the delete confirmation, kept while it closes (deleting is cleared first).
     @State private var deletingName = ""
@@ -19,7 +19,7 @@ struct CCTScalesList: View {
                 Text(note).font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(scales) { scale in
-                NavigationLink(value: scale.id) {
+                NavigationLink(value: HandoffRoute.cctScale(scale.id)) {
                     CCTScaleRow(scale: scale, inUse: model.scaleForTemperature == scale.id)
                 }
                 .contextMenu {
@@ -44,18 +44,17 @@ struct CCTScalesList: View {
                          ? "Connect to a bulb first: scales are kept per bulb."
                          : "A scale turns kelvin into RGBCW, for Temperature's Scale choice. Start from the bulb's own table and change it, or extend it below 2200 K."))
                 } actions: {
-                    Button("New Scale") { created = model.newScale()?.id }
+                    Button("New Scale") { if let id = model.newScale()?.id { openRoute(.cctScale(id)) } }
                         .disabled(model.chosenMAC == nil || !model.library.canEdit(Library.cctScalesKey))
                 }
             }
         }
         .navigationTitle("CCT Scales")
         .handoff(.cctScales)
-        .navigationDestination(for: UUID.self) { id in CCTScaleEditor(model: model, scaleID: id).handoff(.cctScale(id)) }
-        .navigationDestination(item: $created) { id in CCTScaleEditor(model: model, scaleID: id).handoff(.cctScale(id)) }
+        // (Its editor, a new scale's too, is RootView's destination for the route.)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { created = model.newScale()?.id } label: { Label("New Scale", systemImage: "plus") }
+                Button { if let id = model.newScale()?.id { openRoute(.cctScale(id)) } } label: { Label("New Scale", systemImage: "plus") }
                     .disabled(model.chosenMAC == nil || !model.library.canEdit(Library.cctScalesKey))
             }
         }

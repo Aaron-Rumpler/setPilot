@@ -397,6 +397,8 @@ final class CloudLibrary {
         guard !pending.isEmpty || heldChanged else { return }
         if sending { engine.state.add(pendingRecordZoneChanges: pending) }
         persist()
+        // Only allowed to view: the line now says this change stays here (no round follows to say so).
+        if viewOnly, !pending.isEmpty, status.hasPrefix(Self.viewOnlyLine) { status = viewOnlyStatus }
         if heldChanged { askHeld(showing: false) }
         #endif
     }
@@ -1069,7 +1071,7 @@ final class CloudLibrary {
         // The line on screen too, if it still says so (a round may not follow to rewrite it).
         if settled, let text = householdProblem {
             householdProblem = nil
-            if status == text { status = waitingStatus ?? "Up to date" }
+            if status == text { status = idleStatus }
         }
         return settled
     }
@@ -1881,7 +1883,7 @@ final class CloudLibrary {
     private func finishRound() {
         lastSync = .now
         guard !sendFailed else { return }
-        status = householdProblem ?? waitingStatus ?? (viewOnly ? viewOnlyStatus : "Up to date")
+        status = householdProblem ?? idleStatus
         // The last library's items all gone up: said in the account's state.
         if saved.seeding != nil, !working { Task { await finishSeeding() } }
     }
@@ -2405,7 +2407,11 @@ final class CloudLibrary {
                     break // the engine tries again by itself
                 default:
                     sendFailed = true
-                    status = Self.describe(failure.error)
+                    // A household's records count against its owner's iCloud storage, not this
+                    // account's: freeing space here wouldn't help.
+                    status = sharedZone != nil && id.zoneID == zoneID && failure.error.code == .quotaExceeded
+                        ? "The household's iCloud storage is full: its owner needs to free some"
+                        : Self.describe(failure.error)
                 }
             }
             if !retry.isEmpty { engine?.state.add(pendingRecordZoneChanges: retry) }
@@ -2431,6 +2437,9 @@ final class CloudLibrary {
                 }
             }
             finishRound()
+            // Only allowed to view: the share is read again after each fetch, so edit access
+            // given meanwhile is noticed (and what's waiting goes) while the app stays open.
+            if case .didFetchChanges = event, viewOnly, sharedZone != nil { Task { await refreshHousehold() } }
             // The account's state couldn't be read before (offline then): now it may be.
             if case .didFetchChanges = event, due, !working { Task { await reconcile() } }
 
@@ -2658,22 +2667,27 @@ final class CloudLibrary {
             if !queued.isEmpty { engine.state.remove(pendingRecordZoneChanges: queued) }
         }
         // (A question waiting, or another save's failure, is said first.)
-        if !sendFailed { status = householdProblem ?? waitingStatus ?? viewOnlyStatus }
+        if !sendFailed { status = householdProblem ?? idleStatus }
     }
 
     /// Edit access given (the share says so now): what's waiting here goes.
     private func editAllowed() {
         viewOnly = false
         requeueUnsent()
-        if !sendFailed { status = householdProblem ?? waitingStatus ?? "Up to date" }
+        if !sendFailed { status = householdProblem ?? idleStatus }
     }
 
     /// The status line while only allowed to view the household's library.
     private var viewOnlyStatus: String {
         let waiting = saved.meta.values.contains(where: \.unsent) || !saved.deleting.isEmpty
-        return waiting
-            ? "You can only view this household's library: its owner needs to give you edit access, and until then your changes stay on this device"
-            : "You can only view this household's library: its owner needs to give you edit access"
+        return waiting ? Self.viewOnlyLine + ", and until then your changes stay on this device" : Self.viewOnlyLine
+    }
+    private static let viewOnlyLine = "You can only view this household's library: its owner needs to give you edit access"
+
+    /// The status line with nothing going on: waiting for something, only allowed to view, or up
+    /// to date. (Worked out here only, so each place that settles the line says the same.)
+    private var idleStatus: String {
+        waitingStatus ?? (viewOnly ? viewOnlyStatus : "Up to date")
     }
 
     /// Invitations and the sharing screens: people chosen (not anyone with the link), who can
@@ -3016,13 +3030,18 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         // What's asked, as it is when it's answered (the alert's dismissal may clear it first).
         let invitation = progress.invitation
         let question = progress.householdQuestion
+        // Only to view (one made before invitations were for changing things): nothing of this
+        // device's could go up, so it's only joined replacing it.
+        let viewOnly = invitation?.participantPermission == .readOnly
+        let viewOnlyNote: String = viewOnly ? " You'll only be able to view it: its owner needs to give you edit access to change anything." : ""
         content.alert("Join this household's setPilot library?",
                       isPresented: Binding(get: { progress.invitation != nil }, set: { if !$0 { progress.invitation = nil } })) {
-            Button("Join, Adding Mine") { answer(invitation, addMine: true) }
+            if !viewOnly { Button("Join, Adding Mine") { answer(invitation, addMine: true) } }
             Button("Join, Replacing Mine", role: .destructive) { answer(invitation, addMine: false) }
             Button("Not Now", role: .cancel) { progress.invitation = nil }
         } message: {
             Text("Presets, custom scenes, CCT scales, bulbs and signing keys are then shared with everyone in it, on all your devices."
+                 + viewOnlyNote
                  + (progress.putOut ? " This also answers what to do about the household you're no longer in."
                     : progress.household != nil ? " You leave the household you're in now." : ""))
         }

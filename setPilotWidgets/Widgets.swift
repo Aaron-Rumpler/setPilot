@@ -421,7 +421,8 @@ struct PresetControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: "preset", intent: PresetControlConfiguration.self) { config in
             // (One action only: a control's builder takes no `if`, so one the app asks about
-            // first is refused here, saying so, rather than opening the app as the widgets do.)
+            // first is refused, rather than opening the app as the widgets do. The system shows
+            // nothing of that: why is put in the app's status line, seen when it's next opened.)
             ControlWidgetButton(action: ApplyPresetWidgetIntent(preset: config.preset)) {
                 Label(config.preset?.name ?? "Preset", systemImage: "square.grid.2x2")
             }
