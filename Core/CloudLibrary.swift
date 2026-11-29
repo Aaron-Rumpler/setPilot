@@ -2031,7 +2031,9 @@ final class CloudLibrary {
     }
 
     private static func hash(_ item: Item) -> Data {
-        var data = item.data
+        // In one fixed form: another build's bytes (JSONEncoder) and this one's with a newer
+        // build's fields put back (JSONSerialization) write the same numbers differently.
+        var data = JSONCanon.canonical(item.data)
         data.append(Data((item.mac ?? "").utf8))
         return Data(SHA256.hash(data: data))
     }

@@ -48,7 +48,10 @@ final class CloudSyncTests: XCTestCase {
     func testNewerBuildsItemEncodesTheSameAgain() throws {
         let newer = NewerPreset(preset: Preset(name: "Reading / Late", colour: .temp(4200), dimming: 100, favourite: true))
         let remote = try encoder.encode(newer)
-        XCTAssertEqual(String(decoding: try reencoded(remote, as: Preset.self), as: UTF8.self), String(decoding: remote, as: UTF8.self))
+        // The bytes differ (JSONSerialization writes 0.1 as 0.10000000000000001), so CloudLibrary
+        // hashes the canonical form, which is the same for both.
+        XCTAssertEqual(String(decoding: JSONCanon.canonical(try reencoded(remote, as: Preset.self)), as: UTF8.self),
+                       String(decoding: JSONCanon.canonical(remote), as: UTF8.self))
     }
 
     func testUsageSentOnlyWithSomethingNew() {
