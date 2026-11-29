@@ -55,7 +55,7 @@ enum WidgetCommand: Sendable {
 enum WidgetPerformer {
     /// Set by the app; nil in the extension.
     @MainActor static var handler: (@MainActor (WidgetCommand) async throws -> Void)?
-    /// Set by the iPhone app: a preset tapped in a widget or control that it asks about first
+    /// Set by the iPhone app: a preset tapped in a widget that it asks about first
     /// (OpenPresetWidgetIntent), started as from Spotlight. Nil in the extension.
     @MainActor static var opener: (@MainActor (UUID) async throws -> Void)?
     /// Set by the app: its own presets, for Shortcuts and Siri, which run in the app. Without it
@@ -101,12 +101,13 @@ struct ApplyPresetWidgetIntent: WidgetActionIntent {
     }
 }
 
-/// A preset the app asks about first, from a widget or control: one that flashes, or one of the
-/// bulb's stored scenes (which may), while "Ask before playing it" is on (SharedStore.asksFirst).
-/// A widget can't ask, so the tap opens the app, which does (as for Spotlight), rather than
-/// failing. On iPhone this runs in the app, which it opens (it's in both, as WatchLinkIntent is);
-/// the Mac's widgets run their intents in the extension, so there it opens the app with a link
-/// (setpilot://open-preset, taken by the app delegate in setPilot/App.swift), which goes the same way.
+/// A preset the app asks about first, from a widget: one that flashes, or one of the bulb's
+/// stored scenes (which may), while "Ask before playing it" is on (SharedStore.asksFirst). A
+/// widget can't ask, so the tap opens the app, which does (as for Spotlight), rather than
+/// failing. (Not the Preset control: it has one action, so it refuses one.) On iPhone this runs
+/// in the app, which it opens (it's in both, as WatchLinkIntent is); the Mac's widgets run their
+/// intents in the extension, so there it opens the app with a link (setpilot://open-preset, with
+/// the App Group's token, taken by the app delegate in setPilot/App.swift), which goes the same way.
 struct OpenPresetWidgetIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Preset"
     static let isDiscoverable = false
@@ -123,7 +124,7 @@ struct OpenPresetWidgetIntent: AppIntent {
     #if os(iOS)
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let preset else { throw WidgetError(localizedStringResource: "Choose a preset for this control.") }
+        guard let preset else { throw WidgetError(localizedStringResource: "Choose a preset for this widget.") }
         // (Nil only in the extension, which has nothing to ask with: the app it opens shows the light.)
         try await WidgetPerformer.opener?(preset.id)
         return .result()
@@ -131,8 +132,10 @@ struct OpenPresetWidgetIntent: AppIntent {
     #else
     @MainActor
     func perform() async throws -> some IntentResult & OpensIntent {
-        guard let preset, let url = URL(string: "setpilot://open-preset?id=\(preset.id.uuidString)") else {
-            throw WidgetError(localizedStringResource: "Choose a preset for this control.")
+        // With the app's token: a link without it (from a web page, say) is refused as others are.
+        let token = SharedStore.openToken ?? ""
+        guard let preset, let url = URL(string: "setpilot://open-preset?id=\(preset.id.uuidString)&token=\(token)") else {
+            throw WidgetError(localizedStringResource: "Choose a preset for this widget.")
         }
         return .result(opensIntent: OpenURLIntent(url))
     }

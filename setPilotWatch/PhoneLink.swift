@@ -142,14 +142,35 @@ final class PhoneLink: NSObject {
         /// Its sender's `done`, for when it's played.
         let then: (@MainActor (Bool) -> Void)?
         var id: String { question.id }
+        /// When the iPhone asked it (its reply came).
+        let asked = Date.now
     }
 
     /// Waiting to be asked, in turn (PresetsView asks them).
     private(set) var questions: [Question] = []
 
-    /// The next to ask, taken from those waiting.
+    /// How long a question waits to be asked: a little less than the iPhone keeps it for (10
+    /// minutes, from just before its reply), after which Play would only be asked again.
+    static let questionLife: TimeInterval = 9 * 60
+
+    /// Sheets and dialogs showing elsewhere (PresetEditView's, ValueEditor's), which a question
+    /// can't be shown over: it waits until they've gone (`holdingQuestions`).
+    var presentations = 0
+
+    /// The next to ask, taken from those waiting. Ones asked too long ago (a tap left while the
+    /// app was away, say) are dropped, not played.
     func nextQuestion() -> Question? {
-        questions.isEmpty ? nil : questions.removeFirst()
+        let now = Date.now
+        let old = questions.filter { now.timeIntervalSince($0.asked) >= Self.questionLife }
+        questions.removeAll { now.timeIntervalSince($0.asked) >= Self.questionLife }
+        for q in old { q.then?(false) }
+        return questions.isEmpty ? nil : questions.removeFirst()
+    }
+
+    /// One taken to be asked that couldn't be (the app went inactive, or a sheet came up): first
+    /// again, for when it can.
+    func putBack(_ q: Question) {
+        questions.insert(q, at: 0)
     }
 
     /// Answered Play: sent again, as a new tap (its own time: the question may have taken longer

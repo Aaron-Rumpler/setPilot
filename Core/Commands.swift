@@ -235,7 +235,7 @@ enum Scripting {
             var v = model.values
             v.speed = Double(speed)
             model.noteUndoPoint() // as other changes from a script can be undone
-            model.apply(v, fields: [.speed])
+            model.apply(v, fields: [.speed], confirmed: confirmed) // asked about and answered Play: not held back
             // Off, it's kept for when the bulb's switched on (a speed alone would switch it on):
             // nothing to wait for.
             if model.isOn == false { return ScriptResult(state: state(of: model)) }
@@ -263,7 +263,8 @@ enum Scripting {
                 // scene again (which would restart it as it's defined now, perhaps edited since).
                 // A fade only goes with a brightness or power, so alone it's refused, as for `speed`.
                 if fade != nil, light.dimming == nil, light.power == nil { throw bad("A speed change can't have a fade.") }
-                model.setSpeed(speed, dimming: light.dimming, power: light.power, fade: fade ?? model.fadeForControls)
+                model.setSpeed(speed, dimming: light.dimming, power: light.power, fade: fade ?? model.fadeForControls,
+                               confirmed: confirmed) // asked about and answered Play: not held back
             } else {
                 try send(light, fade, model)
             }

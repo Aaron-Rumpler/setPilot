@@ -386,9 +386,10 @@ collected or tracked) and a String Catalog, ready for translation.
   they'd play) carry a warning for people sensitive to flashing light, and playing one in the app
   (Play, a preset of one, the Scene picker, Compose, the Light and Dock menus, quick actions,
   Spotlight, the light show's Play) asks first; "Don't Ask Again" turns the question off, and
-  Settings has a switch for each. The watch and Shortcuts ask too; widgets and Control Center
-  open setPilot, which asks. `setpilot://` links, the command line and AppleScript can't ask, so
-  they leave them to the app while the question is on (refused, saying why). The bulb's own
+  Settings has a switch for each. The watch and Shortcuts ask too, and widgets open setPilot,
+  which asks. Control Center's preset control, `setpilot://` links, the command line and
+  AppleScript can't ask, so they leave them to the app while the question is on (refused, saying
+  why). The bulb's own
   stored scenes, whose contents setPilot can't see, are treated as ones that may flash.
 - Live updates need port 38900 free (e.g. not used by Home Assistant on the same Mac). A bulb chosen
   by DNS name is resolved to its IPv4 address for them.

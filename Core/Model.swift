@@ -1534,9 +1534,10 @@ final class Model {
     /// watch's Crown), saying so. An inline scene that isn't known can't be judged: no faster
     /// than it is.
     /// `starting`: the custom scene this speed goes with, being sent with it.
-    func allowedSpeed(_ new: Double, starting: CustomScene? = nil) -> Double {
+    /// `confirmed`: asked about and answered Play (a script's speed), so it goes as asked.
+    func allowedSpeed(_ new: Double, starting: CustomScene? = nil, confirmed: Bool = false) -> Double {
         speedNote = nil // only this one's: an earlier clamp that sent nothing doesn't carry over
-        guard Flashing.asks, mode == .scene, sceneId == Scenes.inlineCustom else { return new }
+        guard !confirmed, Flashing.asks, mode == .scene, sceneId == Scenes.inlineCustom else { return new }
         guard let scene = starting ?? knownCustomScene else {
             guard new > speed else { return new }
             let note = "setPilot doesn't know this scene (it was started elsewhere, or from the console), so it isn't played faster from here"
@@ -1587,10 +1588,10 @@ final class Model {
 
     /// A speed for the scene playing, with the brightness and power if given (a script's speed):
     /// only the speed goes, not the scene again, which would restart it as it's defined now.
-    /// The caller checks it's on a scene that can be sent.
-    func setSpeed(_ value: Int, dimming level: Int? = nil, power: Bool? = nil, fade: Int? = nil) {
+    /// The caller checks it's on a scene that can be sent. `confirmed`: as for `allowedSpeed`.
+    func setSpeed(_ value: Int, dimming level: Int? = nil, power: Bool? = nil, fade: Int? = nil, confirmed: Bool = false) {
         noteUndoPoint() // as other changes from a script can be undone
-        speed = allowedSpeed(Double(value))
+        speed = allowedSpeed(Double(value), confirmed: confirmed)
         var p: [String: Any] = [:]
         if let level {
             dimming = min(max(Double(level), minDimming), 100)
@@ -1972,7 +1973,8 @@ final class Model {
 
     /// Sets the fields named from the given values, and sends them (from the watch). The rest
     /// stay as they are: the watch's copy of them may be out of date.
-    func apply(_ v: LightValues, fields: [PilotField]) {
+    /// `confirmed`: as for `allowedSpeed`.
+    func apply(_ v: LightValues, fields: [PilotField], confirmed: Bool = false) {
         if fields.contains(.colour) {
             if v.mode != .scene || v.sceneId != Scenes.inlineCustom { customSceneId = nil }
             mode = v.mode
@@ -1984,7 +1986,7 @@ final class Model {
         // With the colour, the speed is the custom scene's being sent (if one), not the one playing.
         let starting = fields.contains(.colour) && mode == .scene && sceneId == Scenes.inlineCustom
             ? customSceneId.flatMap(library.customScene) : nil
-        if fields.contains(.speed) { speed = allowedSpeed(v.speed, starting: starting) }
+        if fields.contains(.speed) { speed = allowedSpeed(v.speed, starting: starting, confirmed: confirmed) }
         if fields.contains(.dimming) { dimming = v.dimming }
         // The watch switching to Scene mode sends the last scene, which may be one that can't be set.
         if mode == .scene, fields.contains(.colour) { useSendableScene() }

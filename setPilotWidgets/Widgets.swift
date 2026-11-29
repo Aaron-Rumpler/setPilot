@@ -162,6 +162,7 @@ struct PresetsWidgetView: View {
                                         tile(preset)
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityHint("Opens setPilot, which asks first") // it looks like the others
                                 } else {
                                     Button(intent: ApplyPresetWidgetIntent(preset: PresetEntity(preset))) {
                                         tile(preset)

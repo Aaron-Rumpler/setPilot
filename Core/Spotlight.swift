@@ -65,9 +65,9 @@ struct OpenPresetIntent: OpenIntent {
     }
 }
 
-/// A preset a person started from outside the app's windows, opening the app (Spotlight; a widget
-/// or control for one the app asks about first, WidgetShared/WidgetIntents.swift): asked about if
-/// it flashes, or may (in the app, which this opens), applied otherwise.
+/// A preset a person started from outside the app's windows, opening the app (Spotlight; a widget,
+/// for one the app asks about first, WidgetShared/WidgetIntents.swift): asked about if it flashes,
+/// or may (in the app, which this opens), applied otherwise.
 @MainActor
 func openPreset(_ id: UUID) async throws {
     let model = Shared.model

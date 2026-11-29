@@ -29,8 +29,9 @@ enum QuickBulb {
         }
         switch command {
         case .applyPreset(let id):
-            // One the app asks about first (the widget opens the app for it, OpenPresetWidgetIntent):
-            // this button was drawn before it was one, and the widget's not been redrawn yet.
+            // One the app asks about first: refused. The Preset control can't ask, nor open the app
+            // (it has one action); a widget opens the app for one (OpenPresetWidgetIntent), so
+            // there this button was drawn before it was one, and hasn't been redrawn yet.
             if SharedStore.asksFirst(id) {
                 // Not in the shared list (rarely: both are written together): gone, as far as this knows.
                 guard let preset = SharedStore.presets.first(where: { $0.id == id }) else {

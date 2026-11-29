@@ -22,8 +22,9 @@ private func relay(_ command: ScriptCommand, fade: Int? = nil) async throws -> L
 /// The same, for an action that can play a scene that flashes, or may (one stored on the bulb):
 /// while the iPhone asks before one plays, `intent` asks first (Shortcuts' or Siri's
 /// confirmation, as the iPhone's question words it), then it's sent again, answered Play, for the
-/// iPhone to run as it was asked about. Cancelling ends the action. (Play or Cancel only: a
-/// confirmation has no third choice for "Don't Ask Again".)
+/// iPhone to run as it was asked about. Cancelling ends the action; a confirmation that can't be
+/// shown is refused as the iPhone refuses it. (Play or Cancel only: a confirmation has no third
+/// choice for "Don't Ask Again".)
 @MainActor
 private func relay(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightSnapshot {
     switch try await relayOnce(command, fade: fade) {
@@ -31,7 +32,13 @@ private func relay(_ command: ScriptCommand, fade: Int? = nil, asking intent: so
     case .asks(let q):
         let title = Flashing.questionTitle(q.name, unknown: q.unknown)
         let message = Flashing.questionMessage(unknown: q.unknown)
-        try await intent.requestConfirmation(result: .result(dialog: "\(title). \(message) Play it?"))
+        do {
+            try await intent.requestConfirmation(actionName: .play, dialog: "\(title). \(message) Play it?")
+        } catch {
+            // Not shown (run without asking, say): why it wasn't played, not the system's own words.
+            if Flashing.cancelled(error) { throw error }
+            throw flashingRefusal(q)
+        }
         // A new request, with its own time: the question may have taken longer than anything waits.
         switch try await relayOnce(command, fade: fade, answer: PhoneLink.Answer(id: q.id)) {
         case .done(let snapshot): return snapshot
@@ -42,7 +49,7 @@ private func relay(_ command: ScriptCommand, fade: Int? = nil, asking intent: so
 
 /// A question the iPhone has asked that can't be asked here, said as the iPhone refuses it.
 private func flashingRefusal(_ q: WatchQuestion) -> WatchIntentError {
-    WatchIntentError(localizedStringResource: "\(BulbReasons.flashes(q.name.isEmpty ? "That scene" : q.name, unknown: q.unknown))")
+    WatchIntentError(localizedStringResource: "\(BulbReasons.flashes(q.name, fromWatch: true, unknown: q.unknown))")
 }
 
 /// Where a reply's question is kept until its answer resumes the action.

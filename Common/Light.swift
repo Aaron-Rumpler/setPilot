@@ -236,6 +236,16 @@ enum Flashing {
             ? "setPilot can't tell how fast it changes the light (a scene stored on the bulb, say). Take care if you, or anyone who'll see it, is sensitive to flashing light."
             : "It changes the light more than 3 times a second. Take care if you, or anyone who'll see it, is sensitive to flashing light."
     }
+
+    /// Whether a confirmation's error is the person cancelling it (or the action being stopped),
+    /// rather than one that couldn't be shown (a personal automation that runs without asking,
+    /// say). The error App Intents throws on Cancel isn't documented, so it's told by its name.
+    static func cancelled(_ error: Error) -> Bool {
+        if error is CancellationError || Task.isCancelled { return true }
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain, ns.code == NSUserCancelledError { return true }
+        return "\(type(of: error)) \(error)".localizedCaseInsensitiveContains("cancel")
+    }
 }
 
 extension CustomScene {

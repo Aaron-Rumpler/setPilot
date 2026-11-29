@@ -14,7 +14,8 @@ func script(_ command: ScriptCommand, fade: Int? = nil, asked: Date = .now) asyn
 /// The same, for an action that can play a scene that flashes, or may (one stored on the bulb):
 /// while "Ask before playing it" is on, `intent` asks first (Shortcuts' or Siri's confirmation,
 /// as the app's question words it), then it runs confirmed, as asked about. Cancelling ends the
-/// action. (Play or Cancel only: a confirmation has no third choice for "Don't Ask Again".)
+/// action; a confirmation that can't be shown is refused as it would be without one. (Play or
+/// Cancel only: a confirmation has no third choice for "Don't Ask Again".)
 @MainActor
 func script(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightState {
     let model = Shared.model
@@ -27,7 +28,13 @@ func script(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppI
     let about = Scripting.askedAbout(command, model)
     let title = Flashing.questionTitle(question.name, unknown: question.unknown)
     let message = Flashing.questionMessage(unknown: question.unknown)
-    try await intent.requestConfirmation(result: .result(dialog: "\(title). \(message) Play it?"))
+    do {
+        try await intent.requestConfirmation(actionName: .play, dialog: "\(title). \(message) Play it?")
+    } catch {
+        // Not shown (run without asking, say): why it wasn't played, not the system's own words.
+        if Flashing.cancelled(error) { throw error }
+        throw WizIntentError(localizedStringResource: "\(result.error?.message ?? "")")
+    }
     // A new request, with its own time: the question may have taken longer than anything waits.
     let confirmed = await Scripting.run(command, fade: fade, confirmed: true, askedAbout: about, on: model)
     if let error = confirmed.error { throw WizIntentError(localizedStringResource: "\(error.message)") }

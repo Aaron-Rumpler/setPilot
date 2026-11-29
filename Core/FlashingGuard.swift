@@ -40,13 +40,18 @@ final class FlashingRequests {
         let name: String
         var unknown = false
         var unparsed = false
+        /// What's asked about (a preset's ID), if it's to be asked only once while it waits.
+        var key: String?
         let action: () -> Void
     }
     /// Waiting to be asked about, in turn (a second may come before the first is taken).
     var requests: [Request] = []
 
-    func ask(_ name: String, unknown: Bool = false, unparsed: Bool = false, _ action: @escaping () -> Void) {
-        requests.append(Request(name: name, unknown: unknown, unparsed: unparsed, action: action))
+    /// `key`: as for Request; one already waiting with it isn't asked again (a link fired in a loop).
+    func ask(_ name: String, unknown: Bool = false, unparsed: Bool = false, key: String? = nil, _ action: @escaping () -> Void) {
+        if key == nil || !requests.contains(where: { $0.key == key }) {
+            requests.append(Request(name: name, unknown: unknown, unparsed: unparsed, key: key, action: action))
+        }
         #if os(macOS)
         HandoffRouter.shared.open(.controls) // the main window, where it's asked
         #endif
@@ -80,6 +85,7 @@ private struct FlashingGuard: ViewModifier {
         let name: String
         var unknown = false
         var unparsed = false
+        var key: String? // as for FlashingRequests.Request
         let action: () -> Void
     }
 
@@ -93,6 +99,8 @@ private struct FlashingGuard: ViewModifier {
     @State private var waiting: [Pending] = []
 
     private func ask(_ p: Pending) {
+        // The same preset asked about already, and not yet answered: once is enough.
+        if let key = p.key, pending?.key == key || waiting.contains(where: { $0.key == key }) { return }
         if pending == nil { pending = p } else { waiting.append(p) }
     }
 
@@ -127,7 +135,7 @@ private struct FlashingGuard: ViewModifier {
                 let all = FlashingRequests.shared.requests
                 FlashingRequests.shared.requests = []
                 for r in all {
-                    if asks { ask(Pending(name: r.name, unknown: r.unknown, unparsed: r.unparsed, action: r.action)) } else { r.action() }
+                    if asks { ask(Pending(name: r.name, unknown: r.unknown, unparsed: r.unparsed, key: r.key, action: r.action)) } else { r.action() }
                 }
             }
             .alert(title(pending ?? shown),
@@ -201,7 +209,7 @@ extension Model {
             let scene = library.customSceneOf(preset.colour)
             // Once confirmed, through the shared runner: it waits for the bulb if need be (a quick
             // action that launched the app), and the status says why if it doesn't go.
-            FlashingRequests.shared.ask(preset.name, unknown: preset.colour.isStoredScene) { [self] in
+            FlashingRequests.shared.ask(preset.name, unknown: preset.colour.isStoredScene, key: preset.id.uuidString) { [self] in
                 // What was asked about: not a preset edited or deleted meanwhile.
                 guard unchanged(library.presets.first(where: { $0.id == preset.id }), asked: preset, scene: scene) else {
                     status = "“\(preset.name)” was changed or deleted while being asked about; start it again"

@@ -45,6 +45,11 @@ enum SharedStore {
     static let customScenesKey = "shared.customScenes"
     /// The controls' fade (trans, ms), if any, for widget actions that send themselves.
     static let controlsTransKey = "shared.controlsTrans"
+    /// A random token the Mac app keeps here, which its widgets' and controls' links to it carry
+    /// (setpilot://open-preset): only they can read it, so a link from anywhere else, without
+    /// it, is refused as other links are.
+    static let openTokenKey = "shared.openToken"
+    static var openToken: String? { defaults.string(forKey: openTokenKey) }
 
     static func save<T: Encodable>(_ value: T, _ key: String) {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }

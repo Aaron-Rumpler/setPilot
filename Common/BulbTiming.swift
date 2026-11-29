@@ -52,9 +52,11 @@ enum BulbReasons {
     /// A scene that flashes, where it can't be asked about (while the question is on). `fromWatch`:
     /// asked for on the watch (judged on the iPhone, which words it for the watch: a watch too old
     /// to ask gets this). `unknown`: one that can't be judged (stored on the bulb), so it may.
+    /// With no name (an inline scene setPilot doesn't know), it's said without one.
     static func flashes(_ name: String, fromWatch: Bool = false, unknown: Bool = false) -> String {
         let what = unknown ? "may flash quickly (setPilot can't tell how fast it changes the light)" : "flashes quickly"
-        return "“\(name)” \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
+        let scene = name.isEmpty ? "That scene" : "“\(name)”"
+        return "\(scene) \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
     }
 
     /// One of the bulb's stored scenes (Custom Mode 1–10), where it can't be asked about: it can't

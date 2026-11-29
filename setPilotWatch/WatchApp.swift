@@ -46,6 +46,7 @@ struct PresetsView: View {
     /// while it closes.
     @State private var asking: PhoneLink.Question?
     @State private var shown: PhoneLink.Question?
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         NavigationStack {
@@ -150,11 +151,16 @@ struct PresetsView: View {
         // about here, as the iPhone asks, before it's sent again to play. One at a time.
         .onChange(of: link.questions.map(\.id), initial: true) { askNext() }
         .onChange(of: asking == nil) { askNext() }
+        // Not shown while the app's inactive or another sheet or dialog is up: one being asked
+        // then is put back, rather than left set where it can't be answered (which would hold up
+        // every one after it).
+        .onChange(of: phase) { _, now in if now == .active { askNext() } else { putBack() } }
+        .onChange(of: link.presentations > 0) { _, held in if held { putBack() } else { askNext() } }
         .alert(title(asking ?? shown),
                isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                presenting: asking) { q in
             Button("Play") { link.play(q) }
-            Button("Play and Don't Ask Again") { link.play(q, stopAsking: true) }
+            Button("Play, and Don't Ask Again") { link.play(q, stopAsking: true) }
             Button("Cancel", role: .cancel) {}
         } message: { q in
             Text(Flashing.questionMessage(unknown: q.question.unknown))
@@ -166,14 +172,23 @@ struct PresetsView: View {
         return Flashing.questionTitle(q.question.name, unknown: q.question.unknown)
     }
 
-    /// The next question waiting, once the one before has gone.
+    /// The next question waiting, once the one before has gone, while one can be shown.
     private func askNext() {
-        guard asking == nil, !link.questions.isEmpty else { return }
+        guard asking == nil, canAsk, !link.questions.isEmpty else { return }
         Task { @MainActor in // once the alert before has gone
-            guard asking == nil, let next = link.nextQuestion() else { return }
+            guard asking == nil, canAsk, let next = link.nextQuestion() else { return }
             shown = next
             asking = next
         }
+    }
+
+    private var canAsk: Bool { phase == .active && link.presentations == 0 }
+
+    /// The question being asked, put back to be asked again once it can be.
+    private func putBack() {
+        guard let q = asking else { return }
+        asking = nil
+        link.putBack(q)
     }
 
     /// The swatch in words, for VoiceOver ("warm white"), or the scene's name.
@@ -482,6 +497,7 @@ struct PresetEditView: View {
                 dismiss()
             }
         }
+        .holdingQuestions(confirmingUpdate || confirmingDelete)
     }
 }
 
@@ -556,5 +572,31 @@ struct WatchDeviceInfoView: View {
             requested = true
             link.readDeviceInfo()
         }
+    }
+}
+
+extension View {
+    /// While `presenting` (a sheet or dialog of this view's), the question about flashing light
+    /// waits (PhoneLink.presentations): it can't be shown over it.
+    func holdingQuestions(_ presenting: Bool) -> some View {
+        modifier(HoldingQuestions(presenting: presenting))
+    }
+}
+
+private struct HoldingQuestions: ViewModifier {
+    let presenting: Bool
+    /// Counted in PhoneLink.presentations: once, and taken off again if the view goes first.
+    @State private var counted = false
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: presenting, initial: true) { _, now in count(now) }
+            .onDisappear { count(false) }
+    }
+
+    private func count(_ on: Bool) {
+        guard on != counted else { return }
+        counted = on
+        PhoneLink.shared.presentations += on ? 1 : -1
     }
 }

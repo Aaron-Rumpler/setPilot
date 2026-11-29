@@ -255,13 +255,10 @@ final class PhoneRelay: NSObject {
                     return .scripted(ScriptResult(state: Scripting.state(of: model), error: Scripting.changedSinceAsked(asked.name)))
                 }
             } else if Flashing.asks, model.flashes(change.colour) {
-                let name = scene?.name ?? ""
-                // BulbReasons quotes the name, so with none it's said without one.
-                let message = name.isEmpty
-                    ? "That scene flashes quickly, so it's only started in setPilot on your iPhone, which asks first (or turn off “Ask Before Playing It” in setPilot's Settings)."
-                    : BulbReasons.flashes(name, fromWatch: true)
+                let name = scene?.name ?? "" // (none: said without one)
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name))))
+                                              error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: true),
+                                                                 question: FlashingQuestion(name: name))))
             }
             guard model.send(change) else {
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
@@ -277,9 +274,9 @@ final class PhoneRelay: NSObject {
             // there asks first). With the question off, it plays again.
             let custom = model.sceneId == Scenes.inlineCustom ? model.customSceneId.flatMap(model.library.customScene) : nil
             let skipped: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
-                "“\(Scenes.name(model.sceneId))” is stored on the bulb and may flash quickly, so it wasn't started again (choose it to be asked first)"
+                "“\(Scenes.name(model.sceneId))” is stored on the bulb and may flash quickly, so it wasn't started again (choose it in Scenes to be asked first, or start it in setPilot on your iPhone)"
             } else if let custom, Flashing.asks, model.flashes(custom) {
-                "“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes to be asked first)"
+                "“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes to be asked first, or in setPilot on your iPhone)"
             } else {
                 nil
             }

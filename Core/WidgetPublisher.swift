@@ -26,6 +26,8 @@ final class WidgetPublisher {
         // known meanwhile, and as it is again once awake. So it needn't be re-stamped often while
         // the Mac's awake (LightSnapshot.trustedFor is longer here), which saves reloads.
         let workspace = NSWorkspace.shared.notificationCenter
+        // For the widgets' links to the app (SharedStore.openTokenKey): made once.
+        if SharedStore.openToken == nil { SharedStore.defaults.set(UUID().uuidString, forKey: SharedStore.openTokenKey) }
         workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 WidgetPublisher.shared.wakeWait?.cancel()
@@ -178,8 +180,11 @@ final class WidgetPublisher {
     }
 
     /// The Mac app is quitting: nothing keeps the state current once it's gone, so the widgets and
-    /// controls show it as not known (until one of them hears from the bulb itself).
+    /// controls show it as not known (until one of them hears from the bulb itself). The bulb's
+    /// stored scenes are listed as asked about whatever the setting: it may be turned on on
+    /// another device meanwhile, which reaches this Mac only once the app runs again.
     func appTerminating() {
+        publishLibrary(storedAlways: true)
         publishUnknown()
     }
 
@@ -235,7 +240,9 @@ final class WidgetPublisher {
     }
 
     /// The presets, each with its setPilot ready to send.
-    func publishLibrary() {
+    /// `storedAlways`: the bulb's stored scenes listed as asked about even with the question off
+    /// (the Mac app quitting).
+    func publishLibrary(storedAlways: Bool = false) {
         guard let model else { return }
         SharedStore.save(model.library.presets, SharedStore.presetsKey)
         SharedStore.save(model.library.summaries, SharedStore.customScenesKey) // for custom scene swatches
@@ -251,7 +258,7 @@ final class WidgetPublisher {
         // which asks first (a widget can't). Ones that flash, and those of the bulb's stored scenes,
         // which may (they can't be judged). With the question off, every one plays.
         publishedAsks = Flashing.asks
-        let stored = publishedAsks ? model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString) : []
+        let stored = publishedAsks || storedAlways ? model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString) : []
         // At the fastest speed: the widgets' requests carry no speed, so it plays at the bulb's.
         let flashing = publishedAsks
             ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []

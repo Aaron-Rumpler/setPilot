@@ -332,8 +332,9 @@ struct WatchComposeView: View {
             scene = .builtin(s.sceneId)
         }
         // A scene that can't be sent (Rhythm, a deleted custom scene): Colour starts off, so a
-        // brightness change leaves it playing (as on the iPhone).
-        let sendable = s.mode != .scene || Scenes.isKnown(s.sceneId)
+        // brightness change leaves it playing (as on the iPhone). One stored on the bulb too: it
+        // can be sent, but sending it again asks first (it may flash) or restarts it.
+        let sendable = s.mode != .scene || Scenes.isBuiltIn(s.sceneId)
             || (s.customScene.map { id in link.scenes.contains { $0.id == id } } ?? false)
         includeColour = sendable
         kind = s.mode.choice

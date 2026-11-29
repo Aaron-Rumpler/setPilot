@@ -182,6 +182,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CloudLibrary.shared.offer(metadata)
         HandoffRouter.shared.open(.controls) // the main window, where it's asked
     }
+
+    /// A silent push. The Control zone's (the account's library changed on another device) has
+    /// CloudLibrary look again; the sync engine's own are nothing to do here.
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        let info = userInfo as [AnyHashable: Any]
+        Task { @MainActor in _ = await CloudLibrary.shared.remoteNotification(info) }
+    }
     #endif
 
     /// setpilot:// links (Core/URLCommands.swift).
@@ -189,7 +196,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             for url in urls {
                 if let id = Self.widgetPreset(url) {
-                    do { try await openPreset(id) } catch { Shared.model.status = error.localizedDescription }
+                    do {
+                        try await openPreset(id)
+                    } catch let error as WizIntentError {
+                        Shared.model.status = String(localized: error.localizedStringResource) // (not a LocalizedError)
+                    } catch {
+                        Shared.model.status = error.localizedDescription
+                    }
                 } else {
                     await URLCommands.handle(url, model: Shared.model)
                 }
@@ -199,10 +212,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A widget's or control's preset that the app asks about first (WidgetShared's
     /// OpenPresetWidgetIntent: the Mac's run in their extension, which opens the app with this
-    /// link): asked about here, as from Spotlight, not refused as other links are.
+    /// link): asked about here, as from Spotlight, not refused as other links are. Only with the
+    /// App Group's token (SharedStore.openTokenKey): without it, it's any link, refused as others are.
     private static func widgetPreset(_ url: URL) -> UUID? {
         guard url.scheme?.lowercased() == "setpilot", url.host()?.lowercased() == "open-preset" else { return nil }
-        return URLCommands.queryItems(url).first { $0.name == "id" }?.value.flatMap(UUID.init(uuidString:))
+        let items = URLCommands.queryItems(url)
+        guard let token = SharedStore.openToken, items.first(where: { $0.name == "token" })?.value == token else { return nil }
+        return items.first { $0.name == "id" }?.value.flatMap(UUID.init(uuidString:))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

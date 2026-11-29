@@ -30,15 +30,16 @@ struct SetPilotMobileApp: App {
             case .power(let on): .power(on)
             case .dimDelta(let delta): .adjustBrightness(delta)
             }
-            // A tap by a person, which can't be asked about here: a preset the app asks about first
-            // opens the app instead (OpenPresetWidgetIntent, below), so the runner refuses one only
-            // if it became one since the widget was drawn (judged once it knows the bulb's speed:
-            // an app the tap woke hasn't read the light yet).
+            // A tap by a person, which can't be asked about here: a widget's preset the app asks
+            // about first opens the app instead (OpenPresetWidgetIntent, below), so the runner
+            // refuses one from a widget only if it became one since it was drawn, and one from the
+            // Preset control always (judged once it knows the bulb's speed: an app the tap woke
+            // hasn't read the light yet).
             let result = await Scripting.run(script, on: Shared.model)
             if let error = result.error { throw WidgetError(localizedStringResource: "\(error.message)") }
         }
-        // A widget's or control's preset that's asked about first: the tap opened the app, which
-        // asks, as for Spotlight (Core/Spotlight.swift).
+        // A widget's preset that's asked about first: the tap opened the app, which asks, as for
+        // Spotlight (Core/Spotlight.swift).
         WidgetPerformer.opener = { id in try await openPreset(id) }
         // Shortcuts' and Siri's presets, from the library itself (there may be no App Group).
         WidgetPerformer.library = { Shared.model.library.presets }
@@ -73,6 +74,15 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
         #endif
         return true
     }
+
+    #if WIZ_ICLOUD
+    /// A silent push. The Control zone's (the account's library changed on another device) has
+    /// CloudLibrary look again; the sync engine's own are nothing to do here.
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await CloudLibrary.shared.remoteNotification(userInfo) ? .newData : .noData
+    }
+    #endif
 
     /// The scene's delegate takes the Home Screen quick actions (QuickActions.swift).
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,

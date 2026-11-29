@@ -118,6 +118,7 @@ struct ValueEditor: View {
         .sheet(isPresented: $typing) {
             NumberPad(title: label, range: range, unit: unit, initial: value) { set($0) }
         }
+        .holdingQuestions(typing)
     }
 
     private var coarse: Double { Stepping.coarse(for: range) }
