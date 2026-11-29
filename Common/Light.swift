@@ -394,7 +394,7 @@ struct Preset: Codable, Hashable, Identifiable, Sendable {
     var colour: LightColour
     var dimming: Int
     /// Starred: the presets the watch's main screen, the quick actions, the Dock and menu bar,
-    /// and the Presets widget (with none chosen) show. Optional so older files still read.
+    /// and the Presets widget (with none chosen) show. None in a shared preset (left out of its JSON).
     var favourite: Bool? = nil
 
     var isFavourite: Bool { favourite == true }
@@ -525,15 +525,14 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             (self.level, self.hold, self.fade) = (level, hold, fade)
         }
 
-        // Steps saved before jitter existed have no jitter keys. The numbers are kept to
-        // ItemLimits (hold and fade only to 0 or more), and a jitter that isn't one of the lists
-        // is none (as jitterByte sends it).
+        // As synthesised, with the numbers kept to ItemLimits (hold and fade only to 0 or more),
+        // and a jitter that isn't one of the lists is none (as jitterByte sends it).
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let ch = ItemLimits.channel
             id = try c.decode(UUID.self, forKey: .id)
             useTemp = try c.decode(Bool.self, forKey: .useTemp)
-            dark = try c.decodeIfPresent(Bool.self, forKey: .dark) ?? false
+            dark = try c.decode(Bool.self, forKey: .dark)
             r = ch.clamp(try c.decode(Int.self, forKey: .r))
             g = ch.clamp(try c.decode(Int.self, forKey: .g))
             b = ch.clamp(try c.decode(Int.self, forKey: .b))
@@ -543,9 +542,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             level = ItemLimits.percent.clamp(try c.decode(Int.self, forKey: .level))
             hold = max(try c.decode(Int.self, forKey: .hold), 0)
             fade = max(try c.decode(Int.self, forKey: .fade), 0)
-            let holdJitter = try c.decodeIfPresent(Int.self, forKey: .holdJitter) ?? 0
-            let fadeJitter = try c.decodeIfPresent(Int.self, forKey: .fadeJitter) ?? 0
-            let jitterChance = try c.decodeIfPresent(Int.self, forKey: .jitterChance) ?? 100
+            let holdJitter = try c.decode(Int.self, forKey: .holdJitter)
+            let fadeJitter = try c.decode(Int.self, forKey: .fadeJitter)
+            let jitterChance = try c.decode(Int.self, forKey: .jitterChance)
             self.holdJitter = Self.holdJitters.contains(holdJitter) ? holdJitter : 0
             self.fadeJitter = Self.fadeJitters.contains(fadeJitter) ? fadeJitter : 0
             self.jitterChance = Self.jitterChances.contains(jitterChance) ? jitterChance : 100
@@ -556,15 +555,14 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         (self.id, self.name, self.steps, self.startStep, self.timing) = (id, name, steps, startStep, timing)
     }
 
-    // Scenes saved before these existed have no startStep or timing. The start is one of the
-    // steps (as elm sends it).
+    // As synthesised, with the start one of the steps (as elm sends it).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         steps = try c.decode([Step].self, forKey: .steps)
-        startStep = (0...max(steps.count - 1, 0)).clamp(try c.decodeIfPresent(Int.self, forKey: .startStep) ?? 0)
-        timing = try c.decodeIfPresent(Timing.self, forKey: .timing) ?? .steps
+        startStep = (0...max(steps.count - 1, 0)).clamp(try c.decode(Int.self, forKey: .startStep))
+        timing = try c.decode(Timing.self, forKey: .timing)
     }
 
     static func new(name: String) -> CustomScene {

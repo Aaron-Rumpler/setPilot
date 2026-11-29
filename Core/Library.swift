@@ -39,8 +39,6 @@ final class Library {
         extras = loaded.extras
         unparsed = loaded.unparsed
         rawScales = loaded.rawScales
-        changedAtLoad = loaded.changed
-        syncWithCloud()
         // Which scale is in use syncs as a setting (CloudSync).
         NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil, queue: .main) { [weak self] note in
             guard (note.object as? [String])?.contains(Self.activeCCTScaleKey) == true else { return }
@@ -99,18 +97,6 @@ final class Library {
         var extras: [String: [String: Extra]] = [:]
         var unparsed: [String: Set<String>] = [:]
         var rawScales: [String: Any] = [:]
-        var changed: [String: Data] = [:]
-    }
-
-    /// Items read differently from how they were stored (an earlier build's, with a number now
-    /// kept in range), by ID, with what was stored. CloudLibrary takes them once at its start, so
-    /// the same content isn't taken for an edit made here (`takeChangedAtLoad`).
-    @ObservationIgnored private var changedAtLoad: [String: Data] = [:]
-
-    /// The items read differently from how they were stored (see `changedAtLoad`), once.
-    func takeChangedAtLoad() -> [String: Data] {
-        defer { changedAtLoad = [:] }
-        return changedAtLoad
     }
 
     /// Where a list's items are kept aside while its stored data can't take them: all of them
@@ -230,30 +216,6 @@ final class Library {
               let out = try? JSONSerialization.data(withJSONObject: top, options: options) else { return data }
         return out
     }
-
-    /// Builds before item-by-item sync kept each list whole in iCloud key-value storage: take
-    /// anything there that isn't here yet, once, so it goes up with the first sync.
-    private func syncWithCloud() {
-        guard CloudSync.isEnabled, !UserDefaults.standard.bool(forKey: Self.migratedKey) else { return }
-        UserDefaults.standard.set(true, forKey: Self.migratedKey)
-        let decoder = JSONDecoder()
-        if let d = CloudSync.legacyValue(Self.presetsKey), let v = try? decoder.decode([Preset].self, from: d) {
-            let have = Set(presets.map(\.id))
-            presets += v.filter { !have.contains($0.id) }
-        }
-        if let d = CloudSync.legacyValue(Self.customScenesKey), let v = try? decoder.decode([CustomScene].self, from: d) {
-            let have = Set(customScenes.map(\.id))
-            customScenes += v.filter { !have.contains($0.id) }
-        }
-        if let d = CloudSync.legacyValue(Self.cctScalesKey), let v = try? decoder.decode([String: [CCTScale]].self, from: d) {
-            for (mac, list) in v {
-                let have = Set((cctScales[mac] ?? []).map(\.id))
-                let new = list.filter { !have.contains($0.id) }
-                if !new.isEmpty { cctScales[mac, default: []] += new }
-            }
-        }
-    }
-    private static let migratedKey = "cloudKeyValueLibraryTaken"
 
     /// Applies a change from iCloud (CloudLibrary), which isn't sent back.
     func takeFromCloud(_ change: (Library) -> Void) {
@@ -457,16 +419,7 @@ final class Library {
             if JSONSerialization.isValidJSONObject(element), let d = try? JSONSerialization.data(withJSONObject: element),
                let v = try? decoder.decode(T.self, from: d) {
                 list.append(v)
-                if let id = id(of: element) {
-                    let more = unknownFields(element, of: v)
-                    if let more { loaded.extras[id] = more }
-                    // As it'll be saved and synced (with a newer build's fields put back): not as stored.
-                    if let mine = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(v)),
-                       let back = try? JSONSerialization.data(withJSONObject: more.map { adding($0, to: mine) } ?? mine, options: .sortedKeys),
-                       JSONCanon.canonical(back) != JSONCanon.canonical(d) {
-                        loaded.changed[id] = d
-                    }
-                }
+                if let id = id(of: element), let more = unknownFields(element, of: v) { loaded.extras[id] = more }
             } else {
                 rest.append(Unread(index: i, json: element, id: id(of: element), mac: mac))
             }
@@ -479,8 +432,7 @@ final class Library {
     private static func keepUnparsed(_ data: Data, _ key: String) {
         let aside = key + "Unreadable"
         let defaults = UserDefaults.standard
-        // (Earlier builds kept one copy, as data.)
-        var copies = defaults.array(forKey: aside) as? [Data] ?? defaults.data(forKey: aside).map { [$0] } ?? []
+        var copies = defaults.array(forKey: aside) as? [Data] ?? []
         guard !copies.contains(data) else { return }
         copies.append(data)
         defaults.set(copies, forKey: aside)

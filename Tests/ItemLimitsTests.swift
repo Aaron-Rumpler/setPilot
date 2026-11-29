@@ -112,8 +112,6 @@ final class ItemLimitsTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(CustomScene.self, from: json(scene)).startStep, 1)
         scene["startStep"] = -4
         XCTAssertEqual(try JSONDecoder().decode(CustomScene.self, from: json(scene)).startStep, 0)
-        scene["startStep"] = nil
-        XCTAssertEqual(try JSONDecoder().decode(CustomScene.self, from: json(scene)).startStep, 0)
     }
 
     func testScaleFromAFileWithHugeNumbers() throws {

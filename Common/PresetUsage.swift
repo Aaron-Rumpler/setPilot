@@ -16,25 +16,6 @@ enum PresetUsage {
         var key: String
         var at: Date
 
-        init(key: String, at: Date) {
-            self.key = key
-            self.at = at
-        }
-
-        // Earlier builds kept only presets, as `id`.
-        private enum CodingKeys: String, CodingKey { case key, id, at }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            at = try c.decode(Date.self, forKey: .at)
-            key = try c.decodeIfPresent(String.self, forKey: .key) ?? c.decode(UUID.self, forKey: .id).uuidString
-        }
-
-        func encode(to encoder: Encoder) throws {
-            var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(key, forKey: .key)
-            try c.encode(at, forKey: .at)
-        }
     }
 
     static let key = "presetUsage"

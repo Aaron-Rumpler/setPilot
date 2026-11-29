@@ -43,8 +43,6 @@ enum SharedStore {
     /// known): with it off, a preset is listed only as the Mac app quits.
     static let asksKey = "shared.asks"
     static let addressKey = "shared.address"
-    /// Where builds before the Keychain kept the chosen bulb's signing key (removed at launch).
-    static let signingKeyKey = "shared.signingKey"
     static let customScenesKey = "shared.customScenes"
     /// The controls' fade (trans, ms), if any, for widget actions that send themselves.
     static let controlsTransKey = "shared.controlsTrans"

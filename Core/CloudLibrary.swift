@@ -82,7 +82,7 @@ final class CloudLibrary {
         /// read isn't taken for deleted when it's missing here (undecodedHere).
         var mac: String? = nil
         /// iCloud's time for the version in `systemFields` (kept apart: decoding those is slow).
-        /// None: not known (kept by an earlier build).
+        /// None: not in iCloud (or to be saved afresh).
         var serverModified: Date? = nil
     }
 
@@ -153,11 +153,6 @@ final class CloudLibrary {
         /// was synced here and isn't in iCloud now is still to go here (pruneIfDue). Kept over a
         /// relaunch, which fetches from scratch again.
         var pruneDue: Bool?
-    }
-
-    /// What a development build kept, of its household: dropped (households hadn't shipped).
-    private struct Legacy: Decodable {
-        var shared: SharedZone?
     }
 
     // The account's state and what goes with it, in HouseholdPlan (Common), which decides what's
@@ -274,14 +269,7 @@ final class CloudLibrary {
         #if WIZ_ICLOUD
         guard engine == nil else { return }
         self.model = model
-        if let data = try? Data(contentsOf: Self.fileURL), let s = try? JSONDecoder().decode(Saved.self, from: data) {
-            saved = s
-            // A development build's, in a household as those kept it: dropped, and found again
-            // from the account's state.
-            if s.base == nil, (try? JSONDecoder().decode(Legacy.self, from: data))?.shared != nil { saved = Saved() }
-        }
-        // Synced before households (the account's first own library): that's where it is.
-        if saved.base == nil, saved.seeded || !saved.meta.isEmpty { saved.base = Base(home: .own(Self.firstZone), epoch: 1) }
+        if let data = try? Data(contentsOf: Self.fileURL), let s = try? JSONDecoder().decode(Saved.self, from: data) { saved = s }
         // A switch of library the app quit part way through: what it doesn't keep goes now.
         if let adding = saved.finishSwitch {
             cutDownHere(adding: adding)
@@ -291,7 +279,6 @@ final class CloudLibrary {
         // A fetch from scratch whose deletions weren't worked out before the app quit: from
         // scratch again (what's unsent is queued again from `meta` once the state's read).
         if saved.pruneDue == true { saved.state = nil }
-        noteChangedAtLoad()
         makeEngine()
         holdSends()
         noteScalesSeen()
@@ -307,36 +294,6 @@ final class CloudLibrary {
         Task { await reconcile() }
         #endif
     }
-
-    #if WIZ_ICLOUD
-    /// Items the library read differently from how they were stored (an earlier build's, with a
-    /// number now kept in range): the same content as was synced, so noted as this build encodes
-    /// it, as taken items are (apply), not as edits here with a new time.
-    private func noteChangedAtLoad() {
-        guard let model else { return }
-        let stored = model.library.takeChangedAtLoad()
-        guard !stored.isEmpty else { return }
-        var noted = false
-        for kind in [Kind.preset, .customScene, .cctScale] {
-            for (id, item) in current(kind) {
-                guard let data = stored[id] else { continue }
-                let name = Self.recordName(kind, id)
-                let was = Self.hash(kind, Item(data: data, order: item.order, mac: item.mac))
-                let hash = Self.hash(kind, item)
-                guard was != hash else { continue }
-                if saved.meta[name]?.hash == was {
-                    saved.meta[name]?.hash = hash
-                    noted = true
-                }
-                if let stamp = saved.held?[name], stamp.hash == was {
-                    saved.held?[name] = ChangeStamp(hash: hash, at: stamp.at)
-                    noted = true
-                }
-            }
-        }
-        if noted { persist() }
-    }
-    #endif
 
     /// The library or the bulb names changed here (not from iCloud).
     func localChanged(_ kind: Kind) {
@@ -362,17 +319,11 @@ final class CloudLibrary {
             let hash = Self.hash(kind, item)
             // Held (asked about): still held, as of now if it's changed.
             if let was = held?[name] {
-                if was.hash != hash {
-                    // (Kept by an earlier build in its form: the same content, its time kept.)
-                    let at = was.hash == Self.oldHash(item) ? was.at : .now
-                    held?[name] = ChangeStamp(hash: hash, at: at)
-                }
+                if was.hash != hash { held?[name] = ChangeStamp(hash: hash, at: .now) }
                 continue
             }
             if var meta = saved.meta[name] {
                 if meta.mac != item.mac { meta.mac = item.mac; saved.meta[name] = meta }
-                // (Kept by an earlier build in its form: not an edit here, only noted in this one's.)
-                if meta.hash != hash, meta.hash == Self.oldHash(item) { meta.hash = hash; saved.meta[name] = meta }
                 guard meta.hash != hash || meta.order != item.order else { continue }
                 if meta.hash != hash { meta.hash = hash; meta.modified = .now }
                 if meta.order != item.order { meta.order = item.order; meta.orderModified = .now }
@@ -1133,8 +1084,7 @@ final class CloudLibrary {
             persist()
         }
         // The last library's items still to be brought three days on: taken as brought.
-        if let mark = HouseholdPlan.overdueMark(state, base: saved.base, seeding: saved.seeding,
-                                                savedAt: read.record?.modificationDate, now: .now) {
+        if let mark = HouseholdPlan.overdueMark(state, base: saved.base, seeding: saved.seeding, now: .now) {
             let marked = await markSeeded(epoch: state.epoch, asOf: mark.asOf, late: mark.late, changes: changes)
             guard accountChanges == changes, saved.switchPending != true else { return false }
             if let now = marked.wrote {
@@ -1257,10 +1207,6 @@ final class CloudLibrary {
         }
     }
 
-    private static func serverDate(_ meta: Meta) -> Date? {
-        meta.serverModified ?? meta.systemFields.flatMap(Self.record(fromSystemFields:))?.modificationDate
-    }
-
     /// The account's state is a newer setPilot's (this build can't read it): not written over,
     /// and nothing's sent until this one's updated.
     private func needsUpdate() {
@@ -1304,17 +1250,12 @@ final class CloudLibrary {
                 let name = Self.recordName(kind, id)
                 items[name] = (kind, id, item)
                 var entry = HouseholdPlan.Here(order: item.order, held: saved.held?[name]?.at)
-                if entry.held == nil, known, var meta = saved.meta[name] {
+                if entry.held == nil, known, let meta = saved.meta[name] {
                     let hash = Self.hash(kind, item)
-                    // (Kept by an earlier build in its form: the same content, noted in this one's.)
-                    if meta.hash != hash, meta.hash == Self.oldHash(item) {
-                        meta.hash = hash
-                        saved.meta[name]?.hash = hash
-                    }
-                    // (iCloud's time only with a cut-off: decoding it can be slow.)
+                    // (iCloud's time only with a cut-off.)
                     entry.synced = HouseholdPlan.Synced(edited: meta.hash != hash, order: meta.order, modified: meta.modified,
                                                         orderModified: meta.orderModified, unsent: meta.unsent,
-                                                        serverModified: late == nil ? nil : Self.serverDate(meta))
+                                                        serverModified: late == nil ? nil : meta.serverModified)
                 }
                 here[name] = entry
             }
@@ -2006,14 +1947,6 @@ final class CloudLibrary {
         // (Bulb names and signing keys are plain strings, not JSON: "2" and "2.0" are two names.)
         let raw = kind == .bulbName || kind == .signingKey
         var data = raw ? item.data : JSONCanon.canonical(item.data)
-        data.append(Data((item.mac ?? "").utf8))
-        return Data(SHA256.hash(data: data))
-    }
-
-    /// The hash as earlier builds kept it (of the bytes as encoded): one still stored is
-    /// unchanged content, not an edit here, and is replaced by `hash`.
-    private static func oldHash(_ item: Item) -> Data {
-        var data = item.data
         data.append(Data((item.mac ?? "").utf8))
         return Data(SHA256.hash(data: data))
     }

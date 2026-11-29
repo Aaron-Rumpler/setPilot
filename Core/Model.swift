@@ -405,14 +405,6 @@ final class Model {
     }()
 
     init() {
-        // Bulb names sync through iCloud too (in builds with it), keyed by MAC. Older builds kept
-        // them whole in key-value storage: take any not here yet, once.
-        if CloudSync.isEnabled, !UserDefaults.standard.bool(forKey: "cloudKeyValueNamesTaken") {
-            UserDefaults.standard.set(true, forKey: "cloudKeyValueNamesTaken")
-            if let d = CloudSync.legacyValue(Self.namesKey), let v = try? JSONDecoder().decode([String: String].self, from: d) {
-                names.merge(v) { mine, _ in mine }
-            }
-        }
         bulb.onReply = { [weak self] in self?.handleReply($0) }
         bulb.onSent = { [weak self] method, text in
             guard let self else { return }
@@ -793,28 +785,10 @@ final class Model {
 
     // MARK: Signing
 
-    static let signingKeysKey = "signingKeys"
-
-    /// From the Keychain; builds before kept them in the user defaults, which are moved over once.
-    private static func loadSigningKeys() -> [String: String] {
-        var keys = SigningKeyStore.all()
-        if let old = UserDefaults.standard.dictionary(forKey: signingKeysKey) as? [String: String] {
-            var kept = true
-            for (mac, key) in old where keys[mac] == nil {
-                kept = SigningKeyStore.set(key, for: mac) && kept
-                keys[mac] = key
-            }
-            // Only once they're all in the Keychain: otherwise they'd be lost at the next launch.
-            if kept { UserDefaults.standard.removeObject(forKey: signingKeysKey) }
-        }
-        SharedStore.defaults.removeObject(forKey: SharedStore.signingKeyKey) // the widgets' old copy
-        return keys
-    }
-
     /// Signing keys for bulbs whose firmware wants signed requests, keyed by lower-case MAC: the
     /// home's udp_signing_key, as 32 hex digits. Synced through iCloud, in records' encrypted fields
     /// (CloudLibrary), in builds with it.
-    var signingKeys: [String: String] = Model.loadSigningKeys() {
+    var signingKeys: [String: String] = SigningKeyStore.all() {
         didSet {
             // In the Keychain: each one that changed or went.
             for (mac, key) in signingKeys where oldValue[mac] != key { SigningKeyStore.set(key, for: mac) }

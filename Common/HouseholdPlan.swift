@@ -59,12 +59,12 @@ enum HouseholdPlan {
         /// chose this, and no other did, even if its reply was lost.
         var writer: UUID? = nil
         /// When this join or leave was chosen (that device's clock): items still not brought a
-        /// while after are taken as brought (seedingOverdue). None: an earlier build's, which
-        /// doesn't keep it; the record's save time is used then.
+        /// while after are taken as brought (seedingOverdue). None: the first state, which has
+        /// nothing to bring.
         var changedAt: Date? = nil
         /// What setPilot wrote it (`current`): a newer one's isn't written over by an older
-        /// build, which would drop what it doesn't know of. (None: the first.)
-        var format: Int? = State.current
+        /// build, which would drop what it doesn't know of.
+        var format = State.current
 
         /// The format this build writes, and the newest it reads.
         static let current = 1
@@ -78,8 +78,8 @@ enum HouseholdPlan {
         var household: Zone
         var addMine: Bool
         var epoch: Int
-        /// Written as the account's state's `writer`. (None: noted by an earlier build.)
-        var id: UUID? = UUID()
+        /// Written as the account's state's `writer`.
+        var id = UUID()
     }
 
     /// A leave under way, over the account's state at `epoch`.
@@ -112,7 +112,7 @@ enum HouseholdPlan {
     /// A newer format than this build's is unreadable, though it decodes (its new fields
     /// ignored): written over, they'd be lost. So nothing's done until this build is updated.
     static func readable(_ state: State) -> Bool {
-        (state.format ?? 1) <= State.current
+        state.format <= State.current
     }
 
     /// The state written when there's none yet (or iCloud's data was deleted): where this
@@ -218,7 +218,7 @@ enum HouseholdPlan {
 
     static func joinStep(_ intent: JoinIntent, state: State, zones: [Zone]) -> JoinStep {
         if state.epoch == intent.epoch, zones.contains(intent.household) { return .commit }
-        if let id = intent.id, state.writer == id { return .chosen }
+        if state.writer == intent.id { return .chosen }
         if state.epoch == intent.epoch { return .notListed }
         guard state.home != .household(intent.household) else { return .joinedElsewhere }
         let beingLeft = leaving(state).contains(intent.household)
@@ -235,11 +235,9 @@ enum HouseholdPlan {
     /// How long the last library's items may take to be brought before they're taken as brought.
     static let seedingDeadline: TimeInterval = 3 * 24 * 60 * 60
 
-    /// The last library's items are still to be brought, past the deadline from the join or
-    /// leave (an earlier build's has no time of its own: `savedAt`, when the record was saved,
-    /// which for a state still to be brought is when that was written).
-    static func seedingOverdue(_ state: State, savedAt: Date?, now: Date) -> Bool {
-        guard state.carry, !state.seeded, let at = state.changedAt ?? savedAt else { return false }
+    /// The last library's items are still to be brought, past the deadline from the join or leave.
+    static func seedingOverdue(_ state: State, now: Date) -> Bool {
+        guard state.carry, !state.seeded, let at = state.changedAt else { return false }
         return at < now.addingTimeInterval(-seedingDeadline)
     }
 
@@ -257,9 +255,9 @@ enum HouseholdPlan {
     /// some not sent yet (they go to the new library, and don't need the old one: iCloud full,
     /// say, mustn't keep the account in both for good). Any other says it as late, so those
     /// that come later still bring all of theirs. Nil: nothing to say.
-    static func overdueMark(_ state: State, base: Base?, seeding: Seeding?, savedAt: Date?, now: Date) -> Mark? {
+    static func overdueMark(_ state: State, base: Base?, seeding: Seeding?, now: Date) -> Mark? {
         let yetToFollow = base.map { $0.home == state.previous && $0.epoch == state.epoch - 1 } == true
-        guard state.carry, !state.seeded, !yetToFollow, seedingOverdue(state, savedAt: savedAt, now: now) else { return nil }
+        guard state.carry, !state.seeded, !yetToFollow, seedingOverdue(state, now: now) else { return nil }
         if let seeding, seeding.epoch == state.epoch { return Mark(asOf: seeding.asOf, late: false) }
         return Mark(asOf: state.prevAsOf, late: true)
     }

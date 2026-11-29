@@ -92,7 +92,7 @@ final class HouseholdPlanTests: XCTestCase {
         let (joined, _) = join(start, adding: true, from: at(first, 1), fetchedAsOf: t0)
         // While its items are still to be brought, an offline follower is exempt from the deadline:
         // it has them, and brings them all when it's back.
-        XCTAssertNil(Plan.overdueMark(joined, base: at(first, 1), seeding: nil, savedAt: nil, now: t0.addingTimeInterval(7 * day)))
+        XCTAssertNil(Plan.overdueMark(joined, base: at(first, 1), seeding: nil, now: t0.addingTimeInterval(7 * day)))
         XCTAssertEqual(Plan.follow(joined, base: at(first, 1), chooser: false, arrival: nil, fetchedAsOf: nil),
                        Plan.Follow(action: .merge, all: true, after: t0, seeding: Plan.Seeding(epoch: 2, asOf: nil)))
 
@@ -297,23 +297,18 @@ final class HouseholdPlanTests: XCTestCase {
     func testSeedingDeadline() throws {
         let left = try leave(inAlice, keep: true, from: at(.household(alice), 2), fetchedAsOf: t0)
         let soon = t0.addingTimeInterval(2 * day), late = t0.addingTimeInterval(3 * day + 60)
-        XCTAssertFalse(Plan.seedingOverdue(left, savedAt: nil, now: soon))
-        XCTAssertTrue(Plan.seedingOverdue(left, savedAt: nil, now: late))
-        // An earlier build's state has no time of its own: the record's.
-        var old = left
-        old.changedAt = nil
-        XCTAssertFalse(Plan.seedingOverdue(old, savedAt: nil, now: late))
-        XCTAssertTrue(Plan.seedingOverdue(old, savedAt: t0, now: late))
+        XCTAssertFalse(Plan.seedingOverdue(left, now: soon))
+        XCTAssertTrue(Plan.seedingOverdue(left, now: late))
 
         // Not before the deadline, and never by a device that has them and hasn't followed.
-        XCTAssertNil(Plan.overdueMark(left, base: at(copy, 3), seeding: nil, savedAt: nil, now: soon))
-        XCTAssertNil(Plan.overdueMark(left, base: at(.household(alice), 2), seeding: nil, savedAt: nil, now: late))
+        XCTAssertNil(Plan.overdueMark(left, base: at(copy, 3), seeding: nil, now: soon))
+        XCTAssertNil(Plan.overdueMark(left, base: at(.household(alice), 2), seeding: nil, now: late))
         // One bringing them says they're brought, as of its time (its saves may keep failing).
         let mine = t0.addingTimeInterval(-30)
-        XCTAssertEqual(Plan.overdueMark(left, base: at(copy, 3), seeding: Plan.Seeding(epoch: 3, asOf: mine), savedAt: nil, now: late),
+        XCTAssertEqual(Plan.overdueMark(left, base: at(copy, 3), seeding: Plan.Seeding(epoch: 3, asOf: mine), now: late),
                        Plan.Mark(asOf: mine, late: false))
         // Any other says it as late. (A Seeding of an earlier epoch is nothing.)
-        let mark = Plan.overdueMark(left, base: at(copy, 3), seeding: Plan.Seeding(epoch: 2, asOf: mine), savedAt: nil, now: late)
+        let mark = Plan.overdueMark(left, base: at(copy, 3), seeding: Plan.Seeding(epoch: 2, asOf: mine), now: late)
         XCTAssertEqual(mark, Plan.Mark(asOf: t0, late: true))
 
         let marked = try XCTUnwrap(Plan.marked(left, epoch: 3, asOf: mark?.asOf, late: true))
@@ -321,7 +316,7 @@ final class HouseholdPlanTests: XCTestCase {
         XCTAssertEqual(marked.seededLate, true)
         XCTAssertEqual(marked.left, [alice])
         XCTAssertTrue(Plan.mayTidy(marked))
-        XCTAssertNil(Plan.overdueMark(marked, base: at(copy, 3), seeding: nil, savedAt: nil, now: late))
+        XCTAssertNil(Plan.overdueMark(marked, base: at(copy, 3), seeding: nil, now: late))
 
         // The first device back that has them brings all of them, and rewrites the cut-off as its own.
         let back = t0.addingTimeInterval(-day)
@@ -352,7 +347,7 @@ final class HouseholdPlanTests: XCTestCase {
         let base = at(.household(alice), 2)
         let here = [
             "Preset.fetched": synced(server: t0),
-            "Preset.unknown": synced(server: nil), // kept by an earlier build: no time
+            "Preset.unknown": synced(server: nil), // to be saved afresh: no time
             "Preset.unsent": synced(unsent: true),
         ]
         func brought(_ asOf: Date?) -> Plan.State {
@@ -498,12 +493,6 @@ final class HouseholdPlanTests: XCTestCase {
         // ...unless the state's leaving it anyway (joined it, then left keeping a copy, still being brought).
         let leavingIt = Plan.State(epoch: 3, home: copy, previous: .household(alice), seeded: false)
         XCTAssertEqual(Plan.joinStep(intent, state: leavingIt, zones: [alice]), .wentElsewhere(leave: false, beingLeft: true))
-        // An earlier build's intent has no id: never taken for this device's own.
-        var anonymous = intent
-        anonymous.id = nil
-        var written = other
-        written.writer = nil
-        XCTAssertEqual(Plan.joinStep(anonymous, state: written, zones: [alice]), .joinedElsewhere)
     }
 
     // MARK: The state written again
@@ -545,18 +534,10 @@ final class HouseholdPlanTests: XCTestCase {
         let state = try JSONDecoder().decode(Plan.State.self, from: Data(json.utf8))
         XCTAssertEqual(state.home, copy)
         XCTAssertFalse(Plan.readable(state))
-
-        // The first build's, with none of the optional fields: read as the first format.
-        let early = #"{"epoch":2,"home":{"household":{"_0":{"zoneName":"Library","ownerName":"_alice"}}},"carry":false,"seeded":true,"discardEpoch":2,"left":[]}"#
-        let decoded = try JSONDecoder().decode(Plan.State.self, from: Data(early.utf8))
-        XCTAssertNil(decoded.format)
-        XCTAssertNil(decoded.writer)
-        XCTAssertEqual(decoded.home, .household(alice))
-        XCTAssertTrue(Plan.readable(decoded))
     }
 
-    /// Moved out of CloudLibrary, the state is still written as earlier builds wrote it.
-    func testStateEncodesAsBefore() throws {
+    /// The state's form, which every build reads (its `format` says when that changes).
+    func testStateEncoding() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         XCTAssertEqual(String(decoding: try encoder.encode(first), as: UTF8.self), #"{"own":{"_0":"Library"}}"#)

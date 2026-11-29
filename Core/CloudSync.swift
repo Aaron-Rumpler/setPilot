@@ -44,15 +44,6 @@ final class CloudSync {
     private var known: [String: NSObject] = [:]
     private var started = false
 
-    /// What builds before item-by-item sync kept in key-value storage under `key`, if anything.
-    static func legacyValue(_ key: String) -> Data? {
-        #if WIZ_ICLOUD
-        NSUbiquitousKeyValueStore.default.data(forKey: key)
-        #else
-        nil
-        #endif
-    }
-
     func start() {
         #if WIZ_ICLOUD
         guard !started else { return }
