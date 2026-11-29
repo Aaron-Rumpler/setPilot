@@ -35,8 +35,9 @@ extension Model {
         if named > 0 { parts.append("named \(count(named, "bulb"))") }
         if keys > 0 { parts.append("set the signing key for \(count(keys, "bulb"))") }
         if added > 0 { parts.append("added \(count(added, "bulb")) to Your Bulbs") }
-        guard !parts.isEmpty else { return "Nothing was changed." }
-        let text = parts.joined(separator: " and ") + "."
+        guard let last = parts.last else { return "Nothing was changed." }
+        // "a, b and c", as LibraryFile.counted lists them.
+        let text = (parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last) + "."
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 }
@@ -102,7 +103,7 @@ struct HomeImportView: View {
                 } header: {
                     Text(plan.homeName.map { "Lights in “\($0)”" } ?? "Lights")
                 } footer: {
-                    Text("Matched by MAC. Names can be changed here first. Bulbs not used with setPilot yet join Your Bulbs, with their name and key, until their address is found. Room and home IDs aren't kept.")
+                    Text("Matched by MAC. Names can be changed here first. Bulbs not used with setPilot yet join Your Bulbs with their name and key, without an address until one's found. Room and home IDs aren't kept.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Section {

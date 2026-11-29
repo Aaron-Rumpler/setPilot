@@ -78,13 +78,13 @@ enum BulbReasons {
         return "setPilot doesn't know this scene (it was started elsewhere, or from the console), so its speed isn't changed from \(place)."
     }
 
-    /// Where a scene that scripting won't start (or speed up) is started (the iPhone, for the watch).
+    /// Where a scene that scripting won't start (or speed up) is started: on the watch, the
+    /// watch's app asks too; for a watch too old to ask (`fromWatch`, worded on the iPhone), the iPhone.
     private static func startedIn(_ fromWatch: Bool) -> String {
         #if os(watchOS)
-        let watch = true
+        return "in setPilot on your watch or iPhone"
         #else
-        let watch = fromWatch
+        return fromWatch ? "in setPilot on your iPhone" : "in setPilot"
         #endif
-        return watch ? "in setPilot on your iPhone" : "in setPilot"
     }
 }

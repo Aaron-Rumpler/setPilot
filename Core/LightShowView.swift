@@ -142,6 +142,10 @@ private struct LightShowScreen: View {
                 .environment(\.colorScheme, .dark)
             } else if player.hasVideo {
                 RadialGradient(colors: [light, light.opacity(0.35)], center: .center, startRadius: 40, endRadius: 600)
+                    // The stage's light, for VoiceOver, as without video.
+                    .accessibilityElement()
+                    .accessibilityLabel("Bulb")
+                    .accessibilityValue(lightDescription)
                 PlayerView(player: player.player)
                     .padding(28)
                     .shadow(color: .black.opacity(0.6), radius: 12)

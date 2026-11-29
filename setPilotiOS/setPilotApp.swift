@@ -39,8 +39,17 @@ struct SetPilotMobileApp: App {
             if let error = result.error { throw WidgetError(localizedStringResource: "\(error.message)") }
         }
         // A widget's preset that's asked about first: the tap opened the app, which asks, as for
-        // Spotlight (Core/Spotlight.swift).
-        WidgetPerformer.opener = { id in try await openPreset(id) }
+        // Spotlight (Core/Spotlight.swift). Why it doesn't go is said in the app, as the Mac does:
+        // the system shows nothing of a widget's error.
+        WidgetPerformer.opener = { id in
+            do {
+                try await openPreset(id)
+            } catch let error as WizIntentError {
+                Shared.model.status = String(localized: error.localizedStringResource) // (not a LocalizedError)
+            } catch {
+                Shared.model.status = error.localizedDescription
+            }
+        }
         // Shortcuts' and Siri's presets, from the library itself (there may be no App Group).
         WidgetPerformer.library = { Shared.model.library.presets }
         // Siri learns the preset and custom scene names from this (also refreshed whenever the

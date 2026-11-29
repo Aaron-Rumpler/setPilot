@@ -121,10 +121,12 @@ struct PresetsView: View {
                         Label("Custom Scenes", systemImage: "sparkles")
                     }
                     .disabled(link.scenes.isEmpty)
-                    TextFieldLink(prompt: Text("Preset name")) {
+                    // A screen of its own, not a TextFieldLink: that one's text input gives no word of
+                    // being up, so a question about flashing light couldn't wait for it.
+                    NavigationLink {
+                        SavePresetView(link: link)
+                    } label: {
                         Label("Save Current Light", systemImage: "plus")
-                    } onSubmit: { name in
-                        link.send(.savePreset(name: name))
                     }
                     .disabled(link.snapshot?.canControl != true || link.presetsLocked)
                 }
@@ -434,6 +436,8 @@ struct PresetEditView: View {
     @State private var shownName = ""
     @State private var confirmingUpdate = false
     @State private var confirmingDelete = false
+    /// The name's text input is up: a question waits for it, as for the dialogs.
+    @FocusState private var typingName: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -451,6 +455,7 @@ struct PresetEditView: View {
                         .foregroundStyle(.secondary)
                 }
                 TextField("Name", text: $name)
+                    .focused($typingName)
                     .onSubmit {
                         let n = name.trimmingCharacters(in: .whitespaces)
                         if !n.isEmpty, n != preset.name { link.send(.renamePreset(preset.id, name: n)) }
@@ -497,7 +502,34 @@ struct PresetEditView: View {
                 dismiss()
             }
         }
-        .holdingQuestions(confirmingUpdate || confirmingDelete)
+        .holdingQuestions(confirmingUpdate || confirmingDelete || typingName)
+    }
+}
+
+/// Saves the current light as a new preset, by the name typed.
+struct SavePresetView: View {
+    let link: PhoneLink
+    @State private var name = ""
+    /// The name's text input is up: a question about flashing light waits for it.
+    @FocusState private var typing: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            ErrorRow(link: link)
+            TextField("Preset name", text: $name)
+                .focused($typing)
+                .onSubmit(save)
+            Button("Save", action: save)
+                .disabled(link.snapshot?.canControl != true || link.presetsLocked)
+        }
+        .navigationTitle("Save Light")
+        .holdingQuestions(typing)
+    }
+
+    private func save() {
+        link.send(.savePreset(name: name)) // an empty name is given one on the iPhone
+        dismiss()
     }
 }
 
@@ -506,12 +538,15 @@ struct BulbNameView: View {
     let link: PhoneLink
     let bulb: KnownBulb
     @State private var name = ""
+    /// The name's text input is up: a question about flashing light waits for it.
+    @FocusState private var typing: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         List {
             ErrorRow(link: link)
             TextField("Name", text: $name)
+                .focused($typing)
                 .onSubmit(save)
             Button("Save", action: save)
             if bulb.name != nil {
@@ -524,6 +559,7 @@ struct BulbNameView: View {
         }
         .navigationTitle("Name")
         .onAppear { name = bulb.name ?? "" }
+        .holdingQuestions(typing)
     }
 
     private func save() {

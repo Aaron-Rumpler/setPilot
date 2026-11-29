@@ -272,8 +272,9 @@ enum SceneChoice: Hashable {
 extension Model {
     /// The scene in use, as the picker lists it.
     var currentSceneChoice: SceneChoice {
-        // The custom scene known to play: not one the console may have replaced, or one not yet answered.
-        if sceneId == Scenes.inlineCustom, let known = knownCustomScene { return .custom(known.id) }
+        // The custom scene known to play: not one the console may have replaced, one not yet
+        // answered, or one deleted since (the picker doesn't list it).
+        if sceneId == Scenes.inlineCustom, let known = knownCustomScene, library.customScene(known.id) != nil { return .custom(known.id) }
         return .builtin(sceneId)
     }
 
@@ -298,7 +299,7 @@ extension Model {
     /// The current scene isn't one the picker lists (Rhythm, a newer ID, a deleted custom scene,
     /// or an inline one that isn't known).
     var sceneIsUnlisted: Bool {
-        if sceneId == Scenes.inlineCustom { return knownCustomScene == nil }
+        if sceneId == Scenes.inlineCustom { return knownCustomScene.flatMap { library.customScene($0.id) } == nil }
         return !Scenes.isKnown(sceneId)
     }
 }

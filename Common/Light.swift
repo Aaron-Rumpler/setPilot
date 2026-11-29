@@ -185,10 +185,12 @@ enum Flashing {
     /// still play it.
     static func flashes(elm: [String: Any], speed: Int = 100) -> Bool {
         guard let steps = elm["steps"] as? [[NSNumber]] else { return true }
+        // A step too short to read (fewer than its 10 numbers) can't be judged either.
+        guard steps.allSatisfy({ $0.count >= 10 }) else { return true }
         let timing = (elm["modifier"] as? NSNumber).flatMap { CustomScene.Timing(rawValue: $0.intValue) } ?? .steps
         // Mode, the channels, kelvin and level are the look; hold and fade the time, and the
         // jitter byte (bits 2–4 the hold's, 5–7 the fade's) how much shorter each can be.
-        let parsed = steps.filter { $0.count >= 10 }.map { step in
+        let parsed = steps.map { step in
             let jitter = step.count > 10 ? step[10].intValue : 0
             let holds = CustomScene.Step.holdJitters, fades = CustomScene.Step.fadeJitters
             let h = jitter >> 2 & 7, f = jitter >> 5 & 7

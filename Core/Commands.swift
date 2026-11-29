@@ -26,6 +26,9 @@ enum Scripting {
     /// `askedAbout`: with `confirmed`, what was asked about; checked again just before it goes, so
     /// a preset or scene edited while this waited its turn (or for the bulb) doesn't play unasked.
     static func run(_ command: ScriptCommand, fade: Int? = nil, asked: Date = .now, arrived: Date? = nil, fromWatch: Bool = false, confirmed: Bool = false, askedAbout: AskedAbout? = nil, on model: Model) async -> ScriptResult {
+        // Arguments that can't go together (or out of range) are said first: not a question
+        // about flashing for a command that wouldn't run anyway.
+        if let error = argumentError(command) { return ScriptResult(state: state(of: model), error: error) }
         // Refused at once if it's known by name to flash, or to start a scene stored on the bulb;
         // checked again once the light's been read (below). What depends on what's playing (a
         // speed for it) waits for that read: the state here may be out of date.
@@ -93,9 +96,13 @@ enum Scripting {
         }
     }
 
-    /// Why something asked about doesn't go: it's not as it was then.
-    static func changedSinceAsked(_ name: String) -> ScriptError {
-        ScriptError(code: .refused, message: "“\(name)” was changed or deleted while being asked about; start it again")
+    /// Why something asked about doesn't go: it's not as it was then. `playing`: a speed for the
+    /// custom scene that was playing, and it no longer is (as it was then).
+    static func changedSinceAsked(_ name: String, playing: Bool = false) -> ScriptError {
+        if playing {
+            return ScriptError(code: .refused, message: "“\(name)” isn't playing as it was when asked about (another scene may have started), so its speed wasn't changed; try again.")
+        }
+        return ScriptError(code: .refused, message: "“\(name)” was changed or deleted while being asked about; start it again.")
     }
 
     private static func runNow(_ command: ScriptCommand, fade: Int?, fromWatch: Bool, confirmed: Bool, askedAbout: AskedAbout?, on model: Model) async -> ScriptResult {
@@ -191,7 +198,7 @@ enum Scripting {
         // As the light is now it's been read (the speed it's on, perhaps not as it was thought).
         if !confirmed, let error = refusal(command, fromWatch: fromWatch, model) { throw error }
         // A speed asked about: for the custom scene that was playing then, not another since.
-        if case .playing(let asked)? = askedAbout, model.knownCustomScene != asked { throw changedSinceAsked(asked.name) }
+        if case .playing(let asked)? = askedAbout, model.knownCustomScene != asked { throw changedSinceAsked(asked.name, playing: true) }
         model.mismatch = nil // an earlier change's: this one's own read-back says
         // Its tries end with its time, counted from when it was asked (taken by its change).
         model.changeDeadline = deadline
@@ -231,7 +238,7 @@ enum Scripting {
             guard fade == nil else { throw bad("A speed change can't have a fade.") }
             guard model.mode == .scene else { throw bad("The bulb isn't on a scene.") }
             // As for `set --speed`: a scene that can't be sent (or judged) can't have a speed either.
-            try speedSendable(model)
+            try speedSendable(model, speed: speed)
             var v = model.values
             v.speed = Double(speed)
             model.noteUndoPoint() // as other changes from a script can be undone
@@ -278,10 +285,11 @@ enum Scripting {
     private static func bad(_ message: String) -> ScriptError { ScriptError(code: .badArguments, message: message) }
 
     /// The scene playing can have its speed changed from here: one that can be sent, or the
-    /// custom scene it's known to be.
-    private static func speedSendable(_ model: Model) throws {
+    /// custom scene it's known to be. One that isn't known can go no faster (slower can't make
+    /// it flash more).
+    private static func speedSendable(_ model: Model, speed: Int) throws {
         if model.sceneId == Scenes.inlineCustom {
-            guard model.knownCustomScene != nil else { throw bad(BulbReasons.unknownSceneSpeed()) }
+            guard model.knownCustomScene != nil || Double(speed) <= model.speed else { throw bad(BulbReasons.unknownSceneSpeed()) }
         } else if !Scenes.isKnown(model.sceneId) {
             throw bad("This scene can't be sent (Rhythm, say), so neither can its speed.")
         }
@@ -325,10 +333,7 @@ enum Scripting {
     /// A combined change, checked: one kind of colour at most, and something to change. With only
     /// a speed for the scene playing (and brightness or power), that speed, and no colour.
     private static func lightChange(_ c: ScriptChange, fromWatch: Bool, _ model: Model) throws -> (LightChange, speed: Int?) {
-        let kinds = [c.rgbcw != nil, c.temp != nil, c.scene != nil, c.customScene != nil].filter { $0 }.count
-        guard kinds <= 1 else { throw bad("Set one of a colour, a temperature, a scene or a custom scene.") }
-        if c.scale != nil, c.temp == nil { throw bad("A scale goes with a temperature.") }
-        if c.speed != nil, c.rgbcw != nil || c.temp != nil { throw bad("A speed goes with a scene.") }
+        if let error = shapeError(c) { throw error }
         var colour: LightColour?
         if let v = c.rgbcw { colour = try rgbcw(v) }
         if let k = c.temp { colour = try temperature(k, c.scale, model) }
@@ -339,12 +344,39 @@ enum Scripting {
             // The scene it's on, at that speed (as `speed` checks it).
             guard (10...200).contains(speed) else { throw bad("Speed is 10–200.") }
             guard model.mode == .scene else { throw bad("The bulb isn't on a scene.") }
-            try speedSendable(model)
+            try speedSendable(model, speed: speed)
             speedOnly = speed
         }
         if let b = c.brightness, !(1...100).contains(b) { throw bad("Brightness is 1–100.") }
         guard colour != nil || speedOnly != nil || c.brightness != nil || c.power != nil else { throw bad("Nothing to set.") }
         return (LightChange(colour: colour, dimming: c.brightness, power: c.power), speedOnly)
+    }
+
+    /// What can't go together in a combined change.
+    private static func shapeError(_ c: ScriptChange) -> ScriptError? {
+        let kinds = [c.rgbcw != nil, c.temp != nil, c.scene != nil, c.customScene != nil].filter { $0 }.count
+        guard kinds <= 1 else { return bad("Set one of a colour, a temperature, a scene or a custom scene.") }
+        if c.scale != nil, c.temp == nil { return bad("A scale goes with a temperature.") }
+        if c.speed != nil, c.rgbcw != nil || c.temp != nil { return bad("A speed goes with a scene.") }
+        return nil
+    }
+
+    /// A command's arguments that are wrong whatever the light (not a speed for a scene that
+    /// isn't playing, which needs the light read): checked before flashing is.
+    private static func argumentError(_ command: ScriptCommand) -> ScriptError? {
+        switch command {
+        case .set(let c):
+            if let error = shapeError(c) { return error }
+            if let s = c.speed, !(10...200).contains(s) { return bad("Speed is 10–200.") }
+            if let b = c.brightness, !(1...100).contains(b) { return bad("Brightness is 1–100.") }
+            return nil
+        case .scene(_, let speed?, _):
+            return (10...200).contains(speed) ? nil : bad("Speed is 10–200.")
+        case .speed(let speed):
+            return (10...200).contains(speed) ? nil : bad("Speed is 10–200.")
+        default:
+            return nil
+        }
     }
 
     private static func temperature(_ kelvin: Int, _ scaleQuery: String?, _ model: Model) throws -> LightColour {
@@ -380,8 +412,10 @@ enum Scripting {
         case .customScene, .speed:
             return true
         case .preset(let q):
+            // Any preset of a custom scene, its own speed or not: that follows the scene, which
+            // plays at the bulb's speed until then.
             guard let p = find(q, in: model.library.presets, name: { $0.name }, id: { $0.id.uuidString }),
-                  case .custom(_, nil) = p.colour else { return false }
+                  case .custom = p.colour else { return false }
             return true
         case .set(let c):
             return c.customScene != nil || (c.speed != nil && c.scene == nil && c.rgbcw == nil && c.temp == nil)
@@ -504,9 +538,9 @@ enum Scripting {
         guard Flashing.asks else { return nil }
         if let stored = storedRefusal(command, fromWatch: fromWatch, onlyByName: onlyByName, model) { return stored }
         guard let name = flashingScene(command, onlyByName: onlyByName, model) else { return nil }
-        let unknown = unjudged(command, model)
-        return ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown),
-                           question: FlashingQuestion(name: name, unknown: unknown))
+        // (A preset of a stored scene, which can't be judged, is storedRefusal's.)
+        return ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: fromWatch),
+                           question: FlashingQuestion(name: name))
     }
 
     /// Why a command is refused for one of the bulb's stored scenes (Custom Mode 1–10), while "Ask
@@ -521,8 +555,10 @@ enum Scripting {
                         question: FlashingQuestion(name: preset ?? Scenes.name(id), unknown: true))
         }
         // The one playing, for a speed alone (once the light's been read): it may flash faster.
-        func playing() -> ScriptError? {
-            guard !onlyByName, model.isOn != nil, model.mode == .scene, Scenes.isStoredSlot(model.sceneId) else { return nil }
+        // No faster than it is goes (slower can't make it flash more).
+        func playing(_ speed: Int) -> ScriptError? {
+            guard !onlyByName, model.isOn != nil, model.mode == .scene, Scenes.isStoredSlot(model.sceneId),
+                  Double(speed) > model.speed else { return nil }
             return ScriptError(code: .refused, message: BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: fromWatch))
         }
         switch command {
@@ -534,20 +570,13 @@ enum Scripting {
             return storedScene(q).map { refused($0.id) }
         case .set(let change):
             if let q = change.scene { return storedScene(q).map { refused($0.id) } }
-            guard change.speed != nil, change.customScene == nil, change.rgbcw == nil, change.temp == nil else { return nil }
-            return playing()
-        case .speed:
-            return playing()
+            guard let speed = change.speed, change.customScene == nil, change.rgbcw == nil, change.temp == nil else { return nil }
+            return playing(speed)
+        case .speed(let speed):
+            return playing(speed)
         default:
             return nil
         }
-    }
-
-    /// Whether what a command would play can't be judged (a preset of a scene stored on the bulb).
-    static func unjudged(_ command: ScriptCommand, _ model: Model) -> Bool {
-        guard case .preset(let q) = command,
-              let p = find(q, in: model.library.presets, name: { $0.name }, id: { $0.id.uuidString }) else { return false }
-        return p.colour.isStoredScene
     }
 
     /// The custom scene playing, by name, if it flashes at `speed` (and didn't as it is).
@@ -555,6 +584,19 @@ enum Scripting {
         guard model.mode == .scene, model.sceneId == Scenes.inlineCustom,
               let s = model.knownCustomScene else { return nil }
         return s.flashes(atSpeed: speed) && !s.flashes(atSpeed: Int(model.speed)) ? s.name : nil
+    }
+
+    /// The scene playing, by name ("" for an inline one), if a speed for it can't be judged: not
+    /// built in, and not a custom scene setPilot knows (an inline one the console sent, say, or
+    /// one stored on the bulb).
+    /// Not read yet (still connecting): what plays isn't known, so it can't be judged either.
+    static func playingUnjudged(_ model: Model) -> String? {
+        guard model.isOn != nil else { return "" }
+        guard model.mode == .scene, !Scenes.isBuiltIn(model.sceneId) else { return nil }
+        if model.sceneId == Scenes.inlineCustom {
+            return model.knownCustomScene == nil ? "" : nil
+        }
+        return Scenes.name(model.sceneId)
     }
 
     // MARK: Finding by name

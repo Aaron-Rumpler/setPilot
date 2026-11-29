@@ -31,29 +31,47 @@ final class Model {
         didSet {
             UserDefaults.standard.set(customSceneId?.uuidString, forKey: Self.customSceneKey)
             // Another one (or none): not known to play until it's answered.
-            if customSceneId != confirmedSceneId { confirmedSceneId = nil }
+            if customSceneId != confirmedScene?.id { confirmedScene = nil }
         }
     }
     static let customSceneKey = "customScene"
-    /// The custom scene the bulb took: set only once the app's own send of it is answered, and
-    /// cleared as soon as anything else that may set the light goes (the console's, a broadcast,
-    /// a light show's cue), whatever its outcome. Nil means not known: an inline scene is then
-    /// unjudged.
-    private var confirmedSceneId: UUID? = UserDefaults.standard.string(forKey: Model.confirmedSceneKey).flatMap(UUID.init) {
-        didSet { UserDefaults.standard.set(confirmedSceneId?.uuidString, forKey: Self.confirmedSceneKey) }
-    }
-    static let confirmedSceneKey = "confirmedCustomScene"
-    /// The custom scene the bulb's inline scene is known to be: what its speed and flashing are
-    /// judged by, and what's shown as playing. Nil if none, or it isn't known.
-    var knownCustomScene: CustomScene? { confirmedSceneId.flatMap(library.customScene) }
-    /// The app's own send of a custom scene, waiting for its answer to confirm it.
-    @ObservationIgnored private var sceneConfirm: (ticket: Int, scene: UUID)?
+    /// The custom scene the bulb took, as it was sent (the bulb plays those steps until it's sent
+    /// again, however the library's copy is edited since): set only once the app's own send of it
+    /// is answered, and cleared as soon as anything else that may set the light goes (the
+    /// console's, a broadcast, a light show's cue, another device's change), whatever its outcome.
+    /// Nil means not known: an inline scene is then unjudged. Not kept from the last launch:
+    /// another device may have played its own inline scene since.
+    private var confirmedScene: CustomScene? = nil
+    /// The custom scene the bulb's inline scene is known to be, as it was sent: what its speed and
+    /// flashing are judged by, and what's shown as playing. Nil if none, or it isn't known.
+    var knownCustomScene: CustomScene? { confirmedScene }
+    /// The app's own send of a custom scene (as sent), waiting for its answer to confirm it.
+    @ObservationIgnored private var sceneConfirm: (ticket: Int, scene: CustomScene)?
 
     /// Something that may set the light went out other than the app's own colour or scene: what
     /// plays isn't known until the app's next one is answered.
     private func unjudge() {
-        confirmedSceneId = nil
+        confirmedScene = nil
         sceneConfirm = nil
+    }
+    /// Until when a push or read is taken for the echo of this device's own latest send (its
+    /// pushes can trail the read-back, a fade's end say), not a change made elsewhere.
+    @ObservationIgnored private var echoUntil = Date.distantPast
+    private func expectEcho(fade: Int? = nil, from start: Date = .now) {
+        echoUntil = max(echoUntil, start.addingTimeInterval(Double(max(fade ?? 0, 0)) / 1000 + 3))
+    }
+    /// A push, or a read that isn't this device's own, while nothing of this device's is waiting
+    /// and past its own send's echo: one that shows the light changed (a push says it did) is
+    /// another device's doing. Every setPilot plays its custom scenes under the same inline ID,
+    /// so what plays isn't known from here.
+    private func noteChangedElsewhere(_ p: [String: Any], push: Bool) {
+        guard !pending, Date.now > echoUntil else { return }
+        func num(_ k: String) -> Int? { (p[k] as? NSNumber)?.intValue }
+        let changed = push || mode != .scene || num("sceneId") != sceneId
+            || num("speed").map { $0 != Int(speed) } == true
+            || num("dimming").map { $0 != Int(dimming) } == true
+            || (p["state"] as? Bool).map { $0 != isOn } == true
+        if changed { unjudge() }
     }
     /// Presets, custom scenes and CCT scales.
     let library = Library()
@@ -251,6 +269,7 @@ final class Model {
         // Shortcut or watch tap that waited for the bulb).
         changeEnd = min(changeStarted.addingTimeInterval(BulbTiming.replyWindow), changeDeadline ?? .distantFuture)
         changeDeadline = nil
+        expectEcho(from: changeEnd)
         readBackEnd = .distantPast
         ticket += 1
         rawTicket = 0 // set again if this one's raw
@@ -1669,9 +1688,15 @@ final class Model {
         if let speed, speedParams != nil { lastPilot["speed"] = speed }
         lastState = isOn
         startChange()
-        // The app's own custom scene: known to play once this is answered (with "state": false
-        // too: taken, it plays once the bulb's switched on).
-        if p["elm"] != nil, let id = customSceneId { sceneConfirm = (ticket, id) }
+        expectEcho(fade: p["trans"] as? Int, from: changeEnd)
+        // The app's own custom scene, as sent (colourParams took its steps from the library just
+        // now): known to play once this is answered (with "state": false too: taken, it plays
+        // once the bulb's switched on). Sent changed from the copy known to play: not known
+        // until it's answered.
+        if p["elm"] != nil, let id = customSceneId, let scene = library.customScene(id) {
+            if confirmedScene != scene { confirmedScene = nil }
+            sceneConfirm = (ticket, scene)
+        }
         sendSeq += 1
         pending = true
         if !p.isEmpty { bulb.send("setPilot", p, retry: retry, tag: ticket, until: changeEnd) }
@@ -1869,7 +1894,7 @@ final class Model {
         case .custom: activeScale.map { .customCCT(scale: $0.id, kelvin: Int(customKelvin)) }
         case .scene:
             // Not a custom scene that's been deleted meanwhile: that can't be sent (or saved).
-            if sceneId == Scenes.inlineCustom, let known = knownCustomScene { .custom(known.id, speed: Int(speed)) }
+            if sceneId == Scenes.inlineCustom, let known = knownCustomScene, library.customScene(known.id) != nil { .custom(known.id, speed: Int(speed)) }
             else if Scenes.isKnown(sceneId) { .scene(id: sceneId, speed: Int(speed)) }
             else { nil }
         }
@@ -1966,6 +1991,7 @@ final class Model {
             customSceneId = nil
             unjudge()
         }
+        expectEcho(fade: pilot["trans"] as? Int) // its push isn't another device's change
         mismatch = nil
         pilotSwitches = false
         bulb.send("setPilot", pilot, retry: false)
@@ -2498,12 +2524,14 @@ final class Model {
                 if result["state"] != nil { pilotSwitches = false }
                 applyPilot(result)
                 verify(result)
+                expectEcho() // its pushes can trail it
             } else if quietReads > 0 {
                 quietReads -= 1
                 // From before a newer change still on its way: that change's own read-back
                 // settles the state (as for a push while pending).
                 if !pending { applyPilot(result) }
             } else {
+                noteChangedElsewhere(result, push: false)
                 applyPilot(result)
                 status = "Synced"
             }
@@ -2518,7 +2546,7 @@ final class Model {
             // The app's own custom scene taken (this change's first answer is its): known to play.
             if let c = sceneConfirm, c.ticket == ticket, !pilotAnswered, result["success"] as? Bool != false {
                 sceneConfirm = nil
-                if customSceneId == c.scene { confirmedSceneId = c.scene }
+                if customSceneId == c.scene.id { confirmedScene = c.scene }
             }
             pilotSwitches = false // answered
             // The scene's was before: this is its speed's. Not if the scene went more than once and
@@ -2554,7 +2582,10 @@ final class Model {
         live = true
         pushSeen = true
         // While a change is unconfirmed, pushes may describe the old state; the read-back settles it.
-        if !pending { applyPilot(params) }
+        if !pending {
+            noteChangedElsewhere(params, push: true)
+            applyPilot(params)
+        }
     }
 
     private func applyPilot(_ p: [String: Any]) {

@@ -39,6 +39,9 @@ enum SharedStore {
     /// Those of them that play one of the bulb's stored scenes (which may flash: they can't be
     /// judged): their IDs.
     static let storedPresetsKey = "shared.storedPresets"
+    /// Whether the app asked before a scene that flashes when it last listed them (true if not
+    /// known): with it off, a preset is listed only as the Mac app quits.
+    static let asksKey = "shared.asks"
     static let addressKey = "shared.address"
     /// Where builds before the Keychain kept the chosen bulb's signing key (removed at launch).
     static let signingKeyKey = "shared.signingKey"

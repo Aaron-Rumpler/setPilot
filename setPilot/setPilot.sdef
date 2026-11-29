@@ -40,7 +40,7 @@
                 <type type="text" list="yes"/>
                 <cocoa key="scriptCustomSceneNames"/>
             </property>
-            <property name="scene names" code="sPsN" access="r" description="The bulb's built-in scenes.">
+            <property name="scene names" code="sPsN" access="r" description="The bulb's scenes: built in, and those stored on it (Custom Mode 1–10).">
                 <type type="text" list="yes"/>
                 <cocoa key="scriptSceneNames"/>
             </property>
@@ -85,7 +85,7 @@
             </parameter>
             <parameter name="temperature" code="sPtp" type="integer" optional="yes" description="Kelvin."><cocoa key="temperature"/></parameter>
             <parameter name="scale" code="sPsc" type="text" optional="yes" description="With temperature: a CCT scale's name, or &quot;bulb&quot; for the bulb's own."><cocoa key="scale"/></parameter>
-            <parameter name="scene" code="sPsn" type="text" optional="yes" description="A built-in scene's name or number."><cocoa key="scene"/></parameter>
+            <parameter name="scene" code="sPsn" type="text" optional="yes" description="A scene's name or number: built in, or stored on the bulb (Custom Mode 1–10)."><cocoa key="scene"/></parameter>
             <parameter name="custom scene" code="sPcs" type="text" optional="yes" description="One of your custom scenes, by name."><cocoa key="customScene"/></parameter>
             <parameter name="speed" code="sPsp" type="integer" optional="yes" description="A scene's speed."><cocoa key="speed"/></parameter>
             <parameter name="brightness" code="sPbr" type="integer" optional="yes" description="The brightness (dimming), in percent."><cocoa key="brightness"/></parameter>

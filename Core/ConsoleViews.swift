@@ -356,18 +356,8 @@ struct ConsoleComposer: View {
         }
     }
 
-    /// The scene playing, by name ("" for an inline one), if a speed for it can't be judged: not
-    /// built in, and not a custom scene setPilot knows (an inline one the console sent, say, or
-    /// one stored on the bulb).
-    /// Not read yet (still connecting): what plays isn't known, so it can't be judged either.
-    private var playingUnjudged: String? {
-        guard model.isOn != nil else { return "" }
-        guard model.mode == .scene, !Scenes.isBuiltIn(model.sceneId) else { return nil }
-        if model.sceneId == Scenes.inlineCustom {
-            return model.knownCustomScene == nil ? "" : nil
-        }
-        return Scenes.name(model.sceneId)
-    }
+    /// The scene playing, if a speed for it can't be judged (Scripting.playingUnjudged).
+    private var playingUnjudged: String? { Scripting.playingUnjudged(model) }
 
     /// `asked`: the message a question was about, once answered: sent only if it's unchanged.
     private func send(confirmed: Bool = false, flashOK: Bool = false, asked: Message? = nil) {

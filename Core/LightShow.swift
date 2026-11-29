@@ -100,6 +100,19 @@ struct LightShow {
         }
     }
 
+    /// The speeds cued before the show first gives the light a colour or scene of its own: they
+    /// change the speed of whatever the bulb was playing before the show.
+    var speedsBeforeLight: [Int] {
+        let light = ["r", "g", "b", "c", "w", "temp", "sceneId", "elm"]
+        var speeds: [Int] = []
+        for cue in cues {
+            // (A speed with a light of its own is that light's.)
+            if cue.pilot.keys.contains(where: { light.contains($0) }) { break }
+            if let s = (cue.pilot["speed"] as? NSNumber)?.intValue { speeds.append(s) }
+        }
+        return speeds
+    }
+
     /// Whether it flashes by what can be judged (the cues' timing, and inline scenes that can be read).
     func flashesAsJudged(bulbSpeed: Int) -> Bool {
         let speeds = cues.compactMap { ($0.pilot["speed"] as? NSNumber)?.intValue }
@@ -357,7 +370,7 @@ final class LightShowPlayer {
             show = s
             confirmed = false // this show's flashing hasn't been asked about
             // A flashing one opened while playing: paused, for Play to ask first.
-            if s.flashes(bulbSpeed: model.flashingSpeed), Flashing.asks, player.rate != 0 {
+            if showFlashes, Flashing.asks, player.rate != 0 {
                 player.pause()
                 restoreNote = flashingNote
             }
@@ -387,14 +400,29 @@ final class LightShowPlayer {
     /// The note asking for Play, for the open show.
     var flashingNote: String { Self.flashingNotes[showFlashesUnknown ? 1 : 0] }
 
-    /// Whether the open show flashes, at the speed the bulb may play its scenes at.
-    var showFlashes: Bool { show?.flashes(bulbSpeed: model.flashingSpeed) == true }
+    /// Whether the open show flashes, at the speed the bulb may play its scenes at, or makes the
+    /// scene playing before it flash (or may: one that can't be judged).
+    var showFlashes: Bool {
+        guard let show else { return false }
+        let before = playingBefore
+        return show.flashes(bulbSpeed: model.flashingSpeed) || before.flashes || before.unknown
+    }
 
-    /// Whether it may, by what can't be judged only (a stored scene it cues, say): asked about
-    /// and warned of as "may flash".
+    /// Whether it may, by what can't be judged only (a stored scene it cues, say, or the scene
+    /// playing before it): asked about and warned of as "may flash".
     var showFlashesUnknown: Bool {
         guard let show else { return false }
-        return show.cantBeJudged && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed)
+        let before = playingBefore
+        return (show.cantBeJudged || before.unknown) && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
+    }
+
+    /// A speed cued before the show's first light of its own changes the scene the bulb was
+    /// playing: whether that flashes at the fastest of them (as the console judges a speed), or
+    /// can't be judged (a stored scene, or an inline one setPilot doesn't know).
+    private var playingBefore: (flashes: Bool, unknown: Bool) {
+        guard let fastest = show?.speedsBeforeLight.max() else { return (false, false) }
+        if Scripting.playingFlashes(at: fastest, model) != nil { return (true, false) }
+        return (false, Scripting.playingUnjudged(model) != nil)
     }
 
     /// Play or pause from outside the window (the Live Activity), where there's no asking: a

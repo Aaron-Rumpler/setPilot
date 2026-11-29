@@ -39,6 +39,11 @@ enum QuickBulb {
                 }
                 // One of the bulb's stored scenes may flash: worded as the app's runner words it.
                 let stored = (SharedStore.defaults.stringArray(forKey: SharedStore.storedPresetsKey) ?? []).contains(id.uuidString)
+                // Listed with the question off (the Mac app quitting): not told to turn it off.
+                guard SharedStore.defaults.object(forKey: SharedStore.asksKey) as? Bool ?? true else {
+                    let what = stored ? "may flash quickly" : "flashes quickly"
+                    throw WidgetError(localizedStringResource: "“\(preset.name)” \(what). Open setPilot to play it.")
+                }
                 throw WidgetError(localizedStringResource: "\(BulbReasons.flashes(preset.name, unknown: stored))")
             }
             let all = SharedStore.defaults.dictionary(forKey: SharedStore.presetParamsKey) as? [String: Data] ?? [:]

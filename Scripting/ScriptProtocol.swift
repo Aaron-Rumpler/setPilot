@@ -119,7 +119,7 @@ struct ScriptChange: Codable, Equatable, Sendable {
     var temp: Int?
     /// For `temp`: a CCT scale's name or ID, or "bulb"; nil for Temperature as last used.
     var scale: String?
-    /// A built-in scene's name or number.
+    /// A scene's name or number: built in, or stored on the bulb (Custom Mode 1–10).
     var scene: String?
     /// One of your custom scenes, by name or ID.
     var customScene: String?

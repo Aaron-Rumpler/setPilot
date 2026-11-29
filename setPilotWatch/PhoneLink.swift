@@ -158,13 +158,21 @@ final class PhoneLink: NSObject {
     var presentations = 0
 
     /// The next to ask, taken from those waiting. Ones asked too long ago (a tap left while the
-    /// app was away, say) are dropped, not played.
+    /// app was away, say) are dropped, not played. (Their sender's `done` already had false,
+    /// when the question came: it isn't told again.)
     func nextQuestion() -> Question? {
         let now = Date.now
-        let old = questions.filter { now.timeIntervalSince($0.asked) >= Self.questionLife }
         questions.removeAll { now.timeIntervalSince($0.asked) >= Self.questionLife }
-        for q in old { q.then?(false) }
         return questions.isEmpty ? nil : questions.removeFirst()
+    }
+
+    /// The same command already waiting to be asked about (tapped twice before the reply came,
+    /// say): once is enough.
+    private func waitingToAsk(_ command: WatchCommand) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(command) else { return false }
+        return questions.contains { (try? encoder.encode($0.command)) == data }
     }
 
     /// One taken to be asked that couldn't be (the app went inactive, or a sheet came up): first
@@ -229,7 +237,7 @@ final class PhoneLink: NSObject {
                     // Asked, rather than said as refused.
                     if let onAsk {
                         onAsk(question)
-                    } else {
+                    } else if !self.waitingToAsk(command) {
                         self.questions.append(Question(question: question, command: command, then: then))
                     }
                 } else if let message, !quiet {
