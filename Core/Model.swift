@@ -1568,7 +1568,7 @@ final class Model {
                 ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
                 : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
         case .flashes(let scene)?:
-            note = "Any faster and “\(scene.name)” flashes quickly. To play it faster, start it again with that speed (from a preset, say), to be asked first"
+            note = "Any faster and “\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         }
         status = note
         speedNote = note // and once the speed that goes is answered (sendPilot)

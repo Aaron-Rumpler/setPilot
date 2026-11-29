@@ -133,18 +133,28 @@ enum HomeImportSource {
         do {
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 // The link has a short life: an expired one is refused (403).
                 return .failure(.download(http.statusCode == 403
                                           ? "the link has expired or isn't valid (make a new export in the WiZ app)"
                                           : "the server said \(http.statusCode)"))
             }
-            // A home export is a few KB: anything big is something else.
-            guard data.count < 1_000_000 else { return .failure(.notAnExport) }
+            // A home export is a few KB: anything big is something else, and isn't read to the end
+            // (a pasted link to a video, say).
+            let limit = 1_000_000
+            if response.expectedContentLength >= Int64(limit) { return .failure(.notAnExport) }
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count >= limit { return .failure(.notAnExport) }
+            }
             return WiZHomeExport.parse(data)
         } catch {
-            return .failure(.download(error.localizedDescription))
+            // (The system's text ends in a full stop, which the status line doesn't have.)
+            var why = error.localizedDescription
+            while let last = why.last, last == "." || last == " " { why.removeLast() }
+            return .failure(.download(why))
         }
     }
 }

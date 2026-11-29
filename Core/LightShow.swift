@@ -19,11 +19,58 @@ struct LightShow {
         var summary: String { JSONText.compact(pilot) }
     }
 
-    var title: String?
-    var media: String?
-    var cues: [Cue]
+    let title: String?
+    let media: String?
+    let cues: [Cue]
     /// Things in the file that will probably misbehave on the bulb (it's still playable).
-    var warnings: [String]
+    let warnings: [String]
+
+    // Worked out once, from the cues alone: the player asks for these each time its view is
+    // drawn, many times a second while playing.
+
+    /// A cue starts something whose flashing can't be judged: one of the bulb's stored scenes,
+    /// another ID that isn't built in sent without an elm object (whatever the bulb keeps under
+    /// it), or an elm that isn't an object or whose steps can't be read.
+    let cantBeJudged: Bool
+    /// Every speed the show cues (as judged: Flashing.judgedSpeed). Any may change the speed of
+    /// whatever the bulb was playing before the show, not only those before its first light of
+    /// its own: the bulb refuses some cues (all channels at 0, an elm without a sceneId), and
+    /// keeps playing what it was.
+    let speeds: [Int]
+    /// The inline scenes the cues start that can be judged (a stored scene plays instead of any
+    /// elm with it).
+    private let inlineScenes: [[String: Any]]
+    /// More than 3 cues in some second.
+    private let cuesFlash: Bool
+
+    init(title: String?, media: String?, cues: [Cue]) {
+        self.title = title
+        self.media = media
+        self.cues = cues
+        warnings = Self.warnings(cues)
+        cantBeJudged = cues.contains { cue in
+            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue {
+                if Scenes.isStoredSlot(id) { return true }
+                if !Scenes.isBuiltIn(id), !(cue.pilot["elm"] is [String: Any]) { return true }
+            }
+            guard let elm = cue.pilot["elm"] else { return false }
+            return (elm as? [String: Any])?["steps"] as? [[NSNumber]] == nil
+        }
+        speeds = cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
+        inlineScenes = cues.compactMap { cue in
+            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) { return nil }
+            guard let elm = cue.pilot["elm"] as? [String: Any], elm["steps"] is [[NSNumber]] else { return nil }
+            return elm
+        }
+        var start = 0
+        var many = false
+        for end in cues.indices {
+            // (Within a second and a little: cues go out on a 10 ms tick, and the delay can move.)
+            while cues[end].time - cues[start].time >= 1.02 { start += 1 }
+            if end - start + 1 > 3 { many = true; break }
+        }
+        cuesFlash = many
+    }
 
     struct ParseError: Error { let message: String }
 
@@ -49,8 +96,7 @@ struct LightShow {
         // Stable, so cues at the same time keep the file's order.
         let sorted = raw.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
         let cues = sorted.enumerated().map { Cue(id: $0.offset, time: $0.element.time, pilot: $0.element.pilot, label: $0.element.label) }
-        return .success(LightShow(title: obj["title"] as? String, media: obj["media"] as? String,
-                                  cues: cues, warnings: warnings(cues)))
+        return .success(LightShow(title: obj["title"] as? String, media: obj["media"] as? String, cues: cues))
     }
 
     /// Seconds from a number, or from "m:ss.sss" / "h:mm:ss.sss". Only times that can be: 0 or
@@ -86,46 +132,11 @@ struct LightShow {
     /// without putting the light back), or at the one it started on.
     func flashes(bulbSpeed: Int) -> Bool { cantBeJudged || flashesAsJudged(bulbSpeed: bulbSpeed) }
 
-    /// A cue starts something whose flashing can't be judged: one of the bulb's stored scenes,
-    /// another ID that isn't built in sent without an elm object (whatever the bulb keeps under
-    /// it), or an elm that isn't an object or whose steps can't be read.
-    var cantBeJudged: Bool {
-        cues.contains { cue in
-            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue {
-                if Scenes.isStoredSlot(id) { return true }
-                if !Scenes.isBuiltIn(id), !(cue.pilot["elm"] is [String: Any]) { return true }
-            }
-            guard let elm = cue.pilot["elm"] else { return false }
-            return (elm as? [String: Any])?["steps"] as? [[NSNumber]] == nil
-        }
-    }
-
-    /// Every speed the show cues (as judged: Flashing.judgedSpeed). Any may change the speed of
-    /// whatever the bulb was playing before the show, not only those before its first light of
-    /// its own: the bulb refuses some cues (all channels at 0, an elm without a sceneId), and
-    /// keeps playing what it was.
-    var speeds: [Int] {
-        cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
-    }
-
     /// Whether it flashes by what can be judged (the cues' timing, and inline scenes that can be read).
     func flashesAsJudged(bulbSpeed: Int) -> Bool {
+        if cuesFlash { return true }
         let fastest = max(100, bulbSpeed, speeds.max() ?? 100)
-        if cues.contains(where: { cue in
-            // (A stored scene plays instead of any elm with it.)
-            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) { return false }
-            guard let elm = cue.pilot["elm"] as? [String: Any], elm["steps"] is [[NSNumber]] else { return false }
-            return Flashing.flashes(elm: elm, speed: fastest)
-        }) {
-            return true
-        }
-        var start = 0
-        for end in cues.indices {
-            // (Within a second and a little: cues go out on a 10 ms tick, and the delay can move.)
-            while cues[end].time - cues[start].time >= 1.02 { start += 1 }
-            if end - start + 1 > 3 { return true }
-        }
-        return false
+        return inlineScenes.contains { Flashing.flashes(elm: $0, speed: fastest) }
     }
 
     private static func warnings(_ cues: [Cue]) -> [String] {
@@ -341,7 +352,10 @@ final class LightShowPlayer {
                 #endif
             } catch {
                 guard player.currentItem === item else { return }
-                self.error = "Couldn't open \(name): \(error.localizedDescription)"
+                // (The system's text ends in a full stop, which the status line doesn't have.)
+                var why = error.localizedDescription
+                while why.hasSuffix(".") || why.hasSuffix(" ") { why.removeLast() }
+                self.error = "Couldn't open \(name): \(why)"
             }
         }
     }
@@ -775,13 +789,23 @@ final class LightShowPlayer {
         if let k = (light["temp"] as? NSNumber)?.intValue { return LightColour.temp(k).swatch }
         // A scene with no colour known for it (one sent inline, say) is lit all the same.
         if let id = (light["sceneId"] as? NSNumber)?.intValue { return Scenes.swatch(id) ?? LightColour.temp(3000).swatch }
-        let ch = ["r", "g", "b", "c", "w"].map { (light[$0] as? NSNumber)?.intValue ?? 0 }
+        let ch = ["r", "g", "b", "c", "w"].map { Self.channel(light[$0]) }
         return LightColour.rgbcw(r: ch[0], g: ch[1], b: ch[2], c: ch[3], w: ch[4]).swatch
     }
 
+    /// 0–1. A show file's numbers aren't checked: one out of range (or not finite) is shown as
+    /// the nearest the bulb could take, not passed on to Int(), which traps.
     var brightness: Double {
         if light["state"] as? Bool == false { return 0 }
-        return ((light["dimming"] as? NSNumber)?.doubleValue ?? 100) / 100
+        let d = (light["dimming"] as? NSNumber)?.doubleValue ?? 100
+        return d.isFinite ? min(max(d, 0), 100) / 100 : 0
+    }
+
+    /// A colour channel from a show file, for showing: 0–255 (0 if missing or not finite), so
+    /// adding two can't overflow.
+    nonisolated static func channel(_ value: Any?) -> Int {
+        guard let v = (value as? NSNumber)?.doubleValue, v.isFinite else { return 0 }
+        return Int(min(max(v, 0), 255))
     }
 
     nonisolated static func format(_ seconds: Double) -> String {

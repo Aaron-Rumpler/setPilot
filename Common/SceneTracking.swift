@@ -156,10 +156,13 @@ struct SceneTracker {
         if !asSent { forgetConfirmed(by: ticket) }
         // Pushes aren't taken while a change waits, so another device's change meanwhile shows only
         // here: a scene, speed or brightness this change didn't set and the controls didn't show.
+        // A change that started a scene sent without a speed plays it at the bulb's own speed, which
+        // the controls' old one needn't be, so its speed isn't compared.
         if let c {
             func num(_ k: String) -> Int? { (p[k] as? NSNumber)?.intValue }
             let elsewhere = (!sent.contains("sceneId") && num("sceneId").map { $0 != (c.sceneId ?? 0) } == true)
-                || (!sent.contains("speed") && !c.speedOwed && c.sceneId != nil && num("speed").map { $0 != c.speed } == true)
+                || (!sent.contains("speed") && !sent.contains("sceneId") && !c.speedOwed && c.sceneId != nil
+                    && num("speed").map { $0 != c.speed } == true)
                 || (!sent.contains("dimming") && num("dimming").map { $0 != c.dimming } == true)
             if elsewhere { unjudge() }
         }

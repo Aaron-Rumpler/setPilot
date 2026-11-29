@@ -251,11 +251,11 @@ func connectToApp() -> Int32 {
     }
     // Started as a login item is (the menu bar item only: no window, no Dock icon).
     open.arguments! += ["--args", "--background"]
-    try? open.run()
+    let cantOpen = ScriptError(code: .appUnavailable, message: "Couldn't open the setPilot app (is it installed?).")
+    // Not started: waiting on it, or asking how it ended, would raise (an abort, not an exit code).
+    do { try open.run() } catch { fail(cantOpen) }
     open.waitUntilExit()
-    guard open.terminationStatus == 0 else {
-        fail(ScriptError(code: .appUnavailable, message: "Couldn't open the setPilot app (is it installed?)."))
-    }
+    guard open.terminationStatus == 0 else { fail(cantOpen) }
     for _ in 0..<50 {
         usleep(100_000)
         if let fd = connect() { return fd }

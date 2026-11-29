@@ -992,7 +992,11 @@ final class CloudLibrary {
     /// be done before has gone through, so it isn't said any more.
     private func settle(_ seen: Seen, changes: Int) async -> Bool {
         let settled = await settleSteps(seen, changes: changes)
-        if settled { householdProblem = nil }
+        // The line on screen too, if it still says so (a round may not follow to rewrite it).
+        if settled, let text = householdProblem {
+            householdProblem = nil
+            if status == text { status = waitingStatus ?? "Up to date" }
+        }
         return settled
     }
 
@@ -2804,7 +2808,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
             Button("Keep Them") { CloudLibrary.shared.answerSignedOut(keep: true) }
             Button("Remove Them", role: .destructive) { CloudLibrary.shared.answerSignedOut(keep: false) }
         } message: {
-            Text("Keep this device's presets, custom scenes, CCT scales, bulbs and signing keys, or remove them from it? Signing in again, what you've changed meanwhile is added to your library, or your household's.")
+            Text("Keep this device's presets, custom scenes, CCT scales, bulbs and signing keys, or remove them from it? When you sign in again, what you've changed meanwhile is added to your library or your household's.")
         }
         .alert(progress.notice ?? "", isPresented: Binding(get: { progress.notice != nil }, set: { if !$0 { progress.notice = nil } })) {
             Button("OK") { progress.notice = nil }

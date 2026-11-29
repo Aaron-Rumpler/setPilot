@@ -45,9 +45,9 @@ struct SetPilotMobileApp: App {
             do {
                 try await openPreset(id)
             } catch let error as WizIntentError {
-                Shared.model.status = String(localized: error.localizedStringResource) // (not a LocalizedError)
+                Shared.model.status = BulbReasons.statusLine(String(localized: error.localizedStringResource)) // (not a LocalizedError)
             } catch {
-                Shared.model.status = error.localizedDescription
+                Shared.model.status = BulbReasons.statusLine(error.localizedDescription)
             }
         }
         // Shortcuts' and Siri's presets, from the library itself (there may be no App Group).

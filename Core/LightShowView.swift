@@ -186,6 +186,10 @@ private struct LightShowScreen: View {
         return Color(.sRGB, red: rgb.r * k, green: rgb.g * k, blue: rgb.b * k)
     }
 
+    /// Flashing.warning and unknownWarning as a status line, between others: no full stops.
+    private static let flashesLine = "This flashes quickly (more than 3 times a second): take care if you, or anyone who'll see it, is sensitive to flashing light"
+    private static let mayFlashLine = "setPilot can't tell how fast this changes the light, so it may flash quickly: take care if you, or anyone who'll see it, is sensitive to flashing light"
+
     /// The light the show is sending now, in words: "warm white, 40%".
     private var lightDescription: String {
         guard let rgb = player.swatch, player.brightness > 0 else { return "Off" }
@@ -199,7 +203,7 @@ private struct LightShowScreen: View {
         if let id = (pilot["sceneId"] as? NSNumber)?.intValue { return Scenes.name(id) }
         let keys = ["r", "g", "b", "c", "w"]
         guard keys.contains(where: { pilot[$0] != nil }) else { return nil }
-        let ch = keys.map { (pilot[$0] as? NSNumber)?.intValue ?? 0 }
+        let ch = keys.map { LightShowPlayer.channel(pilot[$0]) }
         return LightColour.rgbcw(r: ch[0], g: ch[1], b: ch[2], c: ch[3], w: ch[4]).colourName
     }
 
@@ -338,7 +342,7 @@ private struct LightShowScreen: View {
         } else if warnsFlashing, let show = player.show, player.showFlashes {
             // With the summary and any other warning (on iPhone this is the only place the title shows).
             // (One it cues that can't be judged, a stored scene say, only may flash.)
-            let warning = player.showFlashesUnknown ? Flashing.unknownWarning : Flashing.warning
+            let warning = player.showFlashesUnknown ? Self.mayFlashLine : Self.flashesLine
             let text = ([summary(show), warning] + show.warnings.prefix(1)).joined(separator: " · ")
             Label(text, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange).lineLimit(Self.statusLines).help(text)

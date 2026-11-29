@@ -199,9 +199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     do {
                         try await openPreset(id)
                     } catch let error as WizIntentError {
-                        Shared.model.status = String(localized: error.localizedStringResource) // (not a LocalizedError)
+                        Shared.model.status = BulbReasons.statusLine(String(localized: error.localizedStringResource)) // (not a LocalizedError)
                     } catch {
-                        Shared.model.status = error.localizedDescription
+                        Shared.model.status = BulbReasons.statusLine(error.localizedDescription)
                     }
                 } else {
                     await URLCommands.handle(url, model: Shared.model)

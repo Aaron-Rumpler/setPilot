@@ -193,6 +193,16 @@ final class SceneTrackingTests: XCTestCase {
         XCTAssertEqual(tracker.known, edge)
     }
 
+    func testSceneStartReadBackAtTheBulbsOwnSpeedKeepsTheScene() {
+        // Slow played at 150; Edge is started without a speed and the bulb plays it at 100.
+        confirm(slow, ticket: 1, at: 0)
+        sendOwn(edge, ticket: 2, at: 10)
+        answer(2, at: 10.1, chosen: edge)
+        tracker.readBack(ticket: 2, asSent: true, read: pilot(speed: 100), before: shown(speed: 150),
+                         sent: ["sceneId"], at: at(10.5))
+        XCTAssertEqual(tracker.known, edge)
+    }
+
     // MARK: Pushes and reads
 
     func testAnotherDevicesPushMakesItUnknown() {
