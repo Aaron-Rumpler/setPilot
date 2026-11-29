@@ -381,7 +381,7 @@ struct ConsoleComposer: View {
         }
         if !flashOK, currentMethod == "setPilot" {
             let params = rawMode ? rawObject?["params"] as? [String: Any] : (sendParams ? try? parsed.get() : nil)
-            let speed = (params?["speed"] as? NSNumber)?.intValue
+            let speed = Flashing.judgedSpeed(params?["speed"])
             // One of the bulb's stored scenes plays instead of any inline elm, and can't be judged.
             // Nor can any other ID that isn't built in, sent without an elm object: the bulb plays
             // whatever it keeps under it (a stored scene, or the inline one last sent).
@@ -442,7 +442,7 @@ struct ConsoleComposer: View {
                 var speeds: [Int] = []
                 let light = ["r", "g", "b", "c", "w", "temp"]
                 let lit = has(params) { key, value in
-                    if key == "speed", let n = value as? NSNumber { speeds.append(n.intValue) }
+                    if key == "speed", let s = Flashing.judgedSpeed(value) { speeds.append(s) }
                     return light.contains(key)
                 }
                 if !lit, let name = speeds.lazy.compactMap({ Scripting.playingFlashes(at: $0, model) }).first {

@@ -54,21 +54,39 @@ final class Model {
         confirmedScene = nil
         sceneConfirm = nil
     }
-    /// Until when a push or read is taken for the echo of this device's own latest send (its
-    /// pushes can trail the read-back, a fade's end say), not a change made elsewhere.
+    /// Pushes may have been missed (suspended, asleep, a new network, the bulb not answering):
+    /// another device's scene with the same speed and brightness wouldn't show in a read, so what
+    /// plays isn't known. A send of the app's own still to be answered confirms it as usual.
+    private func pushesMissed() {
+        confirmedScene = nil
+    }
+    /// Until when a push is taken for the echo of this device's own latest send (its pushes can
+    /// trail the read-back, a fade's end say), not a change made elsewhere. Not reads: a read
+    /// isn't an echo.
     @ObservationIgnored private var echoUntil = Date.distantPast
+    /// The latest change's fade (ms), for its echo once it's read back.
+    @ObservationIgnored private var echoFade = 0
     private func expectEcho(fade: Int? = nil, from start: Date = .now) {
-        echoUntil = max(echoUntil, start.addingTimeInterval(Double(max(fade ?? 0, 0)) / 1000 + 3))
+        echoFade = max(fade ?? 0, 0)
+        echoUntil = max(echoUntil, start.addingTimeInterval(Double(echoFade) / 1000 + 3))
+    }
+    /// The fade a change takes: its own `trans`, else the bulb's own (getUserConfig) if known.
+    private func fadeTaken(by p: [String: Any]) -> Int? {
+        (p["trans"] as? NSNumber)?.intValue ?? (p["state"] as? Bool == false ? fadeOut : fadeIn)
     }
     /// A push, or a read that isn't this device's own, while nothing of this device's is waiting
-    /// and past its own send's echo: one that shows the light changed (a push says it did) is
-    /// another device's doing. Every setPilot plays its custom scenes under the same inline ID,
-    /// so what plays isn't known from here.
+    /// (or still to go) and, for a push, past its own send's echo: one that shows the light
+    /// changed (a push says it did) is another device's doing. Every setPilot plays its custom
+    /// scenes under the same inline ID, so what plays isn't known from here.
     private func noteChangedElsewhere(_ p: [String: Any], push: Bool) {
-        guard !pending, Date.now > echoUntil else { return }
+        // Values not sent yet (a slider's, coalescing) would differ from the bulb's.
+        guard !pending, unsent.isEmpty, !sendScheduled, !push || Date.now > echoUntil else { return }
+        // Pushes not known to arrive: a read is the only sign, and a change alike wouldn't show.
+        if !push, !live || !pushSeen { return unjudge() }
         func num(_ k: String) -> Int? { (p[k] as? NSNumber)?.intValue }
         let changed = push || mode != .scene || num("sceneId") != sceneId
-            || num("speed").map { $0 != Int(speed) } == true
+            // Not a speed owed from while it was off: it hasn't gone.
+            || (!speedOwed && num("speed").map { $0 != Int(speed) } == true)
             || num("dimming").map { $0 != Int(dimming) } == true
             || (p["state"] as? Bool).map { $0 != isOn } == true
         if changed { unjudge() }
@@ -264,6 +282,12 @@ final class Model {
         }
         delayedSpeed?.cancel() // the last change's speed doesn't go after this one
         delayedSpeed = nil
+        // The last setPilot went more than once and was answered just now (or not yet, its tries
+        // still going): a late answer to another of its tries can still come, and would be taken
+        // for this one's first (replies carry no ID).
+        let since = Date.now.timeIntervalSince(pilotAnswered ? lastPilotAnswer : changeStarted)
+        lateAnswerPossible = bulb.triesSent["setPilot", default: 0] > 1
+            && since < (pilotAnswered ? 1 : BulbTiming.replyWindow + 1)
         changeStarted = .now
         // Its tries end with its time: the one timeout, or sooner if it was asked for earlier (a
         // Shortcut or watch tap that waited for the bulb).
@@ -340,9 +364,16 @@ final class Model {
         verifyingSeq = nil
         pending = false
     }
-    /// Reads after refused setPilots, still to come: they put the controls right, leaving the
-    /// error as the status (one per refusal: a slider drag can be refused several times over).
-    @ObservationIgnored private var quietReads = 0
+    /// Reads still to come that don't need the status line: after refused setPilots (they put
+    /// the controls right, leaving the error as the status: one per refusal, as a slider drag can
+    /// be refused several times over), and others the user didn't ask for.
+    @ObservationIgnored private var quietReads = 0 {
+        didSet { refusalReads = min(refusalReads, quietReads) } // none left once they aren't coming
+    }
+    /// Of those, the ones after a refusal (or a console message the controls don't follow until
+    /// it's read): the controls show other than the bulb, so they aren't compared for a change
+    /// made elsewhere.
+    @ObservationIgnored private var refusalReads = 0
     @ObservationIgnored private var lastPilot: [String: Int] = [:]
     @ObservationIgnored private var lastState: Bool?
     @ObservationIgnored private var sendSeq = 0
@@ -1019,6 +1050,7 @@ final class Model {
     /// (the bulb may have restarted, or this device have another address), and what was never
     /// read (it wasn't answering from the start) read now.
     private func regained() {
+        pushesMissed() // any sent while it wasn't answering
         recoveryTask?.cancel()
         recoveryTask = nil
         if registerTask == nil, let liveHost { startLiveUpdates(liveHost) } else { registerOnce() }
@@ -1031,6 +1063,7 @@ final class Model {
     /// old one may be left waiting, registered from this device's address now.
     func networkChanged() {
         guard started, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty else { return }
+        pushesMissed() // while asleep, or sent to the old address
         switch link {
         case .connected:
             retryConnection(a, quiet: true)
@@ -1418,6 +1451,7 @@ final class Model {
         if method == "setPilot" || method == "setState" {
             Task {
                 try? await Task.sleep(for: .milliseconds(700))
+                refusalReads += 1 // the controls don't show it yet: not compared, as after a refusal
                 sync(quiet: true) // the console has the reply; a refusal stays in the status
             }
         }
@@ -1476,6 +1510,7 @@ final class Model {
             // A change like the controls' own: an earlier one's reason and delayed speed no longer
             // apply (startChange), and a switch that goes unanswered puts the power back.
             startChange()
+            expectEcho(fade: fadeTaken(by: p), from: changeEnd)
             let before = isOn
             if let s = p["state"] as? Bool { isOn = s } else if changesLight { isOn = true }
             if before != isOn { powerBefore = before }
@@ -1551,15 +1586,25 @@ final class Model {
     /// A speed for the custom scene playing that would make it flash (and it doesn't as it is):
     /// only as fast as it doesn't (it's asked about where it's started, not on a slider or the
     /// watch's Crown), saying so. An inline scene that isn't known can't be judged: no faster
-    /// than it is.
+    /// than it is. Nor one stored on the bulb (Custom Mode 1–10), as scripting and the watch
+    /// refuse a faster speed for one.
     /// `starting`: the custom scene this speed goes with, being sent with it.
+    /// `withScene`: the speed goes with the scene being sent (asked about where it's started).
     /// `confirmed`: asked about and answered Play (a script's speed), so it goes as asked.
-    func allowedSpeed(_ new: Double, starting: CustomScene? = nil, confirmed: Bool = false) -> Double {
+    func allowedSpeed(_ new: Double, starting: CustomScene? = nil, withScene: Bool = false, confirmed: Bool = false) -> Double {
         speedNote = nil // only this one's: an earlier clamp that sent nothing doesn't carry over
-        guard !confirmed, Flashing.asks, mode == .scene, sceneId == Scenes.inlineCustom else { return new }
+        guard !confirmed, Flashing.asks, mode == .scene else { return new }
+        if Scenes.isStoredSlot(sceneId), !withScene {
+            guard new > speed else { return new } // slower can't make it flash more
+            let note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't played faster from here"
+            status = note
+            speedNote = note
+            return speed
+        }
+        guard sceneId == Scenes.inlineCustom else { return new }
         guard let scene = starting ?? knownCustomScene else {
             guard new > speed else { return new }
-            let note = "setPilot doesn't know this scene (it was started elsewhere, or from the console), so it isn't played faster from here"
+            let note = "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't played faster from here: start the scene again to play it faster"
             status = note
             speedNote = note
             return speed
@@ -1688,7 +1733,7 @@ final class Model {
         if let speed, speedParams != nil { lastPilot["speed"] = speed }
         lastState = isOn
         startChange()
-        expectEcho(fade: p["trans"] as? Int, from: changeEnd)
+        expectEcho(fade: fadeTaken(by: p), from: changeEnd)
         // The app's own custom scene, as sent (colourParams took its steps from the library just
         // now): known to play once this is answered (with "state": false too: taken, it plays
         // once the bulb's switched on). Sent changed from the copy known to play: not known
@@ -1964,6 +2009,7 @@ final class Model {
         lastPilot = ["dimming": Int(dimming)]
         lastState = isOn
         startChange()
+        expectEcho(fade: fadeTaken(by: p), from: changeEnd) // the push at its fade's end is its own
         sendSeq += 1
         pending = true
         pilotSwitches = false
@@ -1991,7 +2037,7 @@ final class Model {
             customSceneId = nil
             unjudge()
         }
-        expectEcho(fade: pilot["trans"] as? Int) // its push isn't another device's change
+        expectEcho(fade: fadeTaken(by: pilot)) // its push isn't another device's change
         mismatch = nil
         pilotSwitches = false
         bulb.send("setPilot", pilot, retry: false)
@@ -2012,7 +2058,7 @@ final class Model {
         // With the colour, the speed is the custom scene's being sent (if one), not the one playing.
         let starting = fields.contains(.colour) && mode == .scene && sceneId == Scenes.inlineCustom
             ? customSceneId.flatMap(library.customScene) : nil
-        if fields.contains(.speed) { speed = allowedSpeed(v.speed, starting: starting, confirmed: confirmed) }
+        if fields.contains(.speed) { speed = allowedSpeed(v.speed, starting: starting, withScene: fields.contains(.colour), confirmed: confirmed) }
         if fields.contains(.dimming) { dimming = v.dimming }
         // The watch switching to Scene mode sends the last scene, which may be one that can't be set.
         if mode == .scene, fields.contains(.colour) { useSendableScene() }
@@ -2082,6 +2128,9 @@ final class Model {
             startIfSaved()
             return
         }
+        // Pushes sent while suspended are lost: past the registration interval (the bulb answers
+        // each one), some may have been.
+        if Date.now.timeIntervalSince(lastHeard) > 20 { pushesMissed() }
         // Already on its way (just launched, say); a connect left hanging by a suspension is redone.
         if link == .connecting, Date.now.timeIntervalSince(lastConnect) < 5 { return }
         guard link == .connected else { connect(a); return }
@@ -2140,6 +2189,7 @@ final class Model {
             return true
         }
         var reading = false
+        if Date.now.timeIntervalSince(lastHeard) > Self.staleAfter { pushesMissed() } // as for resume
         if Date.now.timeIntervalSince(max(lastHeard, lastStaleRead)) > Self.staleAfter {
             lastStaleRead = .now
             sync()
@@ -2359,6 +2409,11 @@ final class Model {
     @ObservationIgnored private var speedAwaited = false
     /// The scene the speed follows was sent more than once (so a late answer to it can come).
     @ObservationIgnored private var sceneRetried = false
+    /// When a setPilot was last answered.
+    @ObservationIgnored private var lastPilotAnswer = Date.distantPast
+    /// The change before this one went more than once, lately: this one's first answer may be
+    /// one of its, so it doesn't confirm a custom scene (startChange).
+    @ObservationIgnored private var lateAnswerPossible = false
     /// When the latest change started: all of it (a scene's speed, the read-back) within the one
     /// timeout from then.
     @ObservationIgnored private var changeStarted = Date.distantPast
@@ -2450,6 +2505,7 @@ final class Model {
                 delayedSpeed?.cancel()
                 delayedSpeed = nil
                 lastPilot["speed"] = nil
+                refusalReads += 1
                 quietReads += 1
                 if !readOut { bulb.send("getPilot", retry: true) }
             } else if method == "getPilot" {
@@ -2524,12 +2580,19 @@ final class Model {
                 if result["state"] != nil { pilotSwitches = false }
                 applyPilot(result)
                 verify(result)
-                expectEcho() // its pushes can trail it
+                // Its pushes can trail it, but none of its tries lands after it (its retries were
+                // stopped): only its fade, with a moment over, not the change's whole time.
+                echoUntil = Date.now.addingTimeInterval(Double(echoFade) / 1000 + 3)
             } else if quietReads > 0 {
+                let afterRefusal = refusalReads > 0
+                if afterRefusal { refusalReads -= 1 } // (before quietReads, which caps it)
                 quietReads -= 1
                 // From before a newer change still on its way: that change's own read-back
                 // settles the state (as for a push while pending).
-                if !pending { applyPilot(result) }
+                if !pending {
+                    if !afterRefusal { noteChangedElsewhere(result, push: false) }
+                    applyPilot(result)
+                }
             } else {
                 noteChangedElsewhere(result, push: false)
                 applyPilot(result)
@@ -2544,10 +2607,12 @@ final class Model {
         case "setPilot":
             if ticket == rawTicket, results[ticket] == nil { settle(ticket, .done) } // a raw one's: answered
             // The app's own custom scene taken (this change's first answer is its): known to play.
+            // Not if that answer may be a late one to the change before's tries: not known then.
             if let c = sceneConfirm, c.ticket == ticket, !pilotAnswered, result["success"] as? Bool != false {
                 sceneConfirm = nil
-                if customSceneId == c.scene.id { confirmedScene = c.scene }
+                if customSceneId == c.scene.id, !lateAnswerPossible { confirmedScene = c.scene }
             }
+            lastPilotAnswer = .now
             pilotSwitches = false // answered
             // The scene's was before: this is its speed's. Not if the scene went more than once and
             // this comes straight after the speed went: a late answer to one of the scene's tries.

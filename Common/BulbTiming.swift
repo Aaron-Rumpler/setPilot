@@ -66,16 +66,31 @@ enum BulbReasons {
         flashes(preset ?? name, fromWatch: fromWatch, unknown: true)
     }
 
-    /// A speed for one of the bulb's stored scenes that's playing, while the question is on: it may
-    /// flash faster, so it's changed only in setPilot (nothing's started).
+    /// A faster speed for one of the bulb's stored scenes that's playing, while the question is
+    /// on: it may flash faster, so it's held where it is (in the app too; slower goes).
     static func storedSpeed(_ name: String, fromWatch: Bool = false) -> String {
-        "“\(name)” is stored on the bulb, so its speed is only changed \(startedIn(fromWatch))."
+        "“\(name)” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from \(here(fromWatch)) (or turn off \(askSetting) in setPilot's Settings)."
     }
 
-    /// A speed for an inline scene setPilot doesn't know (the console's, say): it can't be judged.
+    /// A faster speed for an inline scene setPilot doesn't know (it hasn't sent one the bulb took
+    /// since it opened, or something else may have replaced it): it can't be judged. Slower goes.
     static func unknownSceneSpeed(fromWatch: Bool = false) -> String {
-        let place = fromWatch ? "your watch" : "here"
-        return "setPilot doesn't know this scene (it was started elsewhere, or from the console), so its speed isn't changed from \(place)."
+        "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in setPilot's Settings)."
+    }
+
+    /// A speed that makes the custom scene playing flash, where it can't be asked about (while
+    /// the question is on): it's already playing, so it's started again with that speed, which asks.
+    static func playingFlashes(_ name: String, fromWatch: Bool = false) -> String {
+        "Any faster and “\(name)” flashes quickly, so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
+    }
+
+    /// Where a speed was asked for: the watch (worded on the iPhone, `fromWatch`, or on it), or here.
+    private static func here(_ fromWatch: Bool) -> String {
+        #if os(watchOS)
+        return "your watch"
+        #else
+        return fromWatch ? "your watch" : "here"
+        #endif
     }
 
     /// Where a scene that scripting won't start (or speed up) is started: on the watch, the

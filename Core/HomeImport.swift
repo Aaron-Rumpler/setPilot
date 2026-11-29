@@ -103,7 +103,7 @@ struct HomeImportView: View {
                 } header: {
                     Text(plan.homeName.map { "Lights in “\($0)”" } ?? "Lights")
                 } footer: {
-                    Text("Matched by MAC. Names can be changed here first. Bulbs not used with setPilot yet join Your Bulbs with their name and key, without an address until one's found. Room and home IDs aren't kept.")
+                    Text("Matched by MAC. Names can be changed here first. Bulbs not used with setPilot yet join Your Bulbs, with the name (and key, if set) chosen here, without an address until one's found. Room and home IDs aren't kept.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Section {

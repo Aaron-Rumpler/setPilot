@@ -83,7 +83,9 @@ enum ScriptCommand: Codable, Sendable {
     case colour(r: Int, g: Int, b: Int, c: Int, w: Int, power: Bool?)
     /// `scale`: a CCT scale's name or ID, "bulb" for the bulb's own, nil for Temperature as last used.
     case temperature(Int, scale: String?, power: Bool?)
-    /// A built-in scene, by name or number.
+    /// A scene by name or number: built in, or stored on the bulb (Custom Mode 1–10, numbers
+    /// 256–265: asked about first, or refused where that can't be, while setPilot asks before scenes
+    /// that may flash).
     case scene(String, speed: Int?, power: Bool?)
     /// One of your custom scenes, by name or ID.
     case customScene(String, power: Bool?)

@@ -313,7 +313,8 @@ final class CloudLibrary {
     /// The account's state is a newer setPilot's, which this build can't read: nothing's sent
     /// until this one's updated (said once).
     private var outdated = false
-    /// The accepted household last asked about (not again until the next launch, after Not Now).
+    /// The accepted household last asked about (not again until the next launch, Sync Now or
+    /// Settings' row, after Not Now).
     private var askedAbout: SharedZone?
     /// The account's state hasn't been read since launch (or signing in): what was last read
     /// may be out of date (its library deleted since), so nothing's sent, and no zone made.
@@ -520,7 +521,9 @@ final class CloudLibrary {
     func syncNow() async {
         #if WIZ_ICLOUD
         householdProblem = nil // tried again now: said again below if it still can't be done
+        askedAbout = nil // a household put off (Not Now) is asked about again
         await reconcile()
+        askHeldAgain()
         guard let engine else { return }
         status = householdProblem ?? "Syncing…"
         do {
@@ -630,16 +633,22 @@ final class CloudLibrary {
     /// What this account is in its household (Settings' rows) and, as its owner, who else is.
     /// Not read (offline): as it was.
     func refreshHousehold() async {
+        // As read for this library: one finishing after a switch (or another Apple ID) is dropped,
+        // or another household's people would show as this account's.
+        let zone = sharedZone
+        let changes = accountChanges
         let share: CKShare?
         do {
             share = try await shareToManage()
         } catch {
+            guard sharedZone == zone, accountChanges == changes else { return }
             // Not read: as it was (in one, at least a member).
-            if sharedZone != nil, progress.role == .none || progress.role == .owner { progress.role = .member }
+            if zone != nil, progress.role == .none || progress.role == .owner { progress.role = .member }
             return
         }
+        guard sharedZone == zone, accountChanges == changes else { return }
         let others = (share?.participants ?? []).filter { $0.role != .owner }
-        if sharedZone == nil {
+        if zone == nil {
             progress.role = others.isEmpty ? .none : .owner
             progress.members = others.map(HouseholdMember.init)
             progress.ownShare = share
@@ -1070,7 +1079,7 @@ final class CloudLibrary {
 
     /// The steps of reconcile, from what was just read.
     private func settle(_ seen: Seen, changes: Int) async -> Bool {
-        guard let read = await established(seen, changes: changes), var state = read.state else { return false }
+        guard let read = await established(seen, changes: changes), var state = read.state, saved.switchPending != true else { return false }
         // (The Control zone is there now: pushes when the account's state changes.)
         if !controlSubscribed { subscribeToControl() }
         var zones = seen.zones
@@ -1099,7 +1108,7 @@ final class CloudLibrary {
                     done = await leave(household, when: { $0.home != .household(household) && !Self.leaving($0).contains(household) })
                     if done { zones.removeAll { $0 == household } }
                 }
-                guard accountChanges == changes else { return false }
+                guard accountChanges == changes, saved.switchPending != true else { return false }
                 if done, beingLeft {
                     progress.notice = "Your account's household was changed on another of your devices meanwhile, and it's leaving the one you were joining here. Open its invitation again if you want to be in it."
                 } else if done {
@@ -1131,7 +1140,7 @@ final class CloudLibrary {
         if state.carry, !state.seeded, !yetToFollow, Self.seedingOverdue(state, read.record) {
             let marked = await markSeeded(epoch: state.epoch, asOf: bringing == nil ? state.prevAsOf : bringing?.asOf,
                                           late: bringing == nil, changes: changes)
-            guard accountChanges == changes else { return false }
+            guard accountChanges == changes, saved.switchPending != true else { return false }
             if let now = marked.wrote {
                 state = now
                 if bringing != nil {
@@ -1147,7 +1156,7 @@ final class CloudLibrary {
         for zone in zones where state.left.contains(zone) && state.home != .household(zone) {
             if await leave(zone, when: { $0.left.contains(zone) && $0.home != .household(zone) }) { zones.removeAll { $0 == zone } }
         }
-        guard accountChanges == changes else { return false }
+        guard accountChanges == changes, saved.switchPending != true else { return false }
         saved.account = state
         // Not in the household it's in by its state (its owner stopped sharing, or removed the
         // account): asked on every device, and the first answer is the account's (leaveHousehold).
@@ -1171,7 +1180,7 @@ final class CloudLibrary {
             // listed: not left until they've been brought.)
             if let base = saved.base, state.carry, !state.seeded, state.previous == base.home, base.epoch == state.epoch - 1 {
                 _ = try? await engine?.fetchChanges()
-                guard accountChanges == changes, saved.account == state else { return false }
+                guard accountChanges == changes, saved.account == state, saved.switchPending != true else { return false }
             }
             follow(state, chooser: chooser)
             // Asked here, and answered on another device: said so.
@@ -1202,7 +1211,7 @@ final class CloudLibrary {
         }
         await finishSeeding()
         await tidyZones(state)
-        guard accountChanges == changes else { return false }
+        guard accountChanges == changes, saved.switchPending != true else { return false }
         if let gone, !waiting {
             self.gone = nil
             lostZone(gone.zone, resend: gone.resend)
@@ -1374,7 +1383,8 @@ final class CloudLibrary {
     ///   a device that had them says when).
     private func follow(_ state: AccountState, chooser: Bool) {
         let target = Base(home: state.home, epoch: state.epoch)
-        guard saved.base != target else { return }
+        // (Not while "another Apple ID" is open: nothing here goes to it until that's answered.)
+        guard saved.base != target, saved.switchPending != true else { return }
         // The account's state is no later than this device's base, and not it: it was lost and
         // written again (iCloud's data deleted, say). In the same library, what's synced of it
         // here still holds (the same zone): on from there, unsent work and all. Otherwise
@@ -1447,6 +1457,8 @@ final class CloudLibrary {
     /// What's kept of sync is saved first, then the library here cut down to it: a quit in
     /// between is finished at launch (`finishSwitch`).
     private func moveKeeping(_ mine: Carried, to target: Base, adding: Bool, holding: Bool = false, known: Bool = false) {
+        // (Not while "another Apple ID" is open: the switch would drop the question unanswered.)
+        guard saved.switchPending != true else { return }
         var next = Saved()
         next.base = target
         next.account = saved.account
@@ -1632,7 +1644,8 @@ final class CloudLibrary {
     }
 
     /// The answer to HouseholdQuestion: add this device's (held) items, leave them out, or (nil)
-    /// not now, to be asked again at the next launch. For a household accepted and not joined:
+    /// not now, to be asked again at the next launch, with Sync Now, or from Settings' row
+    /// (askAgain). For a household accepted and not joined:
     /// join it adding, or replacing.
     func answerHousehold(_ question: HouseholdQuestion?, addMine: Bool?) {
         progress.householdQuestion = nil
@@ -1869,6 +1882,24 @@ final class CloudLibrary {
         askRemoved()
     }
 
+    /// A question put off (Not Now) asked again (Settings' rows): about what's held here, or a
+    /// household accepted and not joined (by reconcile, if it still is one).
+    func askAgain() {
+        guard saved.switchPending != true, saved.signedOut == nil else { return }
+        if saved.held != nil {
+            askHeld()
+        } else if saved.pendingHousehold != nil {
+            askedAbout = nil
+            Task { await reconcile() }
+        }
+    }
+
+    /// What's held here asked about again, unless a question's up already (Sync Now).
+    private func askHeldAgain() {
+        guard saved.held != nil, progress.householdQuestion == nil, saved.switchPending != true, saved.signedOut == nil else { return }
+        askHeld()
+    }
+
     /// The zone this device syncs with is gone. A household's: the account's out of it (asked),
     /// or has left it on another device (followed). Its own: the account's moved on (followed);
     /// or, still its library by the account's state, iCloud's data was deleted (in Settings,
@@ -1980,6 +2011,8 @@ final class CloudLibrary {
         if progress.putOut != putOut { progress.putOut = putOut }
         let sorting = waiting || saved.joining != nil || saved.pendingHousehold != nil || saved.held != nil
         if progress.sortingOut != sorting { progress.sortingOut = sorting }
+        let open = saved.held != nil || saved.pendingHousehold != nil
+        if progress.questionOpen != open { progress.questionOpen = open }
     }
 
     // MARK: Items here
@@ -2115,6 +2148,16 @@ final class CloudLibrary {
                 }
             }
             model.setKnownBulbsFromCloud(byID.values.sorted { $0.1 == $1.1 ? $0.0.id < $1.0.id : $0.1 < $1.1 }.map(\.0))
+        }
+        // What's taken is noted as this build encodes it (with a newer build's fields put back),
+        // which is what localChanged compares: another build's bytes for the same content may
+        // differ, and would look like an edit here, sent again with every change.
+        let now = current(kind)
+        for (id, change) in changes {
+            guard let change, let item = now[id] else { continue }
+            let name = Self.recordName(kind, id)
+            guard saved.meta[name]?.hash == Self.hash(change) else { continue } // (this device's own, kept)
+            saved.meta[name]?.hash = Self.hash(item)
         }
     }
 
@@ -2258,10 +2301,6 @@ final class CloudLibrary {
             // it starts with as signing in: that's not a change, and whoever made it has done what's due.
             let fresh = engineFresh
             engineFresh = false
-            // A fresh engine's first report of signing in isn't a change; signing out always is.
-            var isSignIn = false
-            if case .signIn = e.changeType { isSignIn = true }
-            if !fresh || !isSignIn { accountChanges += 1 }
             // Signed out, then in as someone else (reported as a sign-in): as another Apple ID.
             var otherUser = false
             switch e.changeType {
@@ -2272,6 +2311,12 @@ final class CloudLibrary {
             default:
                 break
             }
+            // A fresh engine's first report of signing in isn't a change, unless it's another
+            // Apple ID (a reconcile under way mustn't carry on with the last one's library);
+            // signing out always is.
+            var isSignIn = false
+            if case .signIn = e.changeType { isSignIn = true }
+            if !fresh || !isSignIn || otherUser { accountChanges += 1 }
             switch e.changeType {
             case .signOut:
                 signedOut()
@@ -2631,6 +2676,9 @@ final class CloudProgress {
     var putOut = false
     /// Where this device's library goes is being sorted out (a question open, signed back in…).
     var sortingOut = false
+    /// A question about this device's items, or a household accepted and not joined, is still
+    /// to be answered (put off with Not Now, say): Settings asks it again.
+    var questionOpen = false
     /// The role's been read from iCloud since launch or the last account change (not just assumed).
     var roleKnown = false
     /// Signed out of iCloud: keep what's here, or remove it?
@@ -2775,6 +2823,10 @@ struct HouseholdRows: View {
                 Label("Share Library with Household…", systemImage: "person.2")
             }
             .modifier(Refreshing(scenePhase: scenePhase, household: progress.household))
+        }
+        // Put off (Not Now): nothing held goes until it's answered.
+        if progress.questionOpen, progress.householdQuestion == nil {
+            Button("Answer the Open Question…") { CloudLibrary.shared.askAgain() }
         }
         #endif
     }

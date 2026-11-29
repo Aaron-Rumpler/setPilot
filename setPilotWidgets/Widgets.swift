@@ -162,7 +162,10 @@ struct PresetsWidgetView: View {
                                         tile(preset)
                                     }
                                     .buttonStyle(.plain)
-                                    .accessibilityHint("Opens setPilot, which asks first") // it looks like the others
+                                    // It looks like the others. With asking off (listed so while the
+                                    // Mac app's quit, say), the app just plays it.
+                                    .accessibilityHint(SharedStore.defaults.object(forKey: SharedStore.asksKey) as? Bool ?? true
+                                                       ? "Opens setPilot, which asks first" : "Opens setPilot")
                                 } else {
                                     Button(intent: ApplyPresetWidgetIntent(preset: PresetEntity(preset))) {
                                         tile(preset)

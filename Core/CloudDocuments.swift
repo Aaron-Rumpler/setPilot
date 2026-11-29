@@ -78,6 +78,13 @@ enum LastShow {
         UserDefaults.standard.set(path, forKey: showKey)
     }
 
+    /// Whether there's one to open again, without asking iCloud for it (resolve does): for a
+    /// view's body, which would otherwise start a download just by showing, at every redraw.
+    static var hasLast: Bool {
+        guard CloudDocuments.shared.folder != nil else { return false }
+        return [mediaKey, showKey].contains { !(UserDefaults.standard.string(forKey: $0) ?? "").isEmpty }
+    }
+
     static var media: URL? { resolve(UserDefaults.standard.string(forKey: mediaKey)) }
     static var show: URL? { resolve(UserDefaults.standard.string(forKey: showKey)) }
 

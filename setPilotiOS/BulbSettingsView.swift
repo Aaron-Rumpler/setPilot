@@ -154,7 +154,7 @@ struct BulbSettingsView: View {
             } header: {
                 Text("Flashing")
             } footer: {
-                Text("For custom scenes and light shows that change the light more than 3 times a second (which can affect people sensitive to flashing light), and the bulb's stored scenes (Custom Mode 1–10), which may: a note on them, and a question before one plays.")
+                Text("For custom scenes and light shows that change the light more than 3 times a second, which can affect people sensitive to flashing light: a note on them, and a question before one plays. The bulb's stored scenes (Custom Mode 1–10) can't be checked, so they're asked about too.")
             }
 
             Section {

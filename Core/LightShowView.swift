@@ -132,7 +132,7 @@ private struct LightShowScreen: View {
                 } description: {
                     Text("Open an audio or video file, and a light show to go with it.")
                 } actions: {
-                    if LastShow.media != nil || LastShow.show != nil {
+                    if LastShow.hasLast { // (resolved, and so downloaded, only once it's asked for)
                         Button("Open Last Show") { openLast(media: LastShow.media, show: LastShow.show, at: nil) }
                             .help("The show and media last opened from setPilot's iCloud Drive folder, on any of your devices")
                     }

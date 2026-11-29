@@ -116,18 +116,20 @@ final class CloudSync {
         }
     }
 
-    /// The usage record: another device's uses are added to this one's, and the union goes up.
+    /// The usage record: another device's uses are added to this one's, and the union goes up
+    /// if it has any iCloud's lacks. (Not whenever the bytes differ: two devices whose lists
+    /// differ only by a use expired on one would send theirs back and forth for good.)
     /// `upload`: not after an Apple ID change, or the record's removal there: as for the other
     /// settings, what's here then goes up only once it changes here.
     private func mergeUsage(_ remote: Any?, upload: Bool) {
         let defaults = UserDefaults.standard
-        if let data = remote as? Data, let uses = try? JSONDecoder().decode([PresetUsage.Use].self, from: data),
-           PresetUsage.merge(uses, into: defaults) {
+        let theirs = (remote as? Data).flatMap { try? JSONDecoder().decode([PresetUsage.Use].self, from: $0) } ?? []
+        if PresetUsage.merge(theirs, into: defaults) {
             NotificationCenter.default.post(name: PresetUsage.recorded, object: nil) // quick actions, the watch
         }
         guard let mine = defaults.data(forKey: PresetUsage.key) as NSData? else { return }
         known[PresetUsage.key] = mine // the merge's own write isn't sent again
-        guard upload, !mine.isEqual(remote) else { return }
+        guard upload, PresetUsage.hasNew(PresetUsage.load(defaults), over: theirs) else { return }
         NSUbiquitousKeyValueStore.default.set(mine, forKey: Self.prefix + PresetUsage.key)
     }
 

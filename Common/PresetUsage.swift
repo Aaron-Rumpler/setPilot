@@ -73,6 +73,12 @@ enum PresetUsage {
         return true
     }
 
+    /// Whether `mine` has a use recent enough to keep that `theirs` lacks (worth sending them).
+    static func hasNew(_ mine: [Use], over theirs: [Use]) -> Bool {
+        let since = Date.now.addingTimeInterval(-days * 86_400)
+        return !Set(mine.filter { $0.at > since }).isSubset(of: theirs)
+    }
+
     private static func save(_ uses: [Use], in defaults: UserDefaults) {
         let since = Date.now.addingTimeInterval(-days * 86_400)
         let kept = uses.filter { $0.at > since }.sorted { $0.at < $1.at }.suffix(limit)

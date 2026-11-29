@@ -159,11 +159,15 @@ struct PresetsView: View {
         .onChange(of: phase) { _, now in if now == .active { askNext() } else { putBack() } }
         .onChange(of: link.presentations > 0) { _, held in if held { putBack() } else { askNext() } }
         .alert(title(asking ?? shown),
-               isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+               isPresented: Binding(get: { asking != nil }, set: {
+                   guard !$0 else { return }
+                   if let q = asking { link.answered(q) } // dismissed: answered, as far as asking goes
+                   asking = nil
+               }),
                presenting: asking) { q in
             Button("Play") { link.play(q) }
             Button("Play, and Don't Ask Again") { link.play(q, stopAsking: true) }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { link.answered(q) }
         } message: { q in
             Text(Flashing.questionMessage(unknown: q.question.unknown))
         }
@@ -521,13 +525,16 @@ struct SavePresetView: View {
                 .focused($typing)
                 .onSubmit(save)
             Button("Save", action: save)
-                .disabled(link.snapshot?.canControl != true || link.presetsLocked)
+                .disabled(!canSave)
         }
         .navigationTitle("Save Light")
         .holdingQuestions(typing)
     }
 
+    private var canSave: Bool { link.snapshot?.canControl == true && !link.presetsLocked }
+
     private func save() {
+        guard canSave else { return } // submitted from the keyboard: as the button checks
         link.send(.savePreset(name: name)) // an empty name is given one on the iPhone
         dismiss()
     }

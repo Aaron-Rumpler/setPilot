@@ -148,6 +148,9 @@ final class PhoneLink: NSObject {
 
     /// Waiting to be asked, in turn (PresetsView asks them).
     private(set) var questions: [Question] = []
+    /// The one taken to be asked (on screen), until it's answered or put back: the same command's
+    /// reply meanwhile isn't asked again.
+    private(set) var current: Question?
 
     /// How long a question waits to be asked: a little less than the iPhone keeps it for (10
     /// minutes, from just before its reply), after which Play would only be asked again.
@@ -163,28 +166,41 @@ final class PhoneLink: NSObject {
     func nextQuestion() -> Question? {
         let now = Date.now
         questions.removeAll { now.timeIntervalSince($0.asked) >= Self.questionLife }
-        return questions.isEmpty ? nil : questions.removeFirst()
+        guard !questions.isEmpty else { return nil }
+        current = questions.removeFirst()
+        return current
     }
 
-    /// The same command already waiting to be asked about (tapped twice before the reply came,
-    /// say): once is enough.
+    /// The same command already waiting to be asked about, or being asked (tapped twice before
+    /// the reply came, say): once is enough. Not one too old to be asked any more, which
+    /// nextQuestion drops: the new tap would go unasked.
     private func waitingToAsk(_ command: WatchCommand) -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard let data = try? encoder.encode(command) else { return false }
-        return questions.contains { (try? encoder.encode($0.command)) == data }
+        let now = Date.now
+        return (questions + (current.map { [$0] } ?? [])).contains {
+            now.timeIntervalSince($0.asked) < Self.questionLife && (try? encoder.encode($0.command)) == data
+        }
     }
 
     /// One taken to be asked that couldn't be (the app went inactive, or a sheet came up): first
     /// again, for when it can.
     func putBack(_ q: Question) {
+        answered(q)
         questions.insert(q, at: 0)
+    }
+
+    /// Answered (Play or Cancel): no longer being asked.
+    func answered(_ q: Question) {
+        if current?.id == q.id { current = nil }
     }
 
     /// Answered Play: sent again, as a new tap (its own time: the question may have taken longer
     /// than anything waits), for the iPhone to run as it was asked about. With `stopAsking`, the
     /// iPhone asks no more, so the others waiting go too, as the iPhone's own question has it.
     func play(_ q: Question, stopAsking: Bool = false) {
+        answered(q)
         send(q.command, answer: Answer(id: q.id, stopAsking: stopAsking), done: q.then)
         guard stopAsking else { return }
         let rest = questions

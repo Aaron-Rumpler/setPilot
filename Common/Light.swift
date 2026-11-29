@@ -172,6 +172,15 @@ enum Flashing {
     static let unknownWarning = "setPilot can't tell how fast this changes the light: it may flash quickly. Take care if you, or anyone who'll see it, is sensitive to flashing light."
     static let fasterWarning = "Played at a speed over 100, this can flash quickly (more than 3 times a second). Take care if you, or anyone who'll see it, is sensitive to flashing light."
 
+    /// A speed as sent (the console's, a light show cue's), for judging: clamped to the bulb's
+    /// 10–200 from the number itself, so a huge or fractional one isn't taken for a slow one (the
+    /// firmware may clamp it to 200). Nil if it isn't a number.
+    static func judgedSpeed(_ value: Any?) -> Int? {
+        guard let d = (value as? NSNumber)?.doubleValue else { return nil }
+        guard !d.isNaN else { return 200 } // can't be judged: the fastest
+        return Int(min(max(d.rounded(), 10), 200))
+    }
+
     /// A scene whose steps differ and come round faster than 3 a second, played at `speed`
     /// (10–200; 100 plays the steps as timed, 200 twice as fast).
     static func flashes(_ scene: CustomScene, speed: Int = 100) -> Bool {

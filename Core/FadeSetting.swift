@@ -148,8 +148,14 @@ struct DurationField: View {
         }
         .onChange(of: text) { _, _ in take() }
         .onChange(of: unit) { _, _ in take() }
-        // Emptied and left: show the value that's still in use, rather than a blank.
-        .onChange(of: focused) { _, now in if !now, text.isEmpty { text = Self.format(value, unit) } }
+        // Emptied and left: show the value that's still in use, rather than a blank, in a unit
+        // it's a whole number of (so showing it doesn't round it).
+        .onChange(of: focused) { _, now in
+            if !now, text.isEmpty {
+                unit = .fitting(value)
+                text = Self.format(value, unit)
+            }
+        }
         // Changed elsewhere (another device, the watch): show it, unless it's what's typed.
         .onChange(of: value) { _, new in
             if Self.ms(text, unit) != new {
@@ -160,7 +166,8 @@ struct DurationField: View {
     }
 
     private func take() {
-        guard let ms = Self.ms(text, unit) else { return }
+        // Showing the value in use (refilled, say): nothing typed to take.
+        guard text != Self.format(value, unit), let ms = Self.ms(text, unit) else { return }
         let clamped = min(max(ms, 0), maximum)
         if clamped != value { value = clamped }
         if clamped != ms { text = Self.format(clamped, unit) } // over the limit: show what's used
@@ -173,9 +180,13 @@ struct DurationField: View {
         return Int(min(n * Double(unit.rawValue), Double(Int32.max)).rounded())
     }
 
+    /// Without an exponent, and with enough places that it reads back as the same ms.
     private static func format(_ ms: Int, _ unit: Unit) -> String {
         let n = Double(ms) / Double(unit.rawValue)
-        return n == n.rounded() ? String(Int(n)) : String(format: "%.3g", n)
+        guard n != n.rounded() else { return String(Int(n)) }
+        var t = String(format: "%.7f", n)
+        while t.hasSuffix("0") { t.removeLast() }
+        return t
     }
 }
 

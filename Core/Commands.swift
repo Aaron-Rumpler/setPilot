@@ -29,6 +29,9 @@ enum Scripting {
         // Arguments that can't go together (or out of range) are said first: not a question
         // about flashing for a command that wouldn't run anyway.
         if let error = argumentError(command) { return ScriptResult(state: state(of: model), error: error) }
+        if let fade, !(0...Fade.maximum).contains(fade) {
+            return ScriptResult(state: state(of: model), error: bad("The fade is 0–\(Fade.maximum) ms (a day)."))
+        }
         // Refused at once if it's known by name to flash, or to start a scene stored on the bulb;
         // checked again once the light's been read (below). What depends on what's playing (a
         // speed for it) waits for that read: the state here may be out of date.
@@ -106,9 +109,6 @@ enum Scripting {
     }
 
     private static func runNow(_ command: ScriptCommand, fade: Int?, fromWatch: Bool, confirmed: Bool, askedAbout: AskedAbout?, on model: Model) async -> ScriptResult {
-        if let fade, !(0...Fade.maximum).contains(fade) {
-            return ScriptResult(state: state(of: model), error: bad("The fade is 0–\(Fade.maximum) ms (a day)."))
-        }
         do {
             Log.scripting.info("\(String(describing: command), privacy: .public)")
             return try await perform(command, fade, fromWatch: fromWatch, confirmed: confirmed, askedAbout: askedAbout, model)
@@ -285,11 +285,13 @@ enum Scripting {
     private static func bad(_ message: String) -> ScriptError { ScriptError(code: .badArguments, message: message) }
 
     /// The scene playing can have its speed changed from here: one that can be sent, or the
-    /// custom scene it's known to be. One that isn't known can go no faster (slower can't make
-    /// it flash more).
+    /// custom scene it's known to be. One that isn't known can go no faster while asking (slower
+    /// can't make it flash more), as in the app; refused as flashing is, not as bad arguments.
     private static func speedSendable(_ model: Model, speed: Int) throws {
         if model.sceneId == Scenes.inlineCustom {
-            guard model.knownCustomScene != nil || Double(speed) <= model.speed else { throw bad(BulbReasons.unknownSceneSpeed()) }
+            guard !Flashing.asks || model.knownCustomScene != nil || Double(speed) <= model.speed else {
+                throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed())
+            }
         } else if !Scenes.isKnown(model.sceneId) {
             throw bad("This scene can't be sent (Rhythm, say), so neither can its speed.")
         }
@@ -538,16 +540,23 @@ enum Scripting {
         guard Flashing.asks else { return nil }
         if let stored = storedRefusal(command, fromWatch: fromWatch, onlyByName: onlyByName, model) { return stored }
         guard let name = flashingScene(command, onlyByName: onlyByName, model) else { return nil }
+        // A speed for the custom scene playing (flashingScene's playingFlashes): it's playing
+        // already, so worded for its speed.
+        let forPlaying = switch command {
+        case .speed: true
+        case .set(let c): c.customScene == nil
+        default: false
+        }
         // (A preset of a stored scene, which can't be judged, is storedRefusal's.)
-        return ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: fromWatch),
-                           question: FlashingQuestion(name: name))
+        let message = forPlaying ? BulbReasons.playingFlashes(name, fromWatch: fromWatch) : BulbReasons.flashes(name, fromWatch: fromWatch)
+        return ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name))
     }
 
     /// Why a command is refused for one of the bulb's stored scenes (Custom Mode 1–10), while "Ask
     /// before playing it" is on: it can't be judged, so it may flash. By name or as a preset of
-    /// one (with the question, as for a scene that flashes), or a speed for the one playing (just
-    /// refused: changed in setPilot; not with `onlyByName`, as that's judged once the light's been
-    /// read).
+    /// one (with the question, as for a scene that flashes), or a faster speed for the one playing
+    /// (just refused: the app holds it too; not with `onlyByName`, as that's judged once the
+    /// light's been read).
     static func storedRefusal(_ command: ScriptCommand, fromWatch: Bool, onlyByName: Bool = false, _ model: Model) -> ScriptError? {
         guard Flashing.asks else { return nil }
         func refused(_ id: Int, preset: String? = nil) -> ScriptError {

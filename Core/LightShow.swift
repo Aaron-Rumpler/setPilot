@@ -100,22 +100,16 @@ struct LightShow {
         }
     }
 
-    /// The speeds cued before the show first gives the light a colour or scene of its own: they
-    /// change the speed of whatever the bulb was playing before the show.
-    var speedsBeforeLight: [Int] {
-        let light = ["r", "g", "b", "c", "w", "temp", "sceneId", "elm"]
-        var speeds: [Int] = []
-        for cue in cues {
-            // (A speed with a light of its own is that light's.)
-            if cue.pilot.keys.contains(where: { light.contains($0) }) { break }
-            if let s = (cue.pilot["speed"] as? NSNumber)?.intValue { speeds.append(s) }
-        }
-        return speeds
+    /// Every speed the show cues (as judged: Flashing.judgedSpeed). Any may change the speed of
+    /// whatever the bulb was playing before the show, not only those before its first light of
+    /// its own: the bulb refuses some cues (all channels at 0, an elm without a sceneId), and
+    /// keeps playing what it was.
+    var speeds: [Int] {
+        cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
     }
 
     /// Whether it flashes by what can be judged (the cues' timing, and inline scenes that can be read).
     func flashesAsJudged(bulbSpeed: Int) -> Bool {
-        let speeds = cues.compactMap { ($0.pilot["speed"] as? NSNumber)?.intValue }
         let fastest = max(100, bulbSpeed, speeds.max() ?? 100)
         if cues.contains(where: { cue in
             // (A stored scene plays instead of any elm with it.)
@@ -416,11 +410,11 @@ final class LightShowPlayer {
         return (show.cantBeJudged || before.unknown) && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
     }
 
-    /// A speed cued before the show's first light of its own changes the scene the bulb was
-    /// playing: whether that flashes at the fastest of them (as the console judges a speed), or
-    /// can't be judged (a stored scene, or an inline one setPilot doesn't know).
+    /// A speed the show cues may change the scene the bulb was playing (see LightShow.speeds):
+    /// whether that flashes at the fastest of them (as the console judges a speed), or can't be
+    /// judged (a stored scene, or an inline one setPilot doesn't know).
     private var playingBefore: (flashes: Bool, unknown: Bool) {
-        guard let fastest = show?.speedsBeforeLight.max() else { return (false, false) }
+        guard let fastest = show?.speeds.max() else { return (false, false) }
         if Scripting.playingFlashes(at: fastest, model) != nil { return (true, false) }
         return (false, Scripting.playingUnjudged(model) != nil)
     }
