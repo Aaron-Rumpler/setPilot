@@ -1630,7 +1630,7 @@ final class Model {
         case nil:
             return allowed
         case .storedScene?:
-            note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting)"
+            note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting) in setPilot's Settings"
         case .unknownScene?:
             note = pushesUnseen
                 ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
@@ -1647,7 +1647,7 @@ final class Model {
     /// is on its way, which says it once it's counted (sendPilot).
     func noteHeldSpeed() {
         guard let note = speedNote, !unsent.contains(.speed) else { return }
-        status = note
+        showNote(note)
     }
 
     /// Coalesces slider drags into at most one setPilot per ~40 ms.
@@ -1679,7 +1679,7 @@ final class Model {
         let before = ticket
         transmit(p, speed: speed, power: nil, retry: retry)
         // A held-back speed's note, if this sends that speed (not one left from a clamp that sent nothing).
-        if let note = speedNote, fields.contains(.speed) { keepNote(note, since: before) }
+        if let note = speedNote, fields.contains(.speed) { keepNote(note, since: before, dragging: !retry) } // (a slider's sends aren't retried)
         speedNote = nil
     }
 
@@ -2499,10 +2499,22 @@ final class Model {
     @ObservationIgnored private var speedNote: String?
 
     /// Says `note`, and keeps saying it once the change started since `before` is answered (not
-    /// replaced by "Bulb confirmed"). None started (nothing could go): only said now.
-    func keepNote(_ note: String, since before: Int) {
+    /// replaced by "Bulb confirmed"). None started (nothing could go): only said now, as say(_:)
+    /// (news even if it's the line shown); during a drag (`dragging`) only shown, as
+    /// noteHeldSpeed, so each of the drag's sends isn't said again.
+    func keepNote(_ note: String, since before: Int, dragging: Bool = false) {
+        guard ticket != before else {
+            if dragging { showNote(note) } else { say(note) }
+            return
+        }
         status = note
-        if ticket != before { changeNote = (ticket, note) }
+        changeNote = (ticket, note)
+    }
+    /// Shows `note` in place of an earlier change's mismatch, which would hide it, without
+    /// counting an action (the same line for the same action isn't said again).
+    private func showNote(_ note: String) {
+        if mismatch != nil { mismatch = nil }
+        status = note
     }
     /// When a read-back asked again on a fresh connection has had its tries (result(of:)).
     @ObservationIgnored private var readBackEnd = Date.distantPast

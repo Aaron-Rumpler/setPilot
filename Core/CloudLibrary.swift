@@ -247,6 +247,9 @@ final class CloudLibrary {
     /// The accepted household last asked about (not again until the next launch, Sync Now or
     /// Settings' row, after Not Now).
     private var askedAbout: SharedZone?
+    /// The person asked (Sync Now, Settings' open question): a household's invitation that can't
+    /// be checked now is said, not passed over silently. Only while their reconcile runs.
+    private var askedByPerson = false
     /// The account's state hasn't been read since launch (or signing in): what was last read
     /// may be out of date (its library deleted since), so nothing's sent, and no zone made.
     private var unread = true
@@ -489,7 +492,9 @@ final class CloudLibrary {
         #if WIZ_ICLOUD
         householdProblem = nil // tried again now: said again below if it still can't be done
         askedAbout = nil // a household put off (Not Now) is asked about again
+        askedByPerson = true
         await reconcile()
+        askedByPerson = false
         askHeldAgain()
         guard let engine else { return }
         // Only allowed to view the household's library: tried again (edit access may have been
@@ -810,6 +815,10 @@ final class CloudLibrary {
         _ = await commitJoin(intent, over: read, zones: seen.zones + [household], changes: changes)
     }
 
+    /// A household's join, or its invitation's check, that couldn't be done offline: asked again
+    /// by Sync Now.
+    private static let notJoinedYet = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
+    private static let notCheckedYet = "Couldn't check the household's invitation yet: check you're online, then use Sync Now (it's asked again then)."
     private static let sharingOwn = "You share your library with a household. To join another, first stop sharing yours (Settings › Manage Household)."
 
     /// Whether the account's own library (if `state` says it's in it) is shared with others:
@@ -1185,7 +1194,7 @@ final class CloudLibrary {
         if let stray = HouseholdPlan.stray(state, zones: zones, joining: saved.joining?.household) {
             if saved.held == nil, askedAbout != stray {
                 askedAbout = stray
-                ask(.noRecord, stray)
+                askAboutHousehold(stray)
             }
         } else if saved.pendingHousehold != nil {
             saved.pendingHousehold = nil
@@ -1511,17 +1520,14 @@ final class CloudLibrary {
         case leftFresh(Int)
     }
 
-    private func ask(_ question: HouseholdQuestion, _ household: SharedZone?) {
+    /// Asks whether to join `household`, accepted and not joined (.noRecord).
+    private func askAboutHousehold(_ household: SharedZone) {
         saved.pendingHousehold = household
         persist()
-        guard case .noRecord = question, let household else {
-            progress.householdQuestion = question
-            Self.showQuestion()
-            return
-        }
         // Whether it's only to view, read first so the question's right from the start. Not if
         // it's been joined, left or declined meanwhile, or another account signed in.
         let changes = accountChanges
+        let asked = askedByPerson
         Task {
             let viewOnly = await onlyViews(household)
             guard accountChanges == changes, saved.pendingHousehold == household, saved.held == nil else { return }
@@ -1531,10 +1537,12 @@ final class CloudLibrary {
             guard let viewOnly else {
                 askedAbout = nil
                 due = true
+                // Asked for just now: said, as the question doesn't come.
+                if asked { progress.notice = Self.notCheckedYet }
                 return
             }
             progress.pendingViewOnly = viewOnly
-            progress.householdQuestion = question
+            progress.householdQuestion = .noRecord
             Self.showQuestion()
         }
     }
@@ -1655,7 +1663,7 @@ final class CloudLibrary {
         guard let seen = await look(), accountChanges == changes, let read = await established(seen, changes: changes),
               let state = read.state else {
             if accountChanges == changes, !outdated {
-                progress.notice = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
+                progress.notice = Self.notJoinedYet
                 askedAbout = nil
             }
             return
@@ -1673,7 +1681,7 @@ final class CloudLibrary {
             guard accountChanges == changes else { return }
             guard viewOnly == false else {
                 if viewOnly == nil {
-                    progress.notice = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
+                    progress.notice = Self.notJoinedYet
                     askedAbout = nil
                 } else {
                     // Asked again, as it is now: only replacing.
@@ -1847,7 +1855,11 @@ final class CloudLibrary {
             askHeld()
         } else if saved.pendingHousehold != nil {
             askedAbout = nil
-            Task { await reconcile() }
+            Task {
+                askedByPerson = true
+                await reconcile()
+                askedByPerson = false
+            }
         }
     }
 
@@ -2652,9 +2664,8 @@ final class CloudLibrary {
         persist()
     }
 
-    /// An error as a status line (no full stop). (Not private: the iPhone's sharing screen words
-    /// its failure the same way.)
-    static func describe(_ error: Error) -> String {
+    /// An error as a status line (no full stop).
+    private static func describe(_ error: Error) -> String {
         if let ck = error as? CKError {
             if ck.code == .networkFailure || ck.code == .networkUnavailable { return "Waiting for the network" }
             if let plain = plainReason(ck) { return plain }
@@ -2693,7 +2704,8 @@ final class CloudLibrary {
     }
 
     /// What couldn't be done, and why, for a notice or status line (no full stop): "check
-    /// you're online" only where that may be it (the network, or no error known).
+    /// you're online" only where that may be it (the network, or no error known). (Not private:
+    /// the iPhone's sharing screen words its failure the same way.)
     static func failed(_ what: String, _ error: Error?, then next: String) -> String {
         guard let error, !isNetwork(error) else { return "\(what): check you're online, then \(next)" }
         if let ck = error as? CKError, let plain = plainReason(ck) {

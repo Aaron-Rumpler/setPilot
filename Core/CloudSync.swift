@@ -1,11 +1,12 @@
 import Foundation
 
-/// iCloud sync of settings (how fades work, the adapting white, snapping, the light show's
-/// options, the log's and console's, when presets are used) through iCloud key-value storage,
-/// between the account's Macs, iPhones and iPads. The library, bulb names, Your Bulbs and signing keys sync
-/// item by item through CloudKit instead (CloudLibrary). Only in builds with `WIZ_ICLOUD` set
-/// (Account.xcconfig), since it needs a paid developer account; otherwise everything here does
-/// nothing.
+/// iCloud sync of settings (how fades work, the adapting white, snapping, the CCT scale in use,
+/// the flashing warning and question, the light show's options and the last one played, the
+/// bulb last used (BulbNudge), the log's and console's, when presets are used) through iCloud
+/// key-value storage, between the account's Macs, iPhones and iPads. The library, bulb names,
+/// Your Bulbs and signing keys sync item by item through CloudKit instead (CloudLibrary). Only
+/// in builds with `WIZ_ICLOUD` set (Account.xcconfig), since it needs a paid developer account;
+/// otherwise everything here does nothing.
 ///
 /// Settings that belong to the device stay on it: the chosen bulb, the light show's delay (it
 /// depends on the device's audio), open at login.

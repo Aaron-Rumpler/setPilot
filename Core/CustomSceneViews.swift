@@ -82,7 +82,7 @@ struct CustomSceneEditor: View {
                 .disabled(locked)
                 // Live, while previewing: the two settings that apply to a playing scene.
                 Section {
-                    LiveSlider(label: "Speed", range: Double(ItemLimits.speed.lowerBound)...Double(ItemLimits.speed.upperBound), value: model.binding(\.speed))
+                    LiveSlider(label: "Speed", range: ItemLimits.speed.asDouble, value: model.binding(\.speed))
                     LiveSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
                 } header: {
                     Text("Preview")

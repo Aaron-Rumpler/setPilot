@@ -12,6 +12,8 @@ struct RootView: View {
     /// Kept as the layout changes (an iPad window resized, Split View), so what's open stays
     /// open: the screen pushed on the controls (iPhone layout), whether the one beside them was
     /// chosen or used (not just the first shown), and a scene or scale opened in either.
+    /// `stackPane` is set wherever a pane is pushed with something above it (switchedLayout, go),
+    /// as the pane's onAppear may not run for an entry under the top one.
     @State private var stackPane: Pane?
     @State private var paneChosen = false
     @State private var openDetail: HandoffRoute?
@@ -119,8 +121,10 @@ struct RootView: View {
             path = NavigationPath()
         } else {
             var p = NavigationPath()
-            if paneChosen, let pane {
-                p.append(pane)
+            let shown = paneChosen ? pane : nil
+            stackPane = shown
+            if let shown {
+                p.append(shown)
                 if !detailPath.isEmpty, let detail { p.append(detail) }
             }
             path = p
@@ -156,12 +160,16 @@ struct RootView: View {
             detailPath = p
         } else {
             var p = NavigationPath()
-            switch route {
-            case .controls: break
-            case .customScenes, .cctScales, .lightShow: p.append(Pane.route(route))
-            case .customScene: p.append(Pane.route(.customScenes)); p.append(route)
-            case .cctScale: p.append(Pane.route(.cctScales)); p.append(route)
+            let shown: Pane? = switch route {
+            case .controls: nil
+            case .customScenes, .cctScales, .lightShow: .route(route)
+            case .customScene: .route(.customScenes)
+            case .cctScale: .route(.cctScales)
             }
+            stackPane = shown
+            if let shown { p.append(shown) }
+            if case .customScene = route { p.append(route) }
+            if case .cctScale = route { p.append(route) }
             path = p
         }
     }
