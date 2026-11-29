@@ -2,7 +2,8 @@ import XCTest
 
 /// Shared items (LibraryFile.shared) carry no bulb MAC: a preset's CCT scale goes in `scales`, and
 /// joins the scales of the bulb chosen where it's added. Links and files from before, with the
-/// scale under the sender's MAC, still read; the library export keeps its MAC keys.
+/// scale under the sender's MAC, still read: an old link's scale joins the chosen bulb's too, an
+/// old file's stays under its key. The library export keeps its MAC keys.
 final class LibraryFileTests: XCTestCase {
     private let mac = "a8bb50aabbcc"
     private let otherMAC = "a8bb50ddeeff"
@@ -110,10 +111,48 @@ final class LibraryFileTests: XCTestCase {
         XCTAssertEqual(read.setPilotLibrary, 1)
         XCTAssertEqual(read.cctScales, [otherMAC: [s]])
         XCTAssertNil(read.scales)
-        // Filing has nothing to move: the scale stays under its key, as it did.
+        // Filing has nothing to move: the scale stays under its key, as an old file's does.
         let filed = read.filingScales(under: mac)
         XCTAssertEqual(filed.cctScales, [otherMAC: [s]])
         XCTAssertNil(filed.cctScales[mac])
+    }
+
+    func testOldSharedLinksScaleIsFiledUnderTheChosenBulb() throws {
+        // A link from before `scales`: format 1, the scale under the sender's bulb.
+        let s = scale()
+        let preset = Preset(name: "Evening", colour: .customCCT(scale: s.id, kelvin: 2700), dimming: 60)
+        let old = LibraryFile(presets: [preset], customScenes: [], cctScales: [otherMAC: [s]])
+        let taken = try readable(try encoded(old)).unkeyingOldSharedScales()
+        XCTAssertEqual(taken.scales, [s])
+        XCTAssertTrue(taken.cctScales.isEmpty)
+        XCTAssertEqual(taken.raw?.scales.count, 1)
+        XCTAssertNil(taken.raw?.cctScales[otherMAC])
+        XCTAssertEqual(taken.presets, old.presets)
+        // Then filed as a new link's: under the chosen bulb, with its JSON by place.
+        let filed = taken.filingScales(under: mac)
+        XCTAssertEqual(filed.cctScales, [mac: [s]])
+        let raw = try XCTUnwrap(filed.raw?.cctScales[mac])
+        XCTAssertEqual(try JSONDecoder().decode(CCTScale.self, from: raw[0]), s)
+    }
+
+    func testOnlyOldSingleBulbLinksAreUnkeyed() throws {
+        let a = scale("A"), b = scale("B")
+        // Two bulbs' scales: an export's shape, not a shared item's.
+        let two = try readable(try encoded(LibraryFile(presets: [], customScenes: [], cctScales: [mac: [a], otherMAC: [b]])))
+        XCTAssertEqual(two.unkeyingOldSharedScales().cctScales, [mac: [a], otherMAC: [b]])
+        XCTAssertNil(two.unkeyingOldSharedScales().scales)
+        // Format 2 is left as it is, keys and `scales` alike.
+        let new = LibraryFile(setPilotLibrary: LibraryFile.sharedScalesFormat, presets: [], customScenes: [],
+                              cctScales: [mac: [a]], scales: [b])
+        let readNew = try readable(try encoded(new)).unkeyingOldSharedScales()
+        XCTAssertEqual(readNew.cctScales, [mac: [a]])
+        XCTAssertEqual(readNew.scales, [b])
+        // No scales, or an empty list: nothing to move.
+        let none = LibraryFile(presets: [Preset(name: "Red", colour: .rgbcw(r: 255, g: 0, b: 0, c: 0, w: 0), dimming: 100)],
+                               customScenes: [], cctScales: [mac: []])
+        let readNone = try readable(try encoded(none)).unkeyingOldSharedScales()
+        XCTAssertEqual(readNone.cctScales, [mac: []])
+        XCTAssertNil(readNone.scales)
     }
 
     func testLibraryExportKeepsItsBulbKeys() throws {

@@ -122,10 +122,11 @@ final class IncomingItems {
         var s = b64.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while s.count % 4 != 0 { s += "=" }
         guard let data = Data(base64Encoded: s) else { problem = "That link is incomplete: it may have been cut short."; return }
-        take(data: data)
+        take(data: data, link: true)
     }
 
-    /// From a file opened in setPilot (AirDrop, Files).
+    /// From a file opened in setPilot (AirDrop, Files). An old shared file's scale stays under the
+    /// sender's MAC: it can't be told from an export (LibraryFile.unkeyingOldSharedScales).
     func take(file url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -136,9 +137,10 @@ final class IncomingItems {
         }
     }
 
-    private func take(data: Data) {
+    /// `link`: from a setpilot://import link, so an old one's scale joins the chosen bulb's.
+    private func take(data: Data, link: Bool = false) {
         switch LibraryFile.check(data, verb: "add") {
-        case .file(let file): offer(file)
+        case .file(let file): offer(link ? file.unkeyingOldSharedScales() : file)
         case .problem(let why): problem = why
         }
     }

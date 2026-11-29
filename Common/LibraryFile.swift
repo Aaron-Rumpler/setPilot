@@ -76,6 +76,25 @@ struct LibraryFile: Codable, Sendable {
         return file
     }
 
+    /// A link shared by a build before `scales` (format 1) carries its scale under the sender's
+    /// MAC, a bulb this device doesn't have: with one bulb's scales only, they're moved to
+    /// `scales`, to be filed under the bulb chosen here as a newer link's are. Only for a link,
+    /// which only sharing makes: an exported library is keyed by MAC on purpose, and an old shared
+    /// file can't be told from an export of one preset and one scale, so files are left as they are.
+    func unkeyingOldSharedScales() -> LibraryFile {
+        guard setPilotLibrary == 1, scales == nil, cctScales.count == 1, let only = cctScales.first,
+              !only.value.isEmpty else { return self }
+        var file = self
+        if var raw = file.raw {
+            raw.scales = raw.cctScales[only.key] ?? []
+            raw.cctScales[only.key] = nil
+            file.raw = raw
+        }
+        file.scales = only.value
+        file.cctScales = [:]
+        return file
+    }
+
     /// The file in `data`, with each item's JSON as it came (`raw`); nil if it won't decode.
     static func read(_ data: Data) -> LibraryFile? {
         guard var file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return nil }
