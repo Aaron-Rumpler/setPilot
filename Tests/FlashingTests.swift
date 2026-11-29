@@ -1,0 +1,175 @@
+import XCTest
+
+/// Judging scenes for flashing (Flashing): more than 3 changes a second, at the speed they'd play.
+final class FlashingTests: XCTestCase {
+    /// Two steps that look different, each `hold` + `fade` ms.
+    private func scene(hold: Int, fade: Int) -> CustomScene {
+        CustomScene(name: "Test", steps: [
+            CustomScene.Step(r: 255, g: 0, b: 0, hold: hold, fade: fade),
+            CustomScene.Step(r: 0, g: 0, b: 255, hold: hold, fade: fade),
+        ])
+    }
+
+    /// An elm as it arrives from JSON (the console's, a light show cue's): numbers as NSNumber.
+    private func parsed(_ elm: [String: Any]) throws -> [String: Any] {
+        let data = try JSONSerialization.data(withJSONObject: elm)
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    /// A 13-number step: red or blue, `hold` and `fade` ms, with this jitter byte.
+    private func step(red: Bool, hold: Int, fade: Int, jitter: Int = 0) -> [Int] {
+        [0, red ? 255 : 0, 0, red ? 0 : 255, 0, 0, 0, 100, hold, fade, jitter, 0, 0]
+    }
+
+    func testTheEdgeOfThreeChangesASecond() {
+        // 500 ms steps: at 150 exactly 3 a second (not more), at 151 more.
+        let edge = scene(hold: 300, fade: 200)
+        XCTAssertFalse(Flashing.flashes(edge, speed: 150))
+        XCTAssertTrue(Flashing.flashes(edge, speed: 151))
+        // At speed 100, a 333 ms step is 3.003 a second: flashes. 334 ms doesn't.
+        XCTAssertTrue(Flashing.flashes(scene(hold: 200, fade: 133)))
+        XCTAssertFalse(Flashing.flashes(scene(hold: 200, fade: 134)))
+        // Speeds outside 10–200 are judged as the nearest end.
+        XCTAssertEqual(Flashing.flashes(edge, speed: 1000), Flashing.flashes(edge, speed: 200))
+        XCTAssertEqual(Flashing.flashes(scene(hold: 30, fade: 0), speed: -5), Flashing.flashes(scene(hold: 30, fade: 0), speed: 10))
+    }
+
+    func testStepsThatDontChangeTheLightDontFlash() {
+        let same = CustomScene(name: "Same", steps: [
+            CustomScene.Step(r: 255, hold: 50, fade: 0),
+            CustomScene.Step(r: 255, hold: 50, fade: 0),
+        ])
+        XCTAssertFalse(Flashing.flashes(same, speed: 200))
+        XCTAssertFalse(Flashing.flashes(CustomScene(name: "One", steps: [CustomScene.Step(hold: 10, fade: 0)]), speed: 200))
+    }
+
+    func testJitterIsJudgedAtItsShortest() {
+        var fast = scene(hold: 1000, fade: 1000)
+        for i in fast.steps.indices {
+            fast.steps[i].holdJitter = 100
+            fast.steps[i].fadeJitter = 100
+        }
+        XCTAssertTrue(Flashing.flashes(fast), "a hold and fade that can both be 0 ms")
+        // One made in memory with a jitter out of 0–100 can't seem longer than it's timed.
+        var odd = scene(hold: 100, fade: 100)
+        for i in odd.steps.indices {
+            odd.steps[i].holdJitter = -500
+            odd.steps[i].fadeJitter = -500
+        }
+        XCTAssertTrue(Flashing.flashes(odd))
+    }
+
+    func testInlineScenesAsSent() throws {
+        // The app's own scene, through its elm: the same answers.
+        let edge = scene(hold: 300, fade: 200)
+        XCTAssertFalse(Flashing.flashes(elm: try parsed(edge.elm), speed: 150))
+        XCTAssertTrue(Flashing.flashes(elm: try parsed(edge.elm), speed: 151))
+        // The jitter byte: bits 2–4 the hold's (index 4: 100 %), 5–7 the fade's (index 5: 100 %).
+        let both = 5 << 5 | 4 << 2
+        let jittered = try parsed(["modifier": 1, "steps": [step(red: true, hold: 1000, fade: 1000, jitter: both),
+                                                             step(red: false, hold: 1000, fade: 1000, jitter: both)]])
+        XCTAssertTrue(Flashing.flashes(elm: jittered))
+        let plain = try parsed(["modifier": 1, "steps": [step(red: true, hold: 1000, fade: 1000), step(red: false, hold: 1000, fade: 1000)]])
+        XCTAssertFalse(Flashing.flashes(elm: plain))
+        // A hold index the firmware's table doesn't have (7) is taken at its widest: 0 ms.
+        let unknown = try parsed(["steps": [step(red: true, hold: 1000, fade: 200, jitter: 7 << 2),
+                                            step(red: false, hold: 1000, fade: 200, jitter: 7 << 2)]])
+        XCTAssertTrue(Flashing.flashes(elm: unknown))
+        // The Quick timing replaces every step's own: 900 ms, which doesn't flash even at 200.
+        let quick = try parsed(["modifier": 5, "steps": [step(red: true, hold: 10, fade: 10), step(red: false, hold: 10, fade: 10)]])
+        XCTAssertFalse(Flashing.flashes(elm: quick, speed: 200))
+    }
+
+    func testUnreadableInlineScenesCountAsFlashing() throws {
+        XCTAssertTrue(Flashing.flashes(elm: [:]))
+        XCTAssertTrue(Flashing.flashes(elm: try parsed(["steps": "red"])))
+        // A step of fewer than its 10 numbers.
+        let short = Array(step(red: true, hold: 5000, fade: 5000).prefix(9))
+        XCTAssertTrue(Flashing.flashes(elm: try parsed(["steps": [short, step(red: false, hold: 5000, fade: 5000)]])))
+    }
+
+    func testJudgedSpeed() {
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: 150)), 150)
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: 10)), 10)
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: 250)), 200, "over 200 plays as 200")
+        // Can't be judged: taken as the fastest.
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: 9)), 200)
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: -100)), 200)
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: 10.5)), 200)
+        XCTAssertEqual(Flashing.judgedSpeed(NSNumber(value: Double.nan)), 200)
+        XCTAssertNil(Flashing.judgedSpeed("fast"))
+        XCTAssertNil(Flashing.judgedSpeed(nil))
+    }
+}
+
+/// The reasons as status lines (BulbReasons.statusLine): no full stop anywhere.
+final class StatusLineTests: XCTestCase {
+    func testSentencesJoined() {
+        let line = BulbReasons.statusLine(BulbReasons.notAnswering)
+        XCTAssertTrue(line.hasPrefix("The bulb isn't answering: check it's powered and on the same network as your "), line)
+        XCTAssertFalse(line.contains("."), line)
+        for reason in [BulbReasons.playingFlashes("Edge"), BulbReasons.unknownSceneSpeed(), BulbReasons.unknownSceneSpeed(liveOff: true),
+                       BulbReasons.flashes("Edge"), BulbReasons.storedSpeed("Custom Mode 1"), BulbReasons.presetPartGone] {
+            XCTAssertFalse(BulbReasons.statusLine(reason).contains("."), reason)
+        }
+        XCTAssertTrue(BulbReasons.statusLine(BulbReasons.playingFlashes("Edge")).contains("from here: to play it faster, start it again"))
+        // The reasons themselves are still sentences, for scripts and alerts.
+        XCTAssertTrue(BulbReasons.notAnswering.hasPrefix("The bulb isn't answering. Check"))
+    }
+
+    func testJoining() {
+        XCTAssertEqual(BulbReasons.statusLine("That preset no longer exists."), "That preset no longer exists")
+        XCTAssertEqual(BulbReasons.statusLine("No final stop"), "No final stop")
+        // After a colon, a semicolon.
+        XCTAssertEqual(BulbReasons.statusLine("Can't send: it's gone. Try again."), "Can't send: it's gone; try again")
+        // A word that isn't just capitalised stays as it is.
+        XCTAssertEqual(BulbReasons.statusLine("It refused. WiZ says so."), "It refused: WiZ says so")
+        XCTAssertEqual(BulbReasons.statusLine("It went. “Edge” plays."), "It went: “Edge” plays")
+        // Not a sentence's end: a number's point, or an ellipsis's last stop.
+        XCTAssertEqual(BulbReasons.statusLine("Hold 1.5 s. Then fade."), "Hold 1.5 s: then fade")
+        XCTAssertEqual(BulbReasons.statusLine("Wait... Then go."), "Wait... Then go")
+        XCTAssertEqual(BulbReasons.statusLine(""), "")
+    }
+}
+
+/// Finding an item by what was typed (NameMatch, as Scripting.find).
+final class NameMatchTests: XCTestCase {
+    private struct Item {
+        var name: String?
+        var id: String
+        var mac: String? = nil
+    }
+
+    private let items = [
+        Item(name: "Evening", id: "1"),
+        Item(name: "Evening glow", id: "2"),
+        Item(name: "Mum's", id: "3"),
+        Item(name: "2", id: "4"),
+        Item(name: "Desk", id: "5", mac: "a8:bb:50:01:02:03"),
+        Item(name: "Morning", id: "6"),
+        Item(name: "Moonlight", id: "7"),
+    ]
+
+    private func find(_ q: String) -> String? {
+        NameMatch.find(q, in: items, name: { $0.name }, id: { $0.id }, also: { [$0.mac ?? ""] })?.id
+    }
+
+    func testOrder() {
+        XCTAssertEqual(find("2"), "2", "an ID before a name")
+        XCTAssertEqual(find("evening"), "1", "an exact name (ignoring case) before a prefix")
+        XCTAssertEqual(find("Evening g"), "2", "the only name that starts with it")
+        XCTAssertNil(find("Mo"), "two names start with it")
+        XCTAssertEqual(find("Moo"), "7")
+        XCTAssertNil(find("Nothing"))
+    }
+
+    func testWhatsTyped() {
+        XCTAssertNil(find(""), "nothing given isn't the only one there is")
+        XCTAssertNil(find("   "))
+        XCTAssertEqual(find("  Desk "), "5")
+        XCTAssertEqual(find("Mum’s"), "3", "curly quotes as straight ones")
+        XCTAssertEqual(find("A8-BB-50-01-02-03"), "5", "a MAC in any notation")
+        XCTAssertEqual(find("a8bb50010203"), "5")
+        XCTAssertEqual(NameMatch.plainQuotes("“Mum’s”"), "\"Mum's\"")
+    }
+}

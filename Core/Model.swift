@@ -257,8 +257,12 @@ final class Model {
         changeDeadline = nil
         // A late answer to an earlier setPilot (any kind: retried or not, a cue, the console's)
         // can still come, and would be taken for this one's first (replies carry no ID).
-        sceneTracker.changeStarted(previousAnswered: pilotAnswered, previousTries: bulb.triesSent["setPilot", default: 0],
+        // A scene followed by its speed: the count left is the speed's (each retried send starts
+        // it again), so the scene's going more than once is taken from sceneRetried.
+        let tries = bulb.triesSent["setPilot", default: 0]
+        sceneTracker.changeStarted(previousAnswered: pilotAnswered, previousTries: sceneRetried ? max(tries, 2) : tries,
                                    end: changeEnd, at: changeStarted)
+        sceneRetried = false // set again if this change's scene has a speed to follow it
         readBackEnd = .distantPast
         ticket += 1
         rawTicket = 0 // set again if this one's raw

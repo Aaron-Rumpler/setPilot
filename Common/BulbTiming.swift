@@ -16,9 +16,31 @@ enum BulbTiming {
 
 /// Why something didn't go, worded the same wherever it's said (the runner, widgets, the watch).
 enum BulbReasons {
-    /// One of these (written as sentences for scripts) as a status line, which has no final stop.
+    /// One of these (written as sentences for scripts and alerts) as a status line, which has no
+    /// full stop: none at the end, and its sentences joined with a colon (or a semicolon, after
+    /// one that has a colon already): "The bulb isn't answering: check it's powered…".
     static func statusLine(_ reason: String) -> String {
-        reason.hasSuffix(".") ? String(reason.dropLast()) : reason
+        let text = reason.hasSuffix(".") ? String(reason.dropLast()) : reason
+        let sentences = text.components(separatedBy: ". ")
+        guard var line = sentences.first else { return text }
+        for next in sentences.dropFirst() {
+            // Not a sentence's end (an abbreviation's, or no word after it): left as it was.
+            guard let first = next.first, first.isLetter || first == "“", let last = line.last, last != "." else {
+                line += ". " + next
+                continue
+            }
+            line += (line.contains(":") ? "; " : ": ") + lowercasedStart(next)
+        }
+        return line
+    }
+
+    /// "Check it's…" as "check it's…"; a first word that isn't just capitalised ("WiZ", "I") as it is.
+    private static func lowercasedStart(_ sentence: String) -> String {
+        let word = sentence.prefix { $0.isLetter }
+        guard word.count > 1, let first = word.first, first.isUppercase, word.dropFirst().allSatisfy(\.isLowercase) else {
+            return sentence
+        }
+        return first.lowercased() + sentence.dropFirst()
     }
 
     /// The device the bulb is controlled from (the watch's iPhone, for the watch).

@@ -60,6 +60,48 @@ final class URLCommandTests: XCTestCase {
         if case .success = URLCommands.command(from: URL(string: "setpilot://custom-scene?name=Foo&speed=200")!) {
             XCTFail("a custom scene's speed goes with set")
         }
+        for link in ["colour?r=255", "preset?name=Evening", "brightness?level=40", "temperature?kelvin=2700", "power?on=on",
+                     "brighter", "get", "list?what=presets"] {
+            let url = URL(string: "setpilot://\(link)\(link.contains("?") ? "&" : "?")speed=100")!
+            guard case .failure(let e) = URLCommands.command(from: url) else {
+                XCTFail("\(link): speed doesn't go with it")
+                continue
+            }
+            XCTAssertEqual(e.code, .badArguments)
+        }
+        // Where a speed does go.
+        for link in ["scene?name=Ocean&speed=100", "speed?value=100", "set?custom=Foo&speed=100"] {
+            guard case .success = URLCommands.command(from: URL(string: "setpilot://\(link)")!) else {
+                XCTFail("\(link): a speed goes with it")
+                continue
+            }
+        }
+    }
+
+    func testOnAndFadeRules() {
+        func fails(_ link: String, _ why: String) {
+            guard case .failure(let e) = URLCommands.command(from: URL(string: "setpilot://\(link)")!) else {
+                return XCTFail("\(link): \(why)")
+            }
+            XCTAssertEqual(e.code, .badArguments, link)
+        }
+        // on= only where it switches the bulb on, and only true or false there.
+        fails("brightness?level=40&on=1", "on doesn't go with brightness")
+        fails("preset?name=Evening&on=1", "on doesn't go with a preset")
+        fails("set?brightness=40&on=1", "set takes power=, not on=")
+        fails("colour?r=255&on=maybe", "on is true or false")
+        fails("power?on=maybe", "on is true, false or toggle")
+        XCTAssertEqual(encoded(command("setpilot://colour?r=255&on=yes")), encoded(.colour(r: 255, g: 0, b: 0, c: 0, w: 0, power: true)))
+        // on=false leaves the power as it is (only true means anything).
+        XCTAssertEqual(encoded(command("setpilot://temperature?kelvin=2700&on=false")), encoded(.temperature(2700, scale: nil, power: nil)))
+        XCTAssertEqual(encoded(command("setpilot://custom-scene?name=Foo&on=true")), encoded(.customScene("Foo", power: true)))
+        // A fade only on a change, and a whole number.
+        fails("get?fade=500", "a fade doesn't go with get")
+        fails("list?what=presets&fade=500", "a fade doesn't go with list")
+        fails("switch?bulb=Desk&fade=500", "a fade doesn't go with switching bulbs")
+        fails("brightness?level=40&fade=soon", "fade has to be a whole number")
+        XCTAssertNotNil(command("setpilot://brightness?level=40&fade=500"))
+        XCTAssertEqual(URLCommands.fade(from: URL(string: "setpilot://preset?name=Evening&fade=1500")!), 1500)
     }
 
     func testCallbacks() throws {

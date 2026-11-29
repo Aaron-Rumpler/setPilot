@@ -100,6 +100,30 @@ struct LightValues: Codable, Equatable, Sendable {
     var dimming: Double
 }
 
+extension LightValues {
+    // As synthesised, with the numbers kept to ItemLimits: they come from another device, and
+    // become Ints on the way to the bulb. A speed that isn't a number counts as the fastest, so
+    // it's judged as one that may flash.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func kept(_ key: CodingKeys, _ range: ClosedRange<Int>, otherwise: Double) throws -> Double {
+            let v = try c.decode(Double.self, forKey: key)
+            return v.isFinite ? min(max(v, Double(range.lowerBound)), Double(range.upperBound)) : otherwise
+        }
+        mode = try c.decode(Mode.self, forKey: .mode)
+        r = try kept(.r, ItemLimits.channel, otherwise: 0)
+        g = try kept(.g, ItemLimits.channel, otherwise: 0)
+        b = try kept(.b, ItemLimits.channel, otherwise: 0)
+        self.c = try kept(.c, ItemLimits.channel, otherwise: 0)
+        w = try kept(.w, ItemLimits.channel, otherwise: 0)
+        temp = try kept(.temp, ItemLimits.kelvin, otherwise: 2700)
+        customKelvin = try kept(.customKelvin, ItemLimits.kelvin, otherwise: 2700)
+        sceneId = try c.decode(Int.self, forKey: .sceneId)
+        speed = try kept(.speed, ItemLimits.speed, otherwise: Double(ItemLimits.speed.upperBound))
+        dimming = try kept(.dimming, ItemLimits.percent, otherwise: 100)
+    }
+}
+
 /// Requests from the watch to the iPhone, which does the talking to the bulb.
 enum WatchCommand: Codable, Sendable {
     case state

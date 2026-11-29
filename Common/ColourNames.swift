@@ -81,8 +81,10 @@ extension LightColour {
         case let .rgbcw(r, g, b, c, w):
             if r == 0, g == 0, b == 0 {
                 // Only the whites: named as a temperature, between the two whites' (as the swatch).
-                guard c + w > 0 else { return "dark" }
-                return ColourNames.name(kelvin: 2700 + 3800 * Double(c) / Double(c + w))
+                // (As Doubles: no sum of Ints to overflow.)
+                let whites = Double(c) + Double(w)
+                guard whites > 0 else { return "dark" }
+                return ColourNames.name(kelvin: 2700 + 3800 * Double(c) / whites)
             }
             return swatch.map { ColourNames.name($0) } ?? "dark"
         case let .temp(k), let .customCCT(_, k):

@@ -126,7 +126,7 @@ enum LightColour: Codable, Hashable, Sendable {
         switch self {
         case let .rgbcw(r, g, b, c, w):
             func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-            let boost = c + w > 0 ? 4.0 : 1.0
+            let boost = Double(c) + Double(w) > 0 ? 4.0 : 1.0 // (as Doubles: no sum of Ints to overflow)
             let cool = ColourTemperature.rgb(kelvin: 6500), warm = ColourTemperature.rgb(kelvin: 2700)
             let cw = Double(c), ww = Double(w)
             var mix = [Double(r) * boost, Double(g) * boost, Double(b) * boost]
@@ -145,6 +145,64 @@ enum LightColour: Codable, Hashable, Sendable {
         case let .customCCT(_, k):
             return ColourTemperature.rgb(kelvin: Double(k))
         }
+    }
+}
+
+/// The ranges a library item's numbers are kept to when it's read (from a file, a link, iCloud,
+/// the watch, or what's stored here), as the editors keep them. An item made elsewhere can then
+/// never hold a number that makes the app trap or hang (a channel near Int.max, say).
+enum ItemLimits {
+    static let channel = 0...255
+    static let kelvin = 500...20_000
+    static let percent = 0...100
+    static let speed = 10...200
+    /// A custom scene step's hold or fade, in ms.
+    static let time = 0...999_999
+}
+
+extension ClosedRange {
+    /// `value`, kept within the range.
+    func clamp(_ value: Bound) -> Bound { Swift.min(Swift.max(value, lowerBound), upperBound) }
+}
+
+extension LightColour {
+    /// The same, with its numbers kept to ItemLimits.
+    var inRange: LightColour {
+        let ch = ItemLimits.channel, k = ItemLimits.kelvin, sp = ItemLimits.speed
+        switch self {
+        case let .rgbcw(r, g, b, c, w):
+            return .rgbcw(r: ch.clamp(r), g: ch.clamp(g), b: ch.clamp(b), c: ch.clamp(c), w: ch.clamp(w))
+        case let .temp(t):
+            return .temp(k.clamp(t))
+        case let .scene(id, speed):
+            return .scene(id: id, speed: speed.map { sp.clamp($0) })
+        case let .custom(id, speed):
+            return .custom(id, speed: speed.map { sp.clamp($0) })
+        case let .customCCT(scale, kelvin):
+            return .customCCT(scale: scale, kelvin: k.clamp(kelvin))
+        }
+    }
+
+    /// The same cases, for the stored format as it's always been (synthesised), read before the
+    /// numbers are kept in range.
+    private enum Stored: Codable {
+        case rgbcw(r: Int, g: Int, b: Int, c: Int, w: Int)
+        case temp(Int)
+        case scene(id: Int, speed: Int?)
+        case custom(UUID, speed: Int?)
+        case customCCT(scale: UUID, kelvin: Int)
+    }
+
+    init(from decoder: Decoder) throws {
+        let stored = try Stored(from: decoder)
+        let read: LightColour = switch stored {
+        case let .rgbcw(r, g, b, c, w): .rgbcw(r: r, g: g, b: b, c: c, w: w)
+        case let .temp(k): .temp(k)
+        case let .scene(id, speed): .scene(id: id, speed: speed)
+        case let .custom(id, speed): .custom(id, speed: speed)
+        case let .customCCT(scale, kelvin): .customCCT(scale: scale, kelvin: kelvin)
+        }
+        self = read.inRange
     }
 }
 
@@ -186,7 +244,9 @@ enum Flashing {
     /// (10–200; 100 plays the steps as timed, 200 twice as fast).
     static func flashes(_ scene: CustomScene, speed: Int = 100) -> Bool {
         flashes(timing: scene.timing, steps: scene.steps.map {
-            StepTime(look: $0.look, hold: $0.hold, fade: $0.fade, holdJitter: $0.holdJitter, fadeJitter: $0.fadeJitter)
+            // A jitter out of 0–100 (not one the editors give) can't make a step longer than it's timed.
+            StepTime(look: $0.look, hold: $0.hold, fade: $0.fade, holdJitter: ItemLimits.percent.clamp($0.holdJitter),
+                     fadeJitter: ItemLimits.percent.clamp($0.fadeJitter))
         }, speed: speed)
     }
 
@@ -230,8 +290,10 @@ enum Flashing {
 
     private static func flashes(timing: CustomScene.Timing, steps: [StepTime], speed: Int) -> Bool {
         guard steps.count >= 2, Set(steps.map(\.look)).count >= 2 else { return false }
-        let scale = 100 / Double(min(max(speed, 10), 200))
-        return steps.contains { $0.shortest(timing) * scale < 333 }
+        // More than 3 changes a second: a step shorter than 1/3 s as played, that is
+        // shortest × 100 / speed < 1000 / 3 ms, compared without rounding the third.
+        let played = Double(min(max(speed, 10), 200))
+        return steps.contains { $0.shortest(timing) * 300 < 1000 * played }
     }
 
     /// The question before one plays, worded the same wherever it's asked (the app's windows,
@@ -324,6 +386,18 @@ struct Preset: Codable, Hashable, Identifiable, Sendable {
     var favourite: Bool? = nil
 
     var isFavourite: Bool { favourite == true }
+}
+
+extension Preset {
+    // As synthesised, with the brightness kept to 0–100 (its colour keeps its own numbers in range).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        colour = try c.decode(LightColour.self, forKey: .colour)
+        dimming = ItemLimits.percent.clamp(try c.decode(Int.self, forKey: .dimming))
+        favourite = try c.decodeIfPresent(Bool.self, forKey: .favourite)
+    }
 }
 
 extension Array where Element == Preset {
@@ -436,24 +510,29 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             (self.level, self.hold, self.fade) = (level, hold, fade)
         }
 
-        // Steps saved before jitter existed have no jitter keys.
+        // Steps saved before jitter existed have no jitter keys. The numbers are kept to
+        // ItemLimits, and a jitter that isn't one of the lists is none (as jitterByte sends it).
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            let ch = ItemLimits.channel
             id = try c.decode(UUID.self, forKey: .id)
             useTemp = try c.decode(Bool.self, forKey: .useTemp)
             dark = try c.decodeIfPresent(Bool.self, forKey: .dark) ?? false
-            r = try c.decode(Int.self, forKey: .r)
-            g = try c.decode(Int.self, forKey: .g)
-            b = try c.decode(Int.self, forKey: .b)
-            self.c = try c.decode(Int.self, forKey: .c)
-            w = try c.decode(Int.self, forKey: .w)
-            temp = try c.decode(Int.self, forKey: .temp)
-            level = try c.decode(Int.self, forKey: .level)
-            hold = try c.decode(Int.self, forKey: .hold)
-            fade = try c.decode(Int.self, forKey: .fade)
-            holdJitter = try c.decodeIfPresent(Int.self, forKey: .holdJitter) ?? 0
-            fadeJitter = try c.decodeIfPresent(Int.self, forKey: .fadeJitter) ?? 0
-            jitterChance = try c.decodeIfPresent(Int.self, forKey: .jitterChance) ?? 100
+            r = ch.clamp(try c.decode(Int.self, forKey: .r))
+            g = ch.clamp(try c.decode(Int.self, forKey: .g))
+            b = ch.clamp(try c.decode(Int.self, forKey: .b))
+            self.c = ch.clamp(try c.decode(Int.self, forKey: .c))
+            w = ch.clamp(try c.decode(Int.self, forKey: .w))
+            temp = ItemLimits.kelvin.clamp(try c.decode(Int.self, forKey: .temp))
+            level = ItemLimits.percent.clamp(try c.decode(Int.self, forKey: .level))
+            hold = ItemLimits.time.clamp(try c.decode(Int.self, forKey: .hold))
+            fade = ItemLimits.time.clamp(try c.decode(Int.self, forKey: .fade))
+            let holdJitter = try c.decodeIfPresent(Int.self, forKey: .holdJitter) ?? 0
+            let fadeJitter = try c.decodeIfPresent(Int.self, forKey: .fadeJitter) ?? 0
+            let jitterChance = try c.decodeIfPresent(Int.self, forKey: .jitterChance) ?? 100
+            self.holdJitter = Self.holdJitters.contains(holdJitter) ? holdJitter : 0
+            self.fadeJitter = Self.fadeJitters.contains(fadeJitter) ? fadeJitter : 0
+            self.jitterChance = Self.jitterChances.contains(jitterChance) ? jitterChance : 100
         }
     }
 
@@ -461,13 +540,14 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         (self.id, self.name, self.steps, self.startStep, self.timing) = (id, name, steps, startStep, timing)
     }
 
-    // Scenes saved before these existed have no startStep or timing.
+    // Scenes saved before these existed have no startStep or timing. The start is one of the
+    // steps (as elm sends it).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         steps = try c.decode([Step].self, forKey: .steps)
-        startStep = try c.decodeIfPresent(Int.self, forKey: .startStep) ?? 0
+        startStep = (0...max(steps.count - 1, 0)).clamp(try c.decodeIfPresent(Int.self, forKey: .startStep) ?? 0)
         timing = try c.decodeIfPresent(Timing.self, forKey: .timing) ?? .steps
     }
 
@@ -509,6 +589,13 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         var w = 0
 
         var channels: Channels { Channels(r: r, g: g, b: b, c: c, w: w) }
+
+        /// The same, with its numbers kept to ItemLimits (as it's read, it is).
+        var inRange: Point {
+            let ch = ItemLimits.channel
+            return Point(id: id, kelvin: ItemLimits.kelvin.clamp(kelvin), r: ch.clamp(r), g: ch.clamp(g), b: ch.clamp(b),
+                         c: ch.clamp(c), w: ch.clamp(w))
+        }
     }
 
     struct Channels: Hashable, Sendable {
@@ -524,15 +611,18 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         points.enumerated().sorted { ($0.element.kelvin, $0.offset) < ($1.element.kelvin, $1.offset) }.map(\.element)
     }
 
+    /// Within ItemLimits.kelvin, as the points are worked with (inRange).
     var range: ClosedRange<Int>? {
-        let k = points.map(\.kelvin)
+        let k = points.map { ItemLimits.kelvin.clamp($0.kelvin) }
         guard let lo = k.min(), let hi = k.max(), lo < hi else { return nil }
         return lo...hi
     }
 
     /// The firmware's interpolation: clamp to the table, take the first point at or
     /// above `kelvin`, and step each channel from the one before with C integer division.
-    func channels(at kelvin: Int) -> Channels? { Self.channels(at: kelvin, sorted: sorted) }
+    /// Worked out from the points kept in range, so the arithmetic can't overflow on one that
+    /// isn't (from memory; as read, they are).
+    func channels(at kelvin: Int) -> Channels? { Self.channels(at: kelvin, sorted: sorted.map(\.inRange)) }
 
     private static func channels(at kelvin: Int, sorted pts: [Point]) -> Channels? {
         guard let first = pts.first, let last = pts.last else { return nil }
@@ -548,8 +638,9 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
 
     /// The kelvin value that gives exactly these channels, nearest to `near`; nil if none does.
     func kelvin(matching ch: Channels, near: Int) -> Int? {
+        // At most ItemLimits.kelvin's 19 501 values tried (range is within it).
         guard let range else { return nil }
-        let pts = sorted // once, not for each of the thousands of kelvin values tried
+        let pts = sorted.map(\.inRange) // once, not for each of the thousands of kelvin values tried
         if range.contains(near), Self.channels(at: near, sorted: pts) == ch { return near }
         var best: Int?
         for k in range where Self.channels(at: k, sorted: pts) == ch {
@@ -595,7 +686,7 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
     /// WiZ's table continued below its lowest point: red rises along the same line as between
     /// the two lowest points until it reaches 255 (about 1540 K on the ESP25_SHRGB_01).
     func extendedDownwards() -> CCTScale? {
-        let pts = sorted
+        let pts = sorted.map(\.inRange)
         guard pts.count >= 2, pts[0].kelvin < pts[1].kelvin, pts[0].r > pts[1].r, pts[0].r < 255 else { return nil }
         let a = pts[1], b = pts[0]
         // Kelvin where red reaches 255 on the line through a and b.
@@ -605,6 +696,21 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         copy.points.insert(Point(kelvin: k, r: 255, g: b.g, b: b.b, c: b.c, w: b.w), at: 0)
         copy.points = copy.sorted
         return copy
+    }
+}
+
+extension CCTScale.Point {
+    // As synthesised, with the numbers kept to ItemLimits.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let ch = ItemLimits.channel
+        id = try c.decode(UUID.self, forKey: .id)
+        kelvin = ItemLimits.kelvin.clamp(try c.decode(Int.self, forKey: .kelvin))
+        r = ch.clamp(try c.decode(Int.self, forKey: .r))
+        g = ch.clamp(try c.decode(Int.self, forKey: .g))
+        b = ch.clamp(try c.decode(Int.self, forKey: .b))
+        self.c = ch.clamp(try c.decode(Int.self, forKey: .c))
+        w = ch.clamp(try c.decode(Int.self, forKey: .w))
     }
 }
 

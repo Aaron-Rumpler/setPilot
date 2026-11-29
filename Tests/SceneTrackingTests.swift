@@ -101,6 +101,22 @@ final class SceneTrackingTests: XCTestCase {
         XCTAssertEqual(tracker.known, edge)
     }
 
+    func testLateAnswerToRetriedSceneBeforeItsSpeedNotTakenForNextScene() {
+        // Change 1: Slow with a speed. Its scene went twice (the second try answered at 0.45),
+        // then its speed went at 0.5 and was answered at 0.55. The count Model keeps is then the
+        // speed's (1), so it passes the scene's (2): another of the scene's answers can still come.
+        sendOwn(slow, ticket: 1, at: 0)
+        answer(1, at: 0.45, chosen: slow)
+        XCTAssertEqual(tracker.known, slow)
+        tracker.pilotWentOut(at: at(0.5))
+        answer(1, at: 0.55, first: false, forSpeed: true, chosen: slow)
+        sendOwn(edge, ticket: 2, at: 0.9, previousAnswered: true, previousTries: 2)
+        answer(2, at: 1.0, chosen: edge) // may be the scene's first try's, late
+        XCTAssertNil(tracker.known)
+        answer(2, at: 1.1, first: false, chosen: edge)
+        XCTAssertEqual(tracker.known, edge)
+    }
+
     func testUnansweredChangeLongAgoDoesntHoldBackTheNext() {
         sendOwn(nil, ticket: 1, at: 0)
         sendOwn(edge, ticket: 2, at: BulbTiming.replyWindow + 2, previousAnswered: false)
