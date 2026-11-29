@@ -78,16 +78,16 @@ struct HomeImportView: View {
             }
             if let plan {
                 Section("Names") {
-                    Toggle("A room's only light is named after the room", isOn: $naming.roomOnlyWhenAlone)
+                    Toggle("A room's only bulb is named after the room", isOn: $naming.roomOnlyWhenAlone)
                     Toggle("Start with the home's name", isOn: $naming.prefixHome)
                     if plan.key != nil {
                         Toggle("Set the home's signing key for these bulbs", isOn: $setKeys)
                     }
                 }
                 Section {
-                    if plan.items.isEmpty { Text("The export has no lights.").foregroundStyle(.secondary) }
+                    if plan.items.isEmpty { Text("The export has no bulbs.").foregroundStyle(.secondary) }
                     // By MAC, not by index: a binding of a row still showing can be called after a
-                    // newly loaded export has replaced the plan with fewer lights.
+                    // newly loaded export has replaced the plan with fewer bulbs.
                     ForEach(plan.items) { item in
                         // The name beside the toggle, not in its label: a toggle is one element to
                         // VoiceOver (and Full Keyboard Access), so a field in it can't be reached.
@@ -110,7 +110,7 @@ struct HomeImportView: View {
                         }
                     }
                 } header: {
-                    Text(plan.homeName.map { "Lights in “\($0)”" } ?? "Lights")
+                    Text(plan.homeName.map { "Bulbs in “\($0)”" } ?? "Bulbs")
                 } footer: {
                     Text("Matched by MAC. Names can be changed here first. Bulbs not used with setPilot yet join Your Bulbs, with the name (and key, if set) chosen here, without an address until one's found. Room and home IDs aren't kept.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -156,7 +156,7 @@ struct HomeImportView: View {
         switch await HomeImportSource.load(text) {
         case .success(let e):
             export = e
-            // A new export: its own names and lights, not those typed or unticked for the last.
+            // A new export: its own names and bulbs, not those typed or unticked for the last.
             edited = [:]
             plan = nil
             replan()

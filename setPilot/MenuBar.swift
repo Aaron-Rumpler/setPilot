@@ -83,15 +83,20 @@ struct MenuBarPanel: View {
         }
         .padding(14)
         .frame(width: 400)
-        // (VoiceOver: as it changes. Said by the main window instead while it's open, so once.)
-        .announcesStatus(model.mismatch ?? model.status, busy: model.pending, enabled: !MainWindowPresence.shared.open)
-        .onAppear { model.startIfSaved() }
+        // (VoiceOver: as it changes. With the main window open too, each is said once.)
+        .announcesStatus(of: model)
+        .onAppear {
+            model.startIfSaved()
+            model.takeWidgetRefusal() // (the panel opens without bringing the app to the front)
+        }
     }
 }
 
-/// Whether the main window is open: it says status changes then, not the menu bar panel.
-@MainActor @Observable
-final class MainWindowPresence {
-    static let shared = MainWindowPresence()
-    var open = false
+extension Model {
+    /// Why a widget's or control's tap did nothing, if one did since the app was last looked at:
+    /// they run in their extension, which leaves it in the App Group (SharedStore.noteRefusal).
+    /// In the status line, as the iPhone's are.
+    func takeWidgetRefusal() {
+        if let why = SharedStore.takeRefusal() { say(BulbReasons.statusLine(why)) }
+    }
 }

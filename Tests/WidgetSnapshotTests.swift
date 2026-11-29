@@ -80,3 +80,17 @@ final class WidgetSnapshotTests: XCTestCase {
         return data
     }
 }
+
+/// Why a widget's or control's tap run in the extension did nothing, left for the app to say.
+final class WidgetRefusalTests: XCTestCase {
+    func testRefusalTakenOnceWhileRecent() {
+        let at = Date(timeIntervalSince1970: 1_000_000)
+        SharedStore.noteRefusal("“Party” flashes quickly.", at: at)
+        XCTAssertEqual(SharedStore.takeRefusal(at: at.addingTimeInterval(60)), "“Party” flashes quickly.")
+        XCTAssertNil(SharedStore.takeRefusal(at: at.addingTimeInterval(60)), "said once")
+        // One from long ago isn't about a tap the person remembers.
+        SharedStore.noteRefusal("“Party” flashes quickly.", at: at)
+        XCTAssertNil(SharedStore.takeRefusal(at: at.addingTimeInterval(601)))
+        XCTAssertNil(SharedStore.takeRefusal(at: at), "and it's gone")
+    }
+}

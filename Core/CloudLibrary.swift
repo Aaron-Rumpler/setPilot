@@ -218,7 +218,8 @@ final class CloudLibrary {
     private var sendFailed = false
     /// This account can only view the household's library (iCloud refused a change, or its share
     /// says so). Changes here are only noted, as unsent, and nothing's sent until its owner gives
-    /// edit access (refreshHousehold sees it, or Sync Now tries again). For this library only.
+    /// edit access (refreshHousehold, run after each fetch while this is set, sees it; or Sync Now
+    /// tries again). For this library only.
     private var viewOnly = false
     /// Saving this library's zone failed (not a retry the engine makes itself): records then fail
     /// as "zone not found", which isn't a lost zone while this is why. Cleared once it's saved.
@@ -1513,8 +1514,31 @@ final class CloudLibrary {
     private func ask(_ question: HouseholdQuestion, _ household: SharedZone?) {
         saved.pendingHousehold = household
         persist()
-        progress.householdQuestion = question
-        Self.showQuestion()
+        guard case .noRecord = question, let household else {
+            progress.householdQuestion = question
+            Self.showQuestion()
+            return
+        }
+        // Whether it's only to view, read first so the question's right from the start (not
+        // read, offline say: asked as for one to change). Not if it's been joined, left or
+        // declined meanwhile, or another account signed in.
+        let changes = accountChanges
+        Task {
+            let viewOnly = await onlyViews(household)
+            guard accountChanges == changes, saved.pendingHousehold == household, saved.held == nil else { return }
+            progress.pendingViewOnly = viewOnly
+            progress.householdQuestion = question
+            Self.showQuestion()
+        }
+    }
+
+    /// Whether this account may only view household `zone`, as its share says: one accepted and
+    /// not joined, from an invitation made before they were for changing things. False if it
+    /// can't be read.
+    private func onlyViews(_ zone: SharedZone) async -> Bool {
+        let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: Self.zone(of: .household(zone)))
+        let share = (try? await container.sharedCloudDatabase.record(for: id)) as? CKShare
+        return share?.currentUserParticipant?.permission == .readOnly
     }
 
     /// Asks about what's held here (Saved.held): to go to the library this device is in now,
@@ -1878,8 +1902,8 @@ final class CloudLibrary {
         updateProgress()
     }
 
-    /// After fetching or sending: up to date, unless a save failed (its reason stays shown until
-    /// the next round of sending).
+    /// After fetching or sending: the idle line (a household problem, or idleStatus), unless a save
+    /// failed (its reason stays shown until the next round of sending).
     private func finishRound() {
         lastSync = .now
         guard !sendFailed else { return }
@@ -2410,7 +2434,7 @@ final class CloudLibrary {
                     // A household's records count against its owner's iCloud storage, not this
                     // account's: freeing space here wouldn't help.
                     status = sharedZone != nil && id.zoneID == zoneID && failure.error.code == .quotaExceeded
-                        ? "The household's iCloud storage is full: its owner needs to free some"
+                        ? "The household's iCloud storage is full: its owner needs to free up some space"
                         : Self.describe(failure.error)
                 }
             }
@@ -2778,6 +2802,9 @@ final class CloudProgress {
     var ownShare: CKShare?
     /// What's asked about a household: joining one accepted elsewhere, or what's only here.
     var householdQuestion: CloudLibrary.HouseholdQuestion?
+    /// The household accepted and not joined (HouseholdQuestion.noRecord) lets this account only
+    /// view it, as its share said when it was asked about.
+    var pendingViewOnly = false
     #endif
 }
 
@@ -3031,9 +3058,10 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         let invitation = progress.invitation
         let question = progress.householdQuestion
         // Only to view (one made before invitations were for changing things): nothing of this
-        // device's could go up, so it's only joined replacing it.
+        // device's could go up, so it's only joined replacing it. The same for one accepted and
+        // not joined (the question below), as its share said.
         let viewOnly = invitation?.participantPermission == .readOnly
-        let viewOnlyNote: String = viewOnly ? " You'll only be able to view it: its owner needs to give you edit access to change anything." : ""
+        let viewOnlyNote: String = viewOnly ? Self.viewOnlyNote : ""
         content.alert("Join this household's setPilot library?",
                       isPresented: Binding(get: { progress.invitation != nil }, set: { if !$0 { progress.invitation = nil } })) {
             if !viewOnly { Button("Join, Adding Mine") { answer(invitation, addMine: true) } }
@@ -3074,7 +3102,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
             if case .noRecord? = progress.householdQuestion {
                 // (Sharing its own library, the account can't join another: only declined.)
                 if progress.role != .owner {
-                    Button("Join, Adding Mine") { CloudLibrary.shared.answerHousehold(question, addMine: true) }
+                    if !progress.pendingViewOnly { Button("Join, Adding Mine") { CloudLibrary.shared.answerHousehold(question, addMine: true) } }
                     Button("Join, Replacing Mine", role: .destructive) { CloudLibrary.shared.answerHousehold(question, addMine: false) }
                 }
                 Button("Decline") { Task { await CloudLibrary.shared.declineHousehold() } }
@@ -3089,7 +3117,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
                 Button("Not Now", role: .cancel) { CloudLibrary.shared.answerHousehold(question, addMine: nil) }
             }
         } message: {
-            Text(householdMessage(progress.householdQuestion, sharing: progress.role == .owner))
+            Text(householdMessage(progress.householdQuestion, sharing: progress.role == .owner, viewOnly: progress.pendingViewOnly))
         }
         // Coming back to the app: the account may have joined or left a household on another
         // device meanwhile, or a question here been answered there (a device in a household
@@ -3104,13 +3132,15 @@ private struct HouseholdInvitationPrompt: ViewModifier {
     }
 
     #if WIZ_ICLOUD
+    private static let viewOnlyNote = " You'll only be able to view it: its owner needs to give you edit access to change anything."
+
     private func householdTitle(_ question: CloudLibrary.HouseholdQuestion?) -> String {
         if case .newItems(let n)? = question { return n == 1 ? "1 item here isn't in the household" : "\(n) items here aren't in the household" }
         if case .leftFresh(let n)? = question { return n == 1 ? "1 item here is only on this device" : "\(n) items here are only on this device" }
         return "Your account accepted a household's invitation"
     }
 
-    private func householdMessage(_ question: CloudLibrary.HouseholdQuestion?, sharing: Bool) -> String {
+    private func householdMessage(_ question: CloudLibrary.HouseholdQuestion?, sharing: Bool, viewOnly: Bool) -> String {
         if case .newItems? = question {
             return "Your account's library is now this household's, and these items on this device aren't in it: it was joined on another of your devices replacing what was there, say, or this device hadn't synced with it before. Add them to the household, or leave them out?"
         }
@@ -3119,6 +3149,9 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         }
         if sharing {
             return "It was accepted, and joining it wasn't finished. You share your own library with a household, so you can't join another: decline it, or first stop sharing yours (Settings › Manage Household)."
+        }
+        if viewOnly {
+            return "It was accepted, and joining it wasn't finished. Join it now, replacing this device's presets, custom scenes, CCT scales, bulbs and signing keys with the household's, or decline it?" + Self.viewOnlyNote
         }
         return "It was accepted, and joining it wasn't finished. Join it now, adding this device's presets, custom scenes, CCT scales, bulbs and signing keys, or replacing them with the household's, or decline it?"
     }

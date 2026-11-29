@@ -72,7 +72,17 @@ enum WidgetPerformer {
             try await handler(command)
             return
         } else {
-            try await QuickBulb.perform(command)
+            do {
+                try await QuickBulb.perform(command)
+            } catch {
+                #if os(macOS)
+                // The system shows nothing of a control's error (a widget's either): the app says
+                // why when it's next opened (a flashing preset on the Preset control, say).
+                let why = (error as? WidgetError).map { String(localized: $0.localizedStringResource) } ?? error.localizedDescription
+                SharedStore.noteRefusal(why)
+                #endif
+                throw error
+            }
         }
         WidgetCenter.shared.reloadAllTimelines()
         ControlCenter.shared.reloadAllControls()

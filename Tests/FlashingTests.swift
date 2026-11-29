@@ -175,22 +175,71 @@ final class StatusLineTests: XCTestCase {
     func testAnnouncementRepeats() {
         let failed = "The bulb didn't answer"
         var a = StatusAnnouncements()
-        XCTAssertEqual(a.next(failed), failed)
-        // Set again to the same text, or back to it after a moment's progress: not said again.
-        XCTAssertNil(a.next(failed))
-        XCTAssertNil(a.next("Connecting to the bulb…"))
-        XCTAssertNil(a.next(failed))
-        // A new change of the person's own failing the same way: said, once.
-        a.changeStarted()
-        XCTAssertEqual(a.next(failed), failed)
-        XCTAssertNil(a.next(failed))
-        // A routine answer between: the same problem later is news too.
-        XCTAssertNil(a.next("setPilot ok"))
-        XCTAssertEqual(a.next(failed), failed)
-        // Nothing to say isn't noted as said.
-        a.changeStarted()
-        XCTAssertNil(a.next(""))
-        XCTAssertEqual(a.next(failed), failed)
+        XCTAssertTrue(a.set(failed, action: 1))
+        XCTAssertEqual(a.announcement(since: 0), failed)
+        // Said once: not again by another view showing the same line (the Mac's menu bar panel
+        // and main window).
+        XCTAssertNil(a.announcement(since: 0))
+        // Set again for the same action, or back to it after a moment's progress: no event.
+        XCTAssertFalse(a.set(failed, action: 1))
+        XCTAssertFalse(a.set("Connecting to the bulb…", action: 1))
+        XCTAssertFalse(a.set(failed, action: 1))
+        // Nothing isn't an event either.
+        XCTAssertFalse(a.set("", action: 1))
+        XCTAssertNil(a.announcement(since: 0))
+        // The person's next action failing the same way, with the line unchanged: said, once.
+        XCTAssertTrue(a.set(failed, action: 2))
+        XCTAssertEqual(a.announcement(since: 0), failed)
+        XCTAssertNil(a.announcement(since: 0))
+        // The same "didn't apply" for two slider drags: said each time.
+        let limited = "Bulb didn't apply: dimming 5→10"
+        XCTAssertTrue(a.set(limited, action: 3))
+        XCTAssertEqual(a.announcement(since: 0), limited)
+        XCTAssertTrue(a.set(limited, action: 4))
+        XCTAssertEqual(a.announcement(since: 0), limited)
+        // A routine answer between: an event, not said, and the same problem after it is news.
+        XCTAssertTrue(a.set("setPilot ok", action: 4))
+        XCTAssertNil(a.announcement(since: 0))
+        XCTAssertTrue(a.set(limited, action: 4))
+        XCTAssertEqual(a.announcement(since: 0), limited)
+    }
+
+    func testAnnouncementRetries() {
+        // A retry's line each round, with a moment's progress between: said the first time.
+        let lost = "Lost the connection to the bulb; trying again…"
+        let notFound = "Couldn't find “Desk” on the network; trying again…"
+        var a = StatusAnnouncements()
+        XCTAssertTrue(a.set(lost, action: 0))
+        XCTAssertEqual(a.announcement(since: 0), lost)
+        XCTAssertFalse(a.set("Looking for “Desk” on the network…", action: 0))
+        XCTAssertTrue(a.set(notFound, action: 0))
+        XCTAssertEqual(a.announcement(since: 0), notFound)
+        XCTAssertFalse(a.set("Looking for “Desk” on the network…", action: 0))
+        XCTAssertFalse(a.set(notFound, action: 0))
+        XCTAssertNil(a.announcement(since: 0))
+        // Back, then lost again: news.
+        XCTAssertTrue(a.set("Synced", action: 0))
+        XCTAssertTrue(a.set(lost, action: 0))
+        XCTAssertEqual(a.announcement(since: 0), lost)
+        // Try Again (an action), still not answering: said again.
+        XCTAssertFalse(a.set("Trying again…", action: 1))
+        XCTAssertTrue(a.set(lost, action: 1))
+        XCTAssertEqual(a.announcement(since: 0), lost)
+    }
+
+    func testAnnouncementOnOpening() {
+        // A view opened after an event doesn't say it (the watch's screens each have an error
+        // row); one that was open does, once.
+        let failed = "Couldn't reach your iPhone: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there"
+        var a = StatusAnnouncements()
+        a.set(failed, action: 1)
+        let opened = a.event
+        XCTAssertNil(a.announcement(since: opened))
+        XCTAssertEqual(a.announcement(since: opened - 1), failed)
+        XCTAssertNil(a.announcement(since: opened - 1))
+        // The next one is said on the screen opened since.
+        a.set(failed, action: 2)
+        XCTAssertEqual(a.announcement(since: opened), failed)
     }
 
     func testWatchSettingsOnTheIPhone() {

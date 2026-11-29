@@ -215,16 +215,23 @@ struct PresetsView: View {
 /// Why the last action didn't work, on whichever screen it was done from.
 struct ErrorRow: View {
     let link: PhoneLink
+    /// The latest error when this screen opened: VoiceOver doesn't say it again here.
+    @State private var since: Int
+
+    init(link: PhoneLink) {
+        self.link = link
+        _since = State(initialValue: link.statusEvent)
+    }
 
     var body: some View {
         if let error = link.error {
             // (A sentence for Shortcuts; a status line here.)
-            let line = BulbReasons.statusLine(error)
-            Text(line)
+            Text(BulbReasons.statusLine(error))
                 .font(.footnote)
                 .foregroundStyle(.orange)
                 .listRowBackground(Color.clear)
-                .announcesStatus(line, initial: true) // (VoiceOver: as it comes)
+                // (VoiceOver: as it comes, once, whichever screen it's on.)
+                .announcesStatus(of: link, since: since, initial: true)
         }
     }
 }

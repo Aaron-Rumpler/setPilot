@@ -137,24 +137,10 @@ final class IncomingItems {
     }
 
     private func take(data: Data) {
-        // A later format may mean something else by the same keys: don't guess. Read first, since
-        // a newer file may not decode here at all; one that's setPilot's but doesn't decode is
-        // likely newer too (a colour this version lacks, say).
-        let format = LibraryFile.format(of: data)
-        let newer = "That's from a newer version of setPilot. Update setPilot here to add it."
-        if let format, format > 1 {
-            problem = newer
-            return
+        switch LibraryFile.check(data, verb: "add") {
+        case .file(let file): offer(file)
+        case .problem(let why): problem = why
         }
-        guard let file = LibraryFile.read(data) else {
-            problem = format != nil ? newer : "That isn't a setPilot preset, scene or library."
-            return
-        }
-        guard !file.presets.isEmpty || !file.customScenes.isEmpty || file.cctScales.values.contains(where: { !$0.isEmpty }) else {
-            problem = "There's nothing in that to add."
-            return
-        }
-        offer(file)
     }
 
     /// Asks about a file to add: now, or after the one still being asked about.

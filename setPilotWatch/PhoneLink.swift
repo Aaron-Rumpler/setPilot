@@ -19,7 +19,19 @@ final class PhoneLink: NSObject {
     /// A command is waiting for the iPhone's reply (of however many are).
     var busy: Bool { waiting > 0 }
     private var waiting = 0
-    var error: String?
+    /// Why the last command didn't work, if it didn't (a sentence, for Shortcuts too).
+    var error: String? {
+        didSet {
+            // Each one is a command's: said to VoiceOver, even the same as the last.
+            guard let error else { return }
+            errorsSet += 1
+            if statusAnnouncements.set(BulbReasons.statusLine(error), action: errorsSet) { statusEvent = statusAnnouncements.event }
+        }
+    }
+    /// The error row's events, for VoiceOver (ErrorRow, announcesStatus).
+    private(set) var statusEvent = 0
+    @ObservationIgnored var statusAnnouncements = StatusAnnouncements()
+    @ObservationIgnored private var errorsSet = 0
     /// The bulb's reads, from the last device info request.
     private(set) var deviceInfo: [DeviceInfoEntry] = []
 
@@ -494,6 +506,9 @@ final class PhoneLink: NSObject {
         }
     }
 }
+
+/// The error row says each error to VoiceOver (announcesStatus).
+extension PhoneLink: StatusEventSource {}
 
 extension PhoneLink: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

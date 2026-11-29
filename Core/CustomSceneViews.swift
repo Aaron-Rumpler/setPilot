@@ -39,7 +39,7 @@ struct CustomSceneEditor: View {
                             #endif
                             DispatchQueue.main.async {
                                 if let scene = model.library.customScene(sceneID) {
-                                    confirmFlashing(scene.name, flashes: model.flashes(scene, speed: 100)) { model.playCustom(scene, speed: 100) }
+                                    confirmFlashing(scene.name, flashes: model.flashes(scene, speed: 100)) { model.playAsked(scene, speed: 100) }
                                 }
                             }
                         } label: {
@@ -82,7 +82,7 @@ struct CustomSceneEditor: View {
                 .disabled(locked)
                 // Live, while previewing: the two settings that apply to a playing scene.
                 Section {
-                    LiveSlider(label: "Speed", range: 10...200, value: model.binding(\.speed))
+                    LiveSlider(label: "Speed", range: Double(ItemLimits.speed.lowerBound)...Double(ItemLimits.speed.upperBound), value: model.binding(\.speed))
                     LiveSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
                 } header: {
                     Text("Preview")
@@ -528,7 +528,7 @@ struct MillisecondsRow: View {
     var body: some View {
         HStack {
             Text(label).frame(minWidth: labelWidth, alignment: .leading)
-            MillisecondsField(label: label, value: $value, maximum: 999_999)
+            MillisecondsField(label: label, value: $value, maximum: ItemLimits.time.upperBound)
             Text("ms").foregroundStyle(.secondary)
         }
     }

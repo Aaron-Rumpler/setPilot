@@ -151,7 +151,7 @@ struct CCTScaleEditor: View {
                     } label: {
                         Text(verbatim: "Extend Below \(scale.sorted.first?.kelvin ?? 0) K") // verbatim: no "1,541"
                     }
-                    .disabled(scale.points.count >= 32 || scale.extendedDownwards() == nil || locked)
+                    .disabled(scale.points.count >= ItemLimits.editorScalePoints || scale.extendedDownwards() == nil || locked)
                 } footer: {
                     Text("Between points, each channel changes in a straight line with kelvin, as in the bulb's own table, so a scale made from the bulb's default gives exactly what its temperature setting gives. Extending continues the line between the two lowest points until red is full, as WiZ's table would (on the ESP25_SHRGB_01's default, at about 1540 K). Changes apply the next time the kelvin is set.")
                 }
@@ -179,7 +179,7 @@ struct CCTScaleEditor: View {
                     } label: {
                         Label("Add Point", systemImage: "plus")
                     }
-                    .disabled(scale.points.count >= 32 || (scale.sorted.last?.kelvin ?? 0) >= 20000 || locked)
+                    .disabled(scale.points.count >= ItemLimits.editorScalePoints || (scale.sorted.last?.kelvin ?? 0) >= ItemLimits.kelvin.upperBound || locked)
                 }
             }
             .formStyle(.grouped)
@@ -216,12 +216,12 @@ struct CCTScaleEditor: View {
     private func pointMenu(_ scale: Binding<CCTScale>, _ point: CCTScale.Point) -> some View {
         Menu {
             Button("Duplicate") {
-                guard scale.wrappedValue.points.count < 32 else { return } // may have changed meanwhile
+                guard scale.wrappedValue.points.count < ItemLimits.editorScalePoints else { return } // may have changed meanwhile
                 var copy = point
                 copy.id = UUID()
                 scale.wrappedValue.points.append(copy)
             }
-            .disabled(scale.wrappedValue.points.count >= 32)
+            .disabled(scale.wrappedValue.points.count >= ItemLimits.editorScalePoints)
             Button("Delete", role: .destructive) { scale.wrappedValue.points.removeAll { $0.id == point.id } }
                 .disabled(scale.wrappedValue.points.count <= 2)
         } label: {
@@ -244,7 +244,7 @@ struct PointEditor: View {
     var body: some View {
         HStack {
             Text("Temperature").frame(minWidth: labelWidth, alignment: .leading)
-            TextField("Temperature", value: Binding(get: { point.kelvin }, set: { point.kelvin = min(max($0, 500), 20000) }),
+            TextField("Temperature", value: Binding(get: { point.kelvin }, set: { point.kelvin = ItemLimits.kelvin.clamp($0) }),
                       format: .number.grouping(.never))
                 .focused($kelvinFocused)
                 .labelsHidden()

@@ -198,14 +198,17 @@ final class LightShowPlayer {
     private(set) var duration = 0.0
     private(set) var show: LightShow?
     private(set) var showName: String?
-    /// Why the media can't be played, and why the last show file couldn't be opened (or a note
-    /// about Play): kept apart, so opening one doesn't wipe what's still true of the other.
+    /// Why the media can't be played, and why the last show file couldn't be opened: kept apart,
+    /// so opening one doesn't wipe what's still true of the other.
     private(set) var mediaError: String?
-    var showError: String?
-    /// What's wrong, if anything: both, if both are.
+    private(set) var showError: String?
+    /// Why Play didn't start the show (another was opened while it was asked about), until Play
+    /// is pressed again or another show is opened.
+    var playNote: String?
+    /// What's wrong, if anything: all of it, if more than one thing is.
     var error: String? {
-        let both = [mediaError, showError].compactMap { $0 }
-        return both.isEmpty ? nil : both.joined(separator: "; ")
+        let all = [mediaError, showError, playNote].compactMap { $0 }
+        return all.isEmpty ? nil : all.joined(separator: "; ")
     }
     /// Counts shows opened: a question about one isn't the answer for another opened meanwhile.
     @ObservationIgnored private(set) var opened = 0
@@ -351,7 +354,7 @@ final class LightShowPlayer {
                 let (playable, length) = try await asset.load(.isPlayable, .duration)
                 let video = try await asset.loadTracks(withMediaType: .video)
                 guard player.currentItem === item else { return }
-                if !playable { mediaError = "\(name) can't be played" }
+                if !playable { mediaError = "“\(name)” can't be played" }
                 hasVideo = !video.isEmpty
                 let seconds = CMTimeGetSeconds(length)
                 duration = seconds.isFinite ? seconds : 0
@@ -363,7 +366,7 @@ final class LightShowPlayer {
                 // (The system's text ends in a full stop, which the status line doesn't have.)
                 var why = error.localizedDescription
                 while why.hasSuffix(".") || why.hasSuffix(" ") { why.removeLast() }
-                mediaError = "Couldn't open \(name): \(why)"
+                mediaError = "Couldn't open “\(name)”: \(why)"
             }
         }
     }
@@ -372,7 +375,7 @@ final class LightShowPlayer {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else {
-            showError = "Couldn't read \(url.lastPathComponent)"
+            showError = "Couldn't read “\(url.lastPathComponent)”"
             return
         }
         switch LightShow.parse(data) {
@@ -380,6 +383,7 @@ final class LightShowPlayer {
             // Only once it's opened: a file that fails leaves the open show as it was.
             opened += 1
             restoreNote = nil // about the last show
+            playNote = nil
             #if os(iOS)
             LightShowLiveActivity.shared.end() // it names the show: the next play starts one for this
             #endif
@@ -401,7 +405,7 @@ final class LightShowPlayer {
             nextCue = 0
             showPosition(at: time)
         case .failure(let e):
-            showError = "\(url.lastPathComponent): \(e.message)"
+            showError = "“\(url.lastPathComponent)”: \(e.message)"
         }
     }
 
@@ -453,6 +457,7 @@ final class LightShowPlayer {
     }
 
     func play() {
+        playNote = nil
         guard player.currentItem != nil else { return }
         // Asked about only where it flashes as judged now (LightShowView), or with asking off: a
         // run started without asking is asked about if it comes to flash (a faster speed, say).

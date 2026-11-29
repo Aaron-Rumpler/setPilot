@@ -11,7 +11,7 @@ struct RootView: View {
     @State private var detailPath = NavigationPath()
     /// Kept as the layout changes (an iPad window resized, Split View), so what's open stays
     /// open: the screen pushed on the controls (iPhone layout), whether the one beside them was
-    /// chosen (not just the first shown), and a scene or scale opened in either.
+    /// chosen or used (not just the first shown), and a scene or scale opened in either.
     @State private var stackPane: Pane?
     @State private var paneChosen = false
     @State private var openDetail: HandoffRoute?
@@ -44,7 +44,9 @@ struct RootView: View {
                         }
                     }
                     .id(pane) // a new pane starts its own stack
-                    .onChange(of: detailPath) { _, p in if p.isEmpty { openDetail = nil } }
+                    // Something opened in it (from a row, or a new one), the first pane shown too:
+                    // a pane that's been used, kept as the layout changes.
+                    .onChange(of: detailPath) { _, p in if p.isEmpty { openDetail = nil } else { paneChosen = true } }
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
@@ -71,7 +73,7 @@ struct RootView: View {
         // as a route, so what's open is known when the layout changes (openDetail).
         .environment(\.openRoute, OpenRoute(run: openFromList))
         .providesUndo(to: model) // shake to undo a light change
-        .announcesStatus(model.mismatch ?? model.status, busy: model.pending) // (VoiceOver: as it changes)
+        .announcesStatus(of: model) // (VoiceOver: as it changes)
         .flashingGuard(outside: true)
         .accountSwitchPrompt()
         .incomingItemsPrompt(model)

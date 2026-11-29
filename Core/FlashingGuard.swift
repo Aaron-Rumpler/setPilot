@@ -175,12 +175,13 @@ extension Model {
 
     /// Plays a custom scene that was asked about: only as it was then (not edited or deleted
     /// meanwhile; the Mac's menu bar panel asks in the main window, others stay usable).
-    func playAsked(_ scene: CustomScene) {
+    /// `speed`: the one asked about (the editor's Play on Bulb asks at 100); nil, the speed as it is.
+    func playAsked(_ scene: CustomScene, speed: Int? = nil) {
         guard library.customScene(scene.id) == scene else {
-            status = "“\(scene.name)” was changed or deleted while being asked about; start it again"
+            say("“\(scene.name)” was changed or deleted while being asked about; start it again")
             return
         }
-        _ = playCustom(scene)
+        _ = playCustom(scene, speed: speed)
     }
 
     /// Whether a preset is the light it was when asked about (its scene too, if it's one).
@@ -212,7 +213,7 @@ extension Model {
             FlashingRequests.shared.ask(preset.name, unknown: preset.colour.isStoredScene, key: preset.id.uuidString) { [self] in
                 // What was asked about: not a preset edited or deleted meanwhile.
                 guard unchanged(library.presets.first(where: { $0.id == preset.id }), asked: preset, scene: scene) else {
-                    status = "“\(preset.name)” was changed or deleted while being asked about; start it again"
+                    say("“\(preset.name)” was changed or deleted while being asked about; start it again")
                     return
                 }
                 // And again just before it goes: it may wait its turn, or for the bulb.

@@ -119,7 +119,7 @@ extension Model {
         clampDraftKelvin()
         d.dimming = Int(dimming)
         d.scene = currentSceneChoice
-        d.speed = min(max(Int(speed), 10), 200)
+        d.speed = ItemLimits.speed.clamp(Int(speed))
         d.includeSpeed = false
         // A scene that can't be sent (Rhythm, a deleted custom scene): the picker needs a choice,
         // but Colour starts off, so changing only the brightness leaves the scene playing.
@@ -161,7 +161,7 @@ extension Model {
         (d.r, d.g, d.b, d.c, d.w) = (min(max(d.r, 0), 255), min(max(d.g, 0), 255), min(max(d.b, 0), 255),
                                      min(max(d.c, 0), 255), min(max(d.w, 0), 255))
         d.dimming = min(max(d.dimming, Int(minDimming)), 100)
-        d.speed = min(max(d.speed, 10), 200)
+        d.speed = ItemLimits.speed.clamp(d.speed)
         d.fade = min(max(d.fade, 0), Fade.maximum)
     }
 
@@ -179,7 +179,7 @@ extension Model {
                 guard let self else { return }
                 // Its scene as asked about too (not edited or deleted meanwhile).
                 guard library.customScene(id) == scene else {
-                    status = "“\(scene.name)” was changed or deleted while being asked about; send it again"
+                    say("“\(scene.name)” was changed or deleted while being asked about; send it again")
                     return
                 }
                 sendDraftNow(change)
@@ -196,7 +196,7 @@ extension Model {
 
     private func sendDraftNow(_ change: LightChange) {
         guard draftChange == change else {
-            status = "The change was edited while being asked about; send it again"
+            say("The change was edited while being asked about; send it again")
             return
         }
         guard send(change) else { return }
@@ -367,7 +367,7 @@ struct ComposeControls: View {
             #else
             Toggle("Change Speed", isOn: $d.includeSpeed)
             #endif
-            if d.includeSpeed { IntSliderRow(label: "Speed", value: $d.speed, range: 10...200) }
+            if d.includeSpeed { IntSliderRow(label: "Speed", value: $d.speed, range: ItemLimits.speed) }
         }
     }
 

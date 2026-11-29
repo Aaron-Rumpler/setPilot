@@ -18,21 +18,33 @@ enum Pasteboard {
     }
 }
 
+/// The console's settings (ConsoleComposer's; ConsoleLog loads a request into the first five).
+enum ConsoleKey {
+    static let method = "consoleMethod"
+    static let params = "consoleParams"
+    static let raw = "consoleRaw"
+    static let rawMode = "consoleRawMode"
+    static let sendParams = "consoleSendParams"
+    static let keepOff = "consoleDontSwitchOn"
+    static let retry = "consoleRetry"
+    static let fullReply = "consoleFullReply"
+}
+
 /// Method, params, send, reply; or (raw mode) a whole message, sent exactly as typed.
 struct ConsoleComposer: View {
     let model: Model
     @Environment(\.confirmFlashing) private var confirmFlashing
-    @AppStorage("consoleMethod") private var method = "getPilot"
-    @AppStorage("consoleParams") private var params = "{}"
-    @AppStorage("consoleRawMode") private var rawMode = false
+    @AppStorage(ConsoleKey.method) private var method = "getPilot"
+    @AppStorage(ConsoleKey.params) private var params = "{}"
+    @AppStorage(ConsoleKey.rawMode) private var rawMode = false
     /// Off: the request has no params key at all.
-    @AppStorage("consoleSendParams") private var sendParams = true
-    @AppStorage("consoleRaw") private var raw = ConsoleComposer.defaultRaw
+    @AppStorage(ConsoleKey.sendParams) private var sendParams = true
+    @AppStorage(ConsoleKey.raw) private var raw = ConsoleComposer.defaultRaw
     /// The raw message to start with (ConsoleLog stores into the same key).
     static let defaultRaw = #"{"method": "getPilot", "params": {}}"#
-    @AppStorage("consoleDontSwitchOn") private var keepOff = false
-    @AppStorage("consoleRetry") private var retry = true
-    @AppStorage("consoleFullReply") private var fullReply = false
+    @AppStorage(ConsoleKey.keepOff) private var keepOff = false
+    @AppStorage(ConsoleKey.retry) private var retry = true
+    @AppStorage(ConsoleKey.fullReply) private var fullReply = false
     @State private var confirming: String?
     /// The message the caution above is about.
     @State private var cautionFor: Message?
@@ -282,7 +294,7 @@ struct ConsoleComposer: View {
         }
     }
 
-    /// The reply to show: just its `result` (or `error`), or the whole message with Full Reply on.
+    /// The reply to show: just its `result` (or `error`), or the whole message with Full reply on.
     /// Anything that isn't JSON is shown as it came.
     private var shownReply: (text: String, isJSON: Bool)? {
         if let failure = model.consoleFailure { return (failure, false) }
@@ -475,11 +487,11 @@ struct ConsoleLog: View {
     let model: Model
     @AppStorage("logShowPushes") private var showPushes = true
     @AppStorage("logShowRegistration") private var showRegistration = true
-    @AppStorage("consoleMethod") private var method = "getPilot"
-    @AppStorage("consoleParams") private var params = "{}"
-    @AppStorage("consoleRaw") private var raw = ConsoleComposer.defaultRaw
-    @AppStorage("consoleRawMode") private var rawMode = false
-    @AppStorage("consoleSendParams") private var sendParams = true
+    @AppStorage(ConsoleKey.method) private var method = "getPilot"
+    @AppStorage(ConsoleKey.params) private var params = "{}"
+    @AppStorage(ConsoleKey.raw) private var raw = ConsoleComposer.defaultRaw
+    @AppStorage(ConsoleKey.rawMode) private var rawMode = false
+    @AppStorage(ConsoleKey.sendParams) private var sendParams = true
     @AppStorage(Model.logLimitKey) private var limit = 1000
     /// Rows indented over several lines, rather than one line each.
     @AppStorage("logPretty") private var pretty = false
@@ -642,7 +654,7 @@ struct LogRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Put this message into the console")
-                .accessibilityLabel("Edit in console")
+                .accessibilityLabel("Edit in Console")
             }
         }
         .font(.system(.caption, design: .monospaced))

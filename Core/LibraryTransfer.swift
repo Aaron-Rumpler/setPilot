@@ -48,6 +48,32 @@ struct LibraryFile: Codable, Sendable {
         return n.doubleValue
     }
 
+    /// A file opened to add, or imported in Settings (`verb`: "add" or "import"), or why it can't
+    /// be (the two say it alike).
+    enum Checked {
+        case file(LibraryFile)
+        case problem(String)
+    }
+
+    static func check(_ data: Data, verb: String) -> Checked {
+        // A later format may mean something else by the same keys: don't guess. Read first, since
+        // a newer file may not decode here at all.
+        let format = LibraryFile.format(of: data)
+        if let format, format > 1 {
+            return .problem("That's from a newer version of setPilot. Update setPilot here to \(verb) it.")
+        }
+        guard let file = LibraryFile.read(data) else {
+            // setPilot's, but not readable here: likely newer (a colour this version lacks, say).
+            return .problem(format != nil
+                ? "That couldn't be read: it may be from a newer version of setPilot. Update setPilot here to \(verb) it."
+                : "That isn't a setPilot preset, scene or library.")
+        }
+        guard !file.presets.isEmpty || !file.customScenes.isEmpty || file.cctScales.values.contains(where: { !$0.isEmpty }) else {
+            return .problem("There's nothing in that to \(verb).")
+        }
+        return .file(file)
+    }
+
     /// "2 presets and 1 CCT scale": zero counts left out.
     static func counted(presets: Int, scenes: Int, scales: Int) -> String {
         func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
@@ -313,22 +339,11 @@ struct LibraryTransferSection: View {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
             let data = try Data(contentsOf: url)
-            // A later format may mean something else by the same keys: don't guess. Read first,
-            // since a newer file may not decode here at all.
-            let format = LibraryFile.format(of: data)
-            if let format, format > 1 {
-                result = "That library file is from a newer version of setPilot. Update setPilot here to import it."
-                return
-            }
-            guard let file = LibraryFile.read(data) else {
-                // setPilot's, but not readable here: likely newer (a colour this version lacks, say).
-                result = format != nil
-                    ? "That library file couldn't be read: it may be from a newer version of setPilot. Update setPilot here to import it."
-                    : "That isn't a setPilot library file."
-                return
-            }
-            guard !file.presets.isEmpty || !file.customScenes.isEmpty || file.cctScales.values.contains(where: { !$0.isEmpty }) else {
-                result = "There's nothing in that file to add."
+            let file: LibraryFile
+            switch LibraryFile.check(data, verb: "import") {
+            case .file(let f): file = f
+            case .problem(let why):
+                result = why
                 return
             }
             // Items already here: asked about first (IncomingItems).

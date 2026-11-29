@@ -71,6 +71,24 @@ enum SharedStore {
         (defaults.stringArray(forKey: flashingPresetsKey) ?? []).contains(id.uuidString)
     }
 
+    /// Why a widget's or control's tap that ran outside the app (the Mac's run in their
+    /// extension) did nothing, with when: the system shows nothing of it, so the app says it in
+    /// its status line when it's next opened.
+    static let refusalKey = "shared.refusal"
+
+    static func noteRefusal(_ text: String, at date: Date = .now) {
+        defaults.set(["text": text, "at": date.timeIntervalSince1970], forKey: refusalKey)
+    }
+
+    /// The reason noted, once, if it's recent enough to be about a tap the person remembers.
+    static func takeRefusal(at now: Date = .now) -> String? {
+        guard let noted = defaults.dictionary(forKey: refusalKey) else { return nil }
+        defaults.removeObject(forKey: refusalKey)
+        guard let text = noted["text"] as? String, let at = noted["at"] as? Double,
+              now.timeIntervalSince1970 - at < 600 else { return nil }
+        return text
+    }
+
     /// A preset's swatch, with custom scenes looked up in the shared summaries.
     static func swatch(_ colour: LightColour) -> RGB? {
         if case let .custom(id, _) = colour { return customScenes.first { $0.id == id }?.swatch }

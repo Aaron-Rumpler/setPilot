@@ -32,7 +32,7 @@ final class CloudSync {
         Library.activeCCTScaleKey, Model.temperatureScaleKey,
         // The log's and console's options (not what's being typed in the console).
         Model.logLimitKey, "logShowPushes", "logShowRegistration", "logPretty",
-        "consoleDontSwitchOn", "consoleRetry", "consoleFullReply",
+        ConsoleKey.keepOff, ConsoleKey.retry, ConsoleKey.fullReply,
         // When presets are applied and the light switched (merged, not replaced: PresetUsage).
         PresetUsage.key,
     ]

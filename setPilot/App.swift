@@ -256,6 +256,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateCancel
     }
 
+    /// Brought to the front: a widget's or control's tap that did nothing since is said.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Shared.model.takeWidgetRefusal()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         #if WIZ_APP_GROUPS
         // Really quitting (not ⌘Q, which only closes the windows): the widgets' state stops here.

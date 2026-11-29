@@ -158,9 +158,12 @@ enum ItemLimits {
     static let speed = 10...200
     /// A custom scene step's hold or fade, in ms.
     static let time = 0...999_999
-    /// The most points a CCT scale keeps as it's read (the editor makes up to 32): the scale's
-    /// maths tries each kelvin against the points, so a file with very many can't hang the app.
+    /// The most points a CCT scale keeps as it's read (the editor makes up to editorScalePoints):
+    /// the scale's maths tries each kelvin against the points, so a file with very many can't
+    /// hang the app.
     static let scalePoints = 256
+    /// The most points the CCT scale editor makes.
+    static let editorScalePoints = 32
 }
 
 extension ClosedRange {

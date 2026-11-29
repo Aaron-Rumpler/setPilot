@@ -155,7 +155,26 @@ final class Model {
     /// Pushes aren't known to arrive: a read can't show what plays, so an inline scene stays
     /// unjudged (SceneTracker).
     var pushesUnseen: Bool { !live || !pushSeen }
-    var status = ""
+    /// The status line. Each setting of it that's news is an event VoiceOver says (statusEvent);
+    /// one for an action of the person's that sent nothing is set with say(_:).
+    var status = "" { didSet { noteStatus(status) } }
+    /// The status line's events, for VoiceOver (announcesStatus): each is the status, or the
+    /// mismatch (shown in its place) when one is set. A status set while an earlier mismatch is
+    /// still shown is said too: it's what's new.
+    private(set) var statusEvent = 0
+    @ObservationIgnored var statusAnnouncements = StatusAnnouncements()
+    /// Counts the person's actions (a change started, Sync asked for, one that sent nothing): the
+    /// same line for a later one is news.
+    @ObservationIgnored private var actions = 0
+    private func noteStatus(_ line: String) {
+        if statusAnnouncements.set(line, action: actions) { statusEvent = statusAnnouncements.event }
+    }
+    /// Says `line` for an action of the person's that sent nothing (a refusal, a note): news even
+    /// if it's the line already shown.
+    func say(_ line: String) {
+        actions += 1
+        status = line
+    }
     /// The system refused to let setPilot reach the local network (the permission is off): the
     /// apps show how to turn it on (LocalNetworkHelp).
     var localNetworkDenied = false
@@ -168,7 +187,7 @@ final class Model {
     /// A setPilot hasn't been read back yet; the UI shows what was requested meanwhile.
     var pending = false
     /// What the bulb reported differently from the last setPilot, if anything.
-    var mismatch: String?
+    var mismatch: String? { didSet { if let mismatch { noteStatus(mismatch) } } }
     var discovered: [DiscoveredBulb] = []
     var discovering = false
     /// Why the last search found nothing (or is waiting for permission).
@@ -243,6 +262,7 @@ final class Model {
     /// A change is going out: the one before, if still unsettled, is settled now (done if it was
     /// answered, its read-back being this one's now; otherwise not known to be done).
     private func startChange() {
+        actions += 1 // its outcome is news, even the same as the last one's
         if ticket > 0, results[ticket] == nil {
             // Its scene answered but its speed not gone (or not answered): not known either.
             let speedOutstanding = delayedSpeed != nil || speedAwaited
@@ -434,7 +454,8 @@ final class Model {
                 connectionLost()
                 return
             }
-            status = message
+            // (Bulb's own text only where nothing plainer is said: set once, so a light show's
+            // cues failing the same way one after another aren't each news to VoiceOver.)
             switch method {
             case "getPilot"?:
                 sceneTracker.readsCancelled() // the reads aren't coming
@@ -449,6 +470,8 @@ final class Model {
                         status = "The bulb isn't answering; trying again…"
                     }
                     recover()
+                } else {
+                    status = message
                 }
                 unansweredRead() // its read-back, or a change waiting
                 pending = false
@@ -461,7 +484,8 @@ final class Model {
                 // Said plainly, as the other paths say it (the log keeps Bulb's own text).
                 let noReply = message.contains("no reply")
                 let unsent = message.contains("couldn't send")
-                let reason = noReply ? "The bulb didn't answer."
+                // (A scene answered, its speed not: the scene's playing.)
+                let reason = noReply ? (pilotAnswered && speedAwaited ? "The bulb took the scene but didn't answer its speed." : "The bulb didn't answer.")
                     : unsent ? (bulb.localNetworkDenied ? Self.localNetworkStatus + "." : "Couldn't send that to the bulb.")
                     : message
                 refusal = reason
@@ -490,7 +514,7 @@ final class Model {
                 refusal = status
                 settle(ticket, .notAnswered(status))
             default:
-                break
+                status = message
             }
         }
         push.onMessage = { [weak self] obj, text in
@@ -625,7 +649,7 @@ final class Model {
         // Edit › Undo, ⌘Z and shaking come here whatever canUndo says: with the bulb away, the
         // history is kept (the Undo button still has it) rather than spent on a change that can't go.
         guard canControl else {
-            status = "The bulb isn't answering, so nothing was undone"
+            say("The bulb isn't answering, so nothing was undone")
             if undoManager?.isUndoing == true { leaveManager() }
             return
         }
@@ -639,7 +663,7 @@ final class Model {
 
     private func redoNow() {
         guard canControl else {
-            status = "The bulb isn't answering, so nothing was redone"
+            say("The bulb isn't answering, so nothing was redone")
             if undoManager?.isRedoing == true { leaveManager() }
             return
         }
@@ -1155,7 +1179,7 @@ final class Model {
         relocating = true
         Task {
             defer { relocating = false }
-            let label = name(for: saved) ?? saved
+            let label = name(for: saved).map { "“\($0)”" } ?? saved // a bare MAC unquoted
             // Local Network access off: that's what needs saying, not the search.
             if !localNetworkDenied { status = "Looking for \(label) on the network…" }
             let found = await discover()
@@ -1252,6 +1276,7 @@ final class Model {
     /// Reads the state again. `quiet`: without saying "Synced" (a read the user didn't ask for,
     /// which shouldn't replace what the status says).
     func sync(quiet: Bool = false) {
+        if !quiet { actions += 1 } // asked for: its answer is news, even the same as the last
         // Not answering: Sync tries again now, on a fresh connection.
         if link == .unreachable, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty {
             if !quiet { status = "Trying again…" } // asked for: something to show it's trying
@@ -1812,7 +1837,7 @@ final class Model {
         // redo as they were.
         let before = savedLight
         guard !change.isEmpty else {
-            status = "Nothing to send"
+            say("Nothing to send")
             refusal = status
             return false
         }
@@ -1826,7 +1851,7 @@ final class Model {
             }
             p = colourParams()
             if p.isEmpty {
-                status = "That colour can't be sent"
+                say("That colour can't be sent")
                 refusal = status
                 return false
             }
@@ -1869,7 +1894,7 @@ final class Model {
             // One this app doesn't know (an imported preset from a newer version, say) can't be
             // sent: leave the controls as they are rather than show it.
             guard Scenes.isKnown(id) else {
-                status = "\(Scenes.name(id)) can't be sent"
+                say("\(Scenes.name(id)) can't be sent")
                 return false
             }
             mode = .scene
@@ -1879,7 +1904,7 @@ final class Model {
             speedOwed = false // was for the scene before; this one starts at its own
         case let .custom(id, s):
             guard library.customScene(id) != nil else {
-                status = "That custom scene no longer exists"
+                say("That custom scene no longer exists")
                 return false
             }
             mode = .scene
@@ -1889,7 +1914,7 @@ final class Model {
             speedOwed = false // was for the scene before; this one starts at its own
         case let .customCCT(id, k):
             guard let found = library.scale(id), let ch = found.scale.channels(at: k) else {
-                status = "That CCT scale no longer exists"
+                say("That CCT scale no longer exists")
                 return false
             }
             if let mac = chosenMAC, found.mac == mac.lowercased() {
@@ -1948,7 +1973,7 @@ final class Model {
     @discardableResult
     func savePreset(named name: String) -> Preset? {
         guard let colour = currentColour else {
-            status = "This scene can't be saved as a preset"
+            say("This scene can't be saved as a preset")
             return nil
         }
         let n = name.trimmingCharacters(in: .whitespaces)
@@ -2477,8 +2502,9 @@ final class Model {
                               sent: Set(lastPilot.keys), at: .now)
         // Already settled (as not known: its speed cut off by a fresh connection): nothing to say.
         guard results[ticket] == nil else { return }
-        mismatch = diffs.isEmpty ? nil : "Bulb didn't apply: " + diffs.joined(separator: ", ")
+        // (The status first: what's said of it is the mismatch, set after.)
         status = diffs.isEmpty ? noteForThis ?? "Bulb confirmed" : "Showing the bulb's actual state"
+        mismatch = diffs.isEmpty ? nil : "Bulb didn't apply: " + diffs.joined(separator: ", ")
         settle(ticket, mismatch.map { .notApplied($0) } ?? .done)
     }
 
@@ -2722,6 +2748,9 @@ final class Model {
         }
     }
 }
+
+/// The status line's events are said to VoiceOver (announcesStatus).
+extension Model: StatusEventSource {}
 
 extension Model {
     /// The chosen bulb's signing, for the device details.
