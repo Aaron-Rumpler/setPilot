@@ -141,7 +141,8 @@ final class CloudLibrary {
         /// The answer to "iCloud is now another Apple ID", for when the account's library is known.
         var arrival: AccountChoice?
         /// This device is bringing the last library's items to the new one (AccountState.seeded
-        /// is set once they've all gone up).
+        /// is set once they've all gone up, or at the deadline; or, said late or with no time
+        /// already, `prevAsOf` set to this device's).
         var seeding: Seeding?
         /// A switch of library kept here, the library's items not yet cut down to what it keeps
         /// (the app quit in between): done at launch. Its value: whether data this build can't
@@ -187,8 +188,9 @@ final class CloudLibrary {
         /// They've gone up, from a device that had them. Until then every device that has
         /// them brings all of them (the one that chose may never get to).
         var seeded = true
-        /// They were taken as brought at the deadline (seedingOverdue), not brought: a device
-        /// that has them still brings all of them, as oldest. (None: brought, or not yet.)
+        /// They were taken as brought at the deadline (seedingOverdue), not brought: the first
+        /// device that has them brings all of them, and says so (markSeeded), clearing this.
+        /// (None: brought, or not yet.)
         var seededLate: Bool? = nil
         /// The latest epoch that didn't carry. A device whose base is older may have items that
         /// were left behind then: it asks about them, rather than adding them.
@@ -1119,15 +1121,23 @@ final class CloudLibrary {
         }
         // The last library's items still to be brought three days on (the devices that have
         // them may be gone for good): taken as brought, so the household they're read from is
-        // left. Not by a device that has them, which brings them (follow, finishSeeding); and
-        // said as late, so those that come later still bring all of theirs.
-        let hasThem = saved.seeding?.epoch == state.epoch
-            || saved.base.map { $0.home == state.previous && $0.epoch == state.epoch - 1 } == true
-        if state.carry, !state.seeded, !hasThem, Self.seedingOverdue(state, read.record) {
-            let marked = await markSeeded(epoch: state.epoch, asOf: state.prevAsOf, late: true, changes: changes)
+        // left. Not by a device that has them and hasn't followed yet, which brings them
+        // (follow). One bringing them already says they're brought, as of its own time, even
+        // with some not sent yet (they go to the new library, and don't need the old one: iCloud
+        // full, say, mustn't keep the account in both for good). Any other says it as late, so
+        // those that come later still bring all of theirs.
+        let bringing = saved.seeding?.epoch == state.epoch ? saved.seeding : nil
+        let yetToFollow = saved.base.map { $0.home == state.previous && $0.epoch == state.epoch - 1 } == true
+        if state.carry, !state.seeded, !yetToFollow, Self.seedingOverdue(state, read.record) {
+            let marked = await markSeeded(epoch: state.epoch, asOf: bringing == nil ? state.prevAsOf : bringing?.asOf,
+                                          late: bringing == nil, changes: changes)
             guard accountChanges == changes else { return false }
             if let now = marked.wrote {
                 state = now
+                if bringing != nil {
+                    saved.seeding = nil
+                    persist()
+                }
             } else if marked.done {
                 again = true // (said already, or moved on: looked at again)
             }
@@ -1310,9 +1320,10 @@ final class CloudLibrary {
     /// not sent, or held), and what was deleted here and hadn't gone.
     /// `all`: everything here (this device is bringing the library's items to the next one).
     /// `after`: what iCloud had later than this too (the device that brought them hadn't it).
-    /// `old`: what's in only for `all` is stamped as oldest: whatever the library has wins.
+    /// What's unchanged keeps the old library's times: of two devices bringing it, the newer
+    /// version wins, and a change made in the new library since wins over both.
     /// With no library yet (`base`), all of it, as oldest: whatever the account has wins.
-    private func carried(all: Bool, after late: Date?, old: Bool = false) -> Carried {
+    private func carried(all: Bool, after late: Date?) -> Carried {
         var out = Carried()
         let known = saved.base != nil
         for kind in Kind.allCases {
@@ -1334,11 +1345,6 @@ final class CloudLibrary {
                 let changed = meta.unsent || meta.hash != hash || meta.order != item.order
                 let isLate = late.map { (Self.serverDate(meta) ?? .distantPast) > $0 } ?? false
                 guard changed || all || isLate else { continue }
-                if old, !changed {
-                    out.items[kind, default: [:]][id] = (item, .distantPast)
-                    out.orders[name] = .distantPast
-                    continue
-                }
                 out.items[kind, default: [:]][id] = (item, meta.hash != hash ? .now : meta.modified)
                 // Its place: only moved, its content keeps its own older time.
                 out.orders[name] = meta.order != item.order ? .now : meta.orderModified
@@ -1364,16 +1370,21 @@ final class CloudLibrary {
     ///   hadn't been sent, or with none, the library taken as it is.
     /// - Otherwise it's merged in. From the library just before, while its items haven't been
     ///   brought (`seeded`), all of them; once they have, what iCloud had later than them too
-    ///   (all of them, if they were taken as brought at the deadline, or no time was said).
+    ///   (all of them, if they were taken as brought at the deadline, or no time was said, until
+    ///   a device that had them says when).
     private func follow(_ state: AccountState, chooser: Bool) {
         let target = Base(home: state.home, epoch: state.epoch)
         guard saved.base != target else { return }
         // The account's state is no later than this device's base, and not it: it was lost and
-        // written again (iCloud's data deleted, say). Nothing here is known to be in its
-        // library, then: all of it's offered, as on a first sync.
-        var sameHome = false
+        // written again (iCloud's data deleted, say). In the same library, what's synced of it
+        // here still holds (the same zone): on from there, unsent work and all. Otherwise
+        // nothing here is known to be in its library: all of it's offered, as on a first sync.
         if let base = saved.base, base.epoch >= state.epoch {
-            sameHome = base.home == state.home
+            if base.home == state.home {
+                saved.base = target
+                resume()
+                return
+            }
             saved.base = nil
             saved.meta = [:]
             saved.deleting = []
@@ -1391,13 +1402,12 @@ final class CloudLibrary {
         let carries = direct && state.carry
         let seeds = carries && !state.seeded
         let asOf = direct ? saved.fetchedAsOf : nil
-        // Taken as brought at the deadline, by a device without them: all of them still come,
-        // as oldest, so nothing the new library has had since is overwritten.
-        let late = carries && state.seeded && state.seededLate == true
-        // Brought by a device that had none of the last library fetched (no time): all of them
-        // too, as what it brought may be only part.
-        let mine = carried(all: seeds || late || (carries && state.prevAsOf == nil),
-                           after: carries ? state.prevAsOf : nil, old: late)
+        // Taken as brought at the deadline, by a device without them, or brought by one that
+        // had none of the last library fetched (no time): all of them still come, as what's
+        // there may be none or only part. The first to bring them says when it had them as of
+        // (below), so those after it bring only what's newer.
+        let full = carries && state.seeded && (state.seededLate == true || state.prevAsOf == nil)
+        let mine = carried(all: seeds || full, after: carries ? state.prevAsOf : nil)
         // Another Apple ID's, kept on this device only: known here, and not sent until changed.
         if from == nil, arrival == .keepHereOnly {
             moveKeeping(mine, to: target, adding: true, known: true)
@@ -1410,9 +1420,7 @@ final class CloudLibrary {
         // asked about unless it was answered already (add them to this account, or joined
         // adding them here).
         if from == nil {
-            // (Not if it's the household it was in before the state was written again: what's
-            // here is mostly in it, and it's offered as oldest, so the household's versions win.)
-            if case .household = state.home { asks = !chooser && !sameHome } else { asks = false }
+            if case .household = state.home { asks = !chooser } else { asks = false }
             if arrival == .merge { asks = false }
         }
         if asks {
@@ -1425,7 +1433,7 @@ final class CloudLibrary {
             return
         }
         moveKeeping(mine, to: target, adding: true)
-        if seeds {
+        if seeds || (full && asOf != nil) {
             saved.seeding = Seeding(epoch: state.epoch, asOf: asOf)
             persist()
         }
@@ -1549,14 +1557,20 @@ final class CloudLibrary {
     /// from is to be left then. `done`: said, already said, or moot (the account's moved on);
     /// not if it couldn't be read or saved. `wrote`: the state as saved, if it was. `late`:
     /// taken as brought at the deadline, not brought (AccountState.seededLate).
+    /// Said already, but late or with no time: said again by a device that has brought them all,
+    /// as of its time, so the others bring only what's newer.
     private func markSeeded(epoch: Int, asOf: Date?, late: Bool = false, changes: Int) async -> (done: Bool, wrote: AccountState?) {
         let read = await readState()
         guard !read.failed, !read.unreadable, accountChanges == changes else { return (false, nil) }
-        guard var state = read.state, state.epoch == epoch, !state.seeded else { return (true, nil) }
+        guard var state = read.state, state.epoch == epoch else { return (true, nil) }
+        let sayingAgain = state.seeded
+        guard !sayingAgain || (!late && asOf != nil && (state.seededLate == true || state.prevAsOf == nil)) else { return (true, nil) }
         state.seeded = true
         state.prevAsOf = asOf
-        if late { state.seededLate = true }
-        if case .household(let zone)? = state.previous, state.home != .household(zone), !state.left.contains(zone) {
+        state.seededLate = late ? true : nil
+        // (Said again, the household's left already, or listed to be: not listed again, as one
+        // since unlisted is being joined again.)
+        if !sayingAgain, case .household(let zone)? = state.previous, state.home != .household(zone), !state.left.contains(zone) {
             state.left.append(zone)
         }
         guard await writeState(state, over: read.record) == .saved, accountChanges == changes else { return (false, nil) }
@@ -1824,7 +1838,8 @@ final class CloudLibrary {
     private func askRemoved() {
         progress.leftSelf = tookSelfOut
         // A household the account went on to from another device, which this one was never in.
-        progress.leftElsewhere = !atHome
+        // (Not with no library here: signed out and removed, or new to the account.)
+        progress.leftElsewhere = saved.base != nil && !atHome
         progress.leftHousehold = true
         Self.showQuestion()
     }
