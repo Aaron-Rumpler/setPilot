@@ -416,16 +416,10 @@ struct PowerValueProvider: ControlValueProvider {
 struct PresetControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: "preset", intent: PresetControlConfiguration.self) { config in
-            // One the app asks about first (it flashes, or may): opens the app, which asks.
-            // (Drawn again when that changes: the app reloads the controls.)
-            if let preset = config.preset, SharedStore.asksFirst(preset.id) {
-                ControlWidgetButton(action: OpenPresetWidgetIntent(preset: preset)) {
-                    Label(preset.name, systemImage: "square.grid.2x2")
-                }
-            } else {
-                ControlWidgetButton(action: ApplyPresetWidgetIntent(preset: config.preset)) {
-                    Label(config.preset?.name ?? "Preset", systemImage: "square.grid.2x2")
-                }
+            // (One action only: a control's builder takes no `if`, so one the app asks about
+            // first is refused here, saying so, rather than opening the app as the widgets do.)
+            ControlWidgetButton(action: ApplyPresetWidgetIntent(preset: config.preset)) {
+                Label(config.preset?.name ?? "Preset", systemImage: "square.grid.2x2")
             }
         }
         .displayName("Preset")
