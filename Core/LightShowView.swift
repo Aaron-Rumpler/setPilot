@@ -32,6 +32,9 @@ private struct LightShowScreen: View {
     /// The cue list (an inspector; on iPhone a sheet over the player, so off to start with).
     @AppStorage("lightShowCues") private var showsCues = LightShowScreen.cuesByDefault
     @AppStorage(Flashing.warnKey) private var warnsFlashing = true
+    /// The last show and media (LastShow), observed: set on another device, Open Last Show appears.
+    @AppStorage(LastShow.mediaKey) private var lastMedia = ""
+    @AppStorage(LastShow.showKey) private var lastShow = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The transport buttons' size, growing with the text size on iPhone and iPad.
     @ScaledMetric(relativeTo: .title2) private var buttonSize: CGFloat = 28
@@ -132,7 +135,7 @@ private struct LightShowScreen: View {
                 } description: {
                     Text("Open an audio or video file, and a light show to go with it.")
                 } actions: {
-                    if LastShow.hasLast { // (resolved, and so downloaded, only once it's asked for)
+                    if LastShow.hasLast(media: lastMedia, show: lastShow) { // (resolved, and so downloaded, only once it's asked for)
                         Button("Open Last Show") { openLast(media: LastShow.media, show: LastShow.show, at: nil) }
                             .help("The show and media last opened from setPilot's iCloud Drive folder, on any of your devices")
                     }

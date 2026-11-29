@@ -21,8 +21,8 @@ final class Bulb {
     /// Stops the retries of `method` still under way, without an error: what they were for has
     /// been replaced.
     func cancelRetries(_ method: String) { retryGenerations[method, default: 0] += 1 }
-    /// How many times the latest request of each method has gone out (more than once: a late
-    /// reply to an earlier try can still come).
+    /// How many times the latest request of each method has gone out, retried or not (more than
+    /// once: a late reply to an earlier try can still come).
     private(set) var triesSent: [String: Int] = [:]
     /// The connection is ready again after waiting (Local Network access allowed, the network
     /// back): what was sent meanwhile may not have gone.
@@ -129,6 +129,8 @@ final class Bulb {
         onSent?(method ?? "", String(decoding: data, as: UTF8.self))
 
         guard retry, let method else {
+            // Once: the latest of its method now (an older retried one's count isn't this one's).
+            if let method { triesSent[method] = 1 }
             conn.send(content: data, completion: .contentProcessed { [weak self] error in
                 guard let error else { return }
                 // "" for a raw message without a method: nil is the connection itself failing.

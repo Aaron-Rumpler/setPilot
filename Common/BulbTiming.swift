@@ -44,9 +44,9 @@ enum BulbReasons {
 
     /// The setting that turns the question about flashing off, as Settings labels it.
     #if os(macOS)
-    private static let askSetting = "“Ask before playing it”"
+    static let askSetting = "“Ask before playing it”"
     #else
-    private static let askSetting = "“Ask Before Playing It”"
+    static let askSetting = "“Ask Before Playing It”"
     #endif
 
     /// A scene that flashes, where it can't be asked about (while the question is on). `fromWatch`:
@@ -74,8 +74,13 @@ enum BulbReasons {
 
     /// A faster speed for an inline scene setPilot doesn't know (it hasn't sent one the bulb took
     /// since it opened, or something else may have replaced it): it can't be judged. Slower goes.
-    static func unknownSceneSpeed(fromWatch: Bool = false) -> String {
-        "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in setPilot's Settings)."
+    /// `liveOff`: no live updates (off, or none got through), so a read can't show another
+    /// device's scene and starting it again doesn't make it known: started with that speed instead.
+    static func unknownSceneSpeed(fromWatch: Bool = false, liveOff: Bool = false) -> String {
+        if liveOff {
+            return "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
+        }
+        return "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in setPilot's Settings)."
     }
 
     /// A speed that makes the custom scene playing flash, where it can't be asked about (while

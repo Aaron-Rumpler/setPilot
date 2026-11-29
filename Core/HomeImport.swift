@@ -87,8 +87,9 @@ struct HomeImportView: View {
                 Section {
                     if plan.items.isEmpty { Text("The export has no lights.").foregroundStyle(.secondary) }
                     ForEach(plan.items.indices, id: \.self) { i in
-                        Toggle(isOn: Binding(get: { self.plan?.items[i].include ?? false },
-                                             set: { self.plan?.items[i].include = $0 })) {
+                        // The name beside the toggle, not in its label: a toggle is one element to
+                        // VoiceOver (and Full Keyboard Access), so a field in it can't be reached.
+                        HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 TextField("Name", text: Binding(get: { self.plan?.items[i].newName ?? "" }, set: { new in
                                     guard let mac = self.plan?.items[i].mac else { return }
@@ -98,6 +99,9 @@ struct HomeImportView: View {
                                 .accessibilityLabel("Name for \(detail(plan.items[i]))")
                                 Text(detail(plan.items[i])).font(.caption).foregroundStyle(.secondary)
                             }
+                            Toggle("Include \(detail(plan.items[i]))", isOn: Binding(get: { self.plan?.items[i].include ?? false },
+                                                                                 set: { self.plan?.items[i].include = $0 }))
+                                .labelsHidden()
                         }
                     }
                 } header: {

@@ -393,14 +393,20 @@ final class CloudLibrary {
         for (id, item) in now {
             let name = Self.recordName(kind, id)
             guard unreadable[name] == nil else { continue } // iCloud's is newer than this build
-            let hash = Self.hash(item)
+            let hash = Self.hash(kind, item)
             // Held (asked about): still held, as of now if it's changed.
             if let was = held?[name] {
-                if was.hash != hash { held?[name] = ChangeStamp(hash: hash, at: .now) }
+                if was.hash != hash {
+                    // (Kept by an earlier build in its form: the same content, its time kept.)
+                    let at = was.hash == Self.oldHash(item) ? was.at : .now
+                    held?[name] = ChangeStamp(hash: hash, at: at)
+                }
                 continue
             }
             if var meta = saved.meta[name] {
                 if meta.mac != item.mac { meta.mac = item.mac; saved.meta[name] = meta }
+                // (Kept by an earlier build in its form: not an edit here, only noted in this one's.)
+                if meta.hash != hash, meta.hash == Self.oldHash(item) { meta.hash = hash; saved.meta[name] = meta }
                 guard meta.hash != hash || meta.order != item.order else { continue }
                 if meta.hash != hash { meta.hash = hash; meta.modified = .now }
                 if meta.order != item.order { meta.order = item.order; meta.orderModified = .now }
@@ -570,7 +576,7 @@ final class CloudLibrary {
             for (id, item) in current(kind) {
                 let name = Self.recordName(kind, id)
                 guard saved.held?[name] == nil else { continue } // asked about first
-                saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: .distantPast,
+                saved.meta[name] = Meta(id: id, hash: Self.hash(kind, item), order: item.order, modified: .distantPast,
                                         orderModified: .distantPast, systemFields: saved.meta[name]?.systemFields, mac: item.mac,
                                         serverModified: saved.meta[name]?.serverModified)
                 pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
@@ -1039,6 +1045,20 @@ final class CloudLibrary {
         defer { end() }
         let changes = accountChanges
         guard let seen = await look(), accountChanges == changes else { return false }
+        // Another Apple ID signed in while the app was closed: the engine may not have said so
+        // yet, and the last one's library mustn't be settled into this one's. Not known (the
+        // check failed): nothing's done until it can be.
+        guard let user = try? await container.userRecordID() else {
+            due = true
+            return false
+        }
+        guard accountChanges == changes else { return false }
+        if let last = UserDefaults.standard.string(forKey: Self.accountUserKey), last != user.recordName {
+            _ = Self.noteUser(user)
+            accountChanges += 1
+            switchedAccounts()
+            return false
+        }
         return await settle(seen, changes: changes)
     }
 
@@ -1346,11 +1366,16 @@ final class CloudLibrary {
                     out.items[kind, default: [:]][id] = (item, .distantPast)
                     continue
                 }
-                guard let meta = saved.meta[name] else {
+                guard var meta = saved.meta[name] else {
                     out.items[kind, default: [:]][id] = (item, .now)
                     continue
                 }
-                let hash = Self.hash(item)
+                let hash = Self.hash(kind, item)
+                // (Kept by an earlier build in its form: the same content, noted in this one's.)
+                if meta.hash != hash, meta.hash == Self.oldHash(item) {
+                    meta.hash = hash
+                    saved.meta[name]?.hash = hash
+                }
                 let changed = meta.unsent || meta.hash != hash || meta.order != item.order
                 let isLate = late.map { (Self.serverDate(meta) ?? .distantPast) > $0 } ?? false
                 guard changed || all || isLate else { continue }
@@ -1474,10 +1499,10 @@ final class CloudLibrary {
             for (id, (item, modified)) in list {
                 let name = Self.recordName(kind, id)
                 if holding {
-                    next.held = (next.held ?? [:]).merging([name: ChangeStamp(hash: Self.hash(item), at: modified)]) { $1 }
+                    next.held = (next.held ?? [:]).merging([name: ChangeStamp(hash: Self.hash(kind, item), at: modified)]) { $1 }
                     continue
                 }
-                next.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: modified,
+                next.meta[name] = Meta(id: id, hash: Self.hash(kind, item), order: item.order, modified: modified,
                                        orderModified: mine.orders[name] ?? modified, unsent: !known, mac: item.mac)
                 if !known { pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zone))) }
             }
@@ -1680,7 +1705,7 @@ final class CloudLibrary {
             for (id, item) in current(kind) {
                 let name = Self.recordName(kind, id)
                 guard let stamp = held[name] else { continue }
-                saved.meta[name] = Meta(id: id, hash: Self.hash(item), order: item.order, modified: stamp.at,
+                saved.meta[name] = Meta(id: id, hash: Self.hash(kind, item), order: item.order, modified: stamp.at,
                                         orderModified: stamp.at, systemFields: saved.meta[name]?.systemFields, mac: item.mac,
                                         serverModified: saved.meta[name]?.serverModified)
                 saved.deleting.remove(name)
@@ -2011,7 +2036,8 @@ final class CloudLibrary {
         if progress.putOut != putOut { progress.putOut = putOut }
         let sorting = waiting || saved.joining != nil || saved.pendingHousehold != nil || saved.held != nil
         if progress.sortingOut != sorting { progress.sortingOut = sorting }
-        let open = saved.held != nil || saved.pendingHousehold != nil
+        // (Not while signed out or switched: askAgain does nothing then.)
+        let open = (saved.held != nil || saved.pendingHousehold != nil) && saved.signedOut == nil && saved.switchPending != true
         if progress.questionOpen != open { progress.questionOpen = open }
     }
 
@@ -2030,10 +2056,20 @@ final class CloudLibrary {
         return Kind(rawValue: String(name[..<dot]))
     }
 
-    private static func hash(_ item: Item) -> Data {
+    private static func hash(_ kind: Kind, _ item: Item) -> Data {
         // In one fixed form: another build's bytes (JSONEncoder) and this one's with a newer
         // build's fields put back (JSONSerialization) write the same numbers differently.
-        var data = JSONCanon.canonical(item.data)
+        // (Bulb names and signing keys are plain strings, not JSON: "2" and "2.0" are two names.)
+        let raw = kind == .bulbName || kind == .signingKey
+        var data = raw ? item.data : JSONCanon.canonical(item.data)
+        data.append(Data((item.mac ?? "").utf8))
+        return Data(SHA256.hash(data: data))
+    }
+
+    /// The hash as earlier builds kept it (of the bytes as encoded): one still stored is
+    /// unchanged content, not an edit here, and is replaced by `hash`.
+    private static func oldHash(_ item: Item) -> Data {
+        var data = item.data
         data.append(Data((item.mac ?? "").utf8))
         return Data(SHA256.hash(data: data))
     }
@@ -2158,8 +2194,8 @@ final class CloudLibrary {
         for (id, change) in changes {
             guard let change, let item = now[id] else { continue }
             let name = Self.recordName(kind, id)
-            guard saved.meta[name]?.hash == Self.hash(change) else { continue } // (this device's own, kept)
-            saved.meta[name]?.hash = Self.hash(item)
+            guard saved.meta[name]?.hash == Self.hash(kind, change) else { continue } // (this device's own, kept)
+            saved.meta[name]?.hash = Self.hash(kind, item)
         }
     }
 
@@ -2225,7 +2261,7 @@ final class CloudLibrary {
         let remote = Item(data: data, order: record["order"] as? Double ?? 0, mac: mac)
         let modified = record["modified"] as? Date ?? .distantPast
         let orderModified = record["orderModified"] as? Date ?? modified
-        let remoteHash = Self.hash(remote)
+        let remoteHash = Self.hash(kind, remote)
         let fields = Self.systemFields(of: record)
         guard var meta = saved.meta[name] else {
             saved.meta[name] = Meta(id: id, hash: remoteHash, order: remote.order, modified: modified,
@@ -2389,7 +2425,7 @@ final class CloudLibrary {
                 // what would be sent now, as record(for:) builds it: not the bookkeeping.)
                 if let meta = saved.meta[name], let kind = Self.kind(of: name), let now = current(kind)[meta.id],
                    let data: Data = record.encryptedValues["data"],
-                   Self.hash(Item(data: data, order: 0, mac: record.encryptedValues["mac"])) != Self.hash(Item(data: now.data, order: 0, mac: now.mac))
+                   Self.hash(kind, Item(data: data, order: 0, mac: record.encryptedValues["mac"])) != Self.hash(kind, Item(data: now.data, order: 0, mac: now.mac))
                     || (record["order"] as? Double) != now.order {
                     engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
                     continue

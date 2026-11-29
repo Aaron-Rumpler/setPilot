@@ -461,6 +461,7 @@ struct PresetEditView: View {
                 TextField("Name", text: $name)
                     .focused($typingName)
                     .onSubmit {
+                        guard !link.presetsLocked else { return } // locked while typing: as Save checks
                         let n = name.trimmingCharacters(in: .whitespaces)
                         if !n.isEmpty, n != preset.name { link.send(.renamePreset(preset.id, name: n)) }
                     }

@@ -66,6 +66,8 @@ struct SetPilotMobileApp: App {
         .commands { LightCommands(model: model) } // an iPad's keyboard: ⇧⌘P, ⌘1–⌘9
         .onChange(of: phase) { _, new in
             if new == .active { model.resume() }
+            // Pushes are lost while it's suspended: resume and background wakes tell (Model.noteAwake).
+            if new == .background { model.enteringBackground() }
             // The widgets with when the bulb was last heard, once, before the app's suspended.
             // At .inactive, just before .background: still in the foreground, so the reload
             // doesn't count against their budget.
@@ -77,7 +79,12 @@ struct SetPilotMobileApp: App {
 final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        MainActor.assumeIsolated { QuickActions.update(Shared.model.library) }
+        MainActor.assumeIsolated {
+            QuickActions.update(Shared.model.library)
+            // Launched in the background (woken by the watch, say): the scene phase doesn't change
+            // to say so, so as on going there.
+            if application.applicationState == .background { Shared.model.enteringBackground() }
+        }
         #if WIZ_ICLOUD
         application.registerForRemoteNotifications() // iCloud tells the sync engine about changes this way
         #endif

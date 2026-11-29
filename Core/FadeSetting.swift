@@ -148,10 +148,11 @@ struct DurationField: View {
         }
         .onChange(of: text) { _, _ in take() }
         .onChange(of: unit) { _, _ in take() }
-        // Emptied and left: show the value that's still in use, rather than a blank, in a unit
-        // it's a whole number of (so showing it doesn't round it).
+        // Emptied (or left with what isn't a time, "1..5" say) and left: show the value that's
+        // still in use, rather than a blank or text it isn't using, in a unit it's a whole number
+        // of (so showing it doesn't round it).
         .onChange(of: focused) { _, now in
-            if !now, text.isEmpty {
+            if !now, Self.ms(text, unit) == nil {
                 unit = .fitting(value)
                 text = Self.format(value, unit)
             }

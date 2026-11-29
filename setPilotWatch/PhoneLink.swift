@@ -198,12 +198,14 @@ final class PhoneLink: NSObject {
 
     /// Answered Play: sent again, as a new tap (its own time: the question may have taken longer
     /// than anything waits), for the iPhone to run as it was asked about. With `stopAsking`, the
-    /// iPhone asks no more, so the others waiting go too, as the iPhone's own question has it.
+    /// iPhone asks no more, so the others waiting go too, as the iPhone's own question has it:
+    /// not ones too old to be asked (nextQuestion drops them), which would play long after the tap.
     func play(_ q: Question, stopAsking: Bool = false) {
         answered(q)
         send(q.command, answer: Answer(id: q.id, stopAsking: stopAsking), done: q.then)
         guard stopAsking else { return }
-        let rest = questions
+        let now = Date.now
+        let rest = questions.filter { now.timeIntervalSince($0.asked) < Self.questionLife }
         questions = []
         for r in rest { send(r.command, answer: Answer(id: r.id), done: r.then) }
     }

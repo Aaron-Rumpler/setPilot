@@ -80,9 +80,10 @@ enum LastShow {
 
     /// Whether there's one to open again, without asking iCloud for it (resolve does): for a
     /// view's body, which would otherwise start a download just by showing, at every redraw.
-    static var hasLast: Bool {
-        guard CloudDocuments.shared.folder != nil else { return false }
-        return [mediaKey, showKey].contains { !(UserDefaults.standard.string(forKey: $0) ?? "").isEmpty }
+    /// `media` and `show`: the keys' values as the view observes them (@AppStorage), so another
+    /// device's, through iCloud, shows it.
+    static func hasLast(media: String, show: String) -> Bool {
+        CloudDocuments.shared.folder != nil && !(media.isEmpty && show.isEmpty)
     }
 
     static var media: URL? { resolve(UserDefaults.standard.string(forKey: mediaKey)) }

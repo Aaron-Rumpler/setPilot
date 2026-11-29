@@ -226,14 +226,17 @@ final class PhoneRelay: NSObject {
         case .set(let values, let fields):
             // (A stored scene was asked about above.)
             // A speed alone (the Speed row): not for a scene stored on the bulb while asking (it
-            // may flash faster), or an inline one setPilot doesn't know, which can't be judged (as
-            // the watch's intents are refused). No faster than it is goes: slower can't make it
-            // flash more. Not asking, either goes (as in the app).
+            // may flash faster), an inline one setPilot doesn't know, which can't be judged, or a
+            // custom scene it knows that would flash at it (as the watch's intents are refused:
+            // held back without a word otherwise, as in the app). No faster than it is goes:
+            // slower can't make it flash more. Not asking, any goes (as in the app).
             if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene, values.speed > model.speed {
                 let refusal: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
-                    BulbReasons.unknownSceneSpeed(fromWatch: true)
+                    BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen)
+                } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
+                    BulbReasons.playingFlashes(name, fromWatch: true)
                 } else {
                     nil
                 }

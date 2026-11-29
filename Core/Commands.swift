@@ -290,7 +290,7 @@ enum Scripting {
     private static func speedSendable(_ model: Model, speed: Int) throws {
         if model.sceneId == Scenes.inlineCustom {
             guard !Flashing.asks || model.knownCustomScene != nil || Double(speed) <= model.speed else {
-                throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed())
+                throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed(liveOff: model.pushesUnseen))
             }
         } else if !Scenes.isKnown(model.sceneId) {
             throw bad("This scene can't be sent (Rhythm, say), so neither can its speed.")
