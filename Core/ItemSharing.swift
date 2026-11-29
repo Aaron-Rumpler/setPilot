@@ -47,6 +47,14 @@ struct SharedItem: Transferable {
         SharedItem(file: LibraryFile(presets: [], customScenes: [s], cctScales: [:]), name: s.name, from: library)
     }
 
+    /// The name, safe as a file's: no "/" or ":" (path characters), nor a dot or space at the start.
+    var fileName: String {
+        var safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        while let c = safe.first, c == "." || c.isWhitespace { safe.removeFirst() }
+        while let c = safe.last, c.isWhitespace { safe.removeLast() }
+        return safe.isEmpty ? "setPilot item" : safe
+    }
+
     /// The item as a link: setpilot://import?item=<base64url of the file>.
     var link: URL? {
         guard let data else { return nil }
@@ -62,7 +70,7 @@ struct SharedItem: Transferable {
             let json = try JSONSerialization.jsonObject(with: data)
             return try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
         }
-        .suggestedFileName { "\($0.name).setpilot" }
+        .suggestedFileName { "\($0.fileName).setpilot" }
         ProxyRepresentation { item in item.link ?? URL(string: "setpilot://")! }
     }
 }

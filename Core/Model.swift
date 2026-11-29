@@ -314,9 +314,12 @@ final class Model {
         var end = Date().addingTimeInterval(timeout)
         if t == ticket { end = max(end, changeEnd.addingTimeInterval(Self.answerTimeout + 1)) }
         // A read-back asked again on a fresh connection (readBackEnd) is waited for too.
-        while results[t] == nil, t > forgottenUpTo, Date() < (t == ticket ? max(end, readBackEnd) : end) {
+        // Stops if the waiter is cancelled (Task.sleep then throws at once, so the loop would spin).
+        while results[t] == nil, t > forgottenUpTo, !Task.isCancelled, Date() < (t == ticket ? max(end, readBackEnd) : end) {
             try? await Task.sleep(for: .milliseconds(100))
         }
+        // A cancelled waiter doesn't settle the change: its own wait goes on as before.
+        if Task.isCancelled, results[t] == nil { return .notKnown("The wait was stopped, so what became of this change isn't known.") }
         if t <= forgottenUpTo, results[t] == nil { return .notKnown("Many changes followed, so what became of this one isn't known.") }
         if results[t] == nil { settle(t, t == ticket ? unanswered : .notAnswered("The bulb didn't answer.")) }
         return results[t] ?? .notAnswered("The bulb didn't answer.")
@@ -2107,7 +2110,7 @@ final class Model {
         let before = pilotReads
         resume()
         let end = Date().addingTimeInterval(timeout)
-        while pilotReads == before && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+        while pilotReads == before && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     @ObservationIgnored private var liveHost: String?
@@ -2268,9 +2271,10 @@ final class Model {
             reading = true
         }
         let end = Date().addingTimeInterval(timeout)
-        while !canControl && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+        // Each wait stops if the caller is cancelled (Task.sleep then throws at once).
+        while !canControl && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
         if reading {
-            while pilotReads == reads && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+            while pilotReads == reads && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
         }
         // Ready only with the state read afresh if it was being read: a change mustn't go by a
         // state from before (a toggle the wrong way).
@@ -2279,7 +2283,7 @@ final class Model {
         // seconds or more with it not answering (a watch tap's is what's left of its time): the
         // hold starts. Not for a wait of a moment at the end of a change's time while the bulb's
         // being tried again, or a bulb that's answering but refusing.
-        if !ready, link == .unreachable, !wasUnreachable || Date.now.timeIntervalSince(started) >= 2 { markNotAnswering() }
+        if !ready, !Task.isCancelled, link == .unreachable, !wasUnreachable || Date.now.timeIntervalSince(started) >= 2 { markNotAnswering() }
         return ready
     }
 
@@ -2296,7 +2300,7 @@ final class Model {
     /// Waits until the last change has been read back (or `timeout`).
     func waitUntilSettled(timeout: Double = Model.answerTimeout) async {
         let end = Date().addingTimeInterval(timeout)
-        while pending && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+        while pending && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     /// A scene speed changed while the bulb was off, still to go when it's switched on.
@@ -2683,7 +2687,10 @@ final class Model {
     private func applyLimits(_ result: [String: Any]) {
         if let v = result["fadeIn"] as? NSNumber { fadeIn = v.intValue }
         if let v = result["fadeOut"] as? NSNumber { fadeOut = v.intValue }
-        if let v = result["cctRange"] as? [NSNumber] { cctRange = v.map(\.intValue) }
+        // Kept only in a range a bulb gives (bulbDefault multiplies them).
+        if let v = result["cctRange"] as? [NSNumber], v.allSatisfy({ (0...100_000).contains($0.doubleValue) }) {
+            cctRange = v.map(\.intValue)
+        }
         if let v = result["renderFactor"] as? [NSNumber] { renderFactor = v.map(\.intValue) }
         // Only the slider's range: changing `dimming` here would show a level the bulb isn't at.
         if let d = (result["minDimLevel"] as? NSNumber)?.doubleValue, d >= 1, d < 100 {

@@ -220,7 +220,7 @@ final class PhoneLink: NSObject {
         // (Each failure's reason set just before `done`, which may read it.)
         guard session.activationState == .activated, session.isReachable else {
             Task { @MainActor in
-                if !quiet { self.error = "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on." }
+                if !quiet { self.error = "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there." }
                 done?(false)
             }
             return
@@ -264,11 +264,12 @@ final class PhoneLink: NSObject {
                 done?(message == nil && question == nil)
             }
         }, errorHandler: { error in
-            let text = error.localizedDescription
+            var text = error.localizedDescription
+            while text.hasSuffix(".") || text.hasSuffix(" ") { text.removeLast() }
             Task { @MainActor in
                 if !quiet {
                     self.waiting -= 1
-                    self.error = "Your iPhone didn't answer: \(text)"
+                    self.error = "Your iPhone didn't answer (\(text))."
                 }
                 done?(false)
             }
@@ -403,7 +404,7 @@ final class PhoneLink: NSObject {
             guard let self, let i = self.waitingURLs.firstIndex(where: { $0.url == url && $0.at == at }) else { return }
             self.waitingURLs.remove(at: i)
             self.stopWaiting(url)
-            self.error = "Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on."
+            self.error = "Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."
         }
     }
 

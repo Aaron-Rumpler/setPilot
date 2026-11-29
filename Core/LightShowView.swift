@@ -36,6 +36,7 @@ private struct LightShowScreen: View {
     @AppStorage(LastShow.mediaKey) private var lastMedia = ""
     @AppStorage(LastShow.showKey) private var lastShow = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The transport buttons' size, growing with the text size on iPhone and iPad.
     @ScaledMetric(relativeTo: .title2) private var buttonSize: CGFloat = 28
     #if os(iOS)
@@ -265,67 +266,113 @@ private struct LightShowScreen: View {
             .help("When the show is stopped or ends, the light goes back to how it was when it started")
     }
 
-    private var transport: some View {
-        HStack(spacing: 12) {
-            Button {
-                if player.isPlaying {
-                    player.togglePlay()
-                } else {
-                    let opened = player.opened
-                    confirmFlashing(player.show?.title ?? player.showName ?? "This light show",
-                                    flashes: player.showFlashes, unknown: player.showFlashesUnknown) {
-                        // The show asked about, not another opened meanwhile (a Handoff, say).
-                        guard player.opened == opened else {
-                            player.error = "Another show was opened while asking: press Play again"
-                            return
-                        }
-                        player.play() // play, whatever it's doing by now
-                    }
+    /// One row; on iPhone and iPad at the accessibility text sizes, the buttons and times above
+    /// the slider, so it keeps the full width.
+    @ViewBuilder private var transport: some View {
+        #if os(iOS)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    playButton
+                    stopButton
+                    Spacer(minLength: 0)
+                    timeText
+                    durationText
                 }
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2)
-                    .frame(width: buttonSize, height: buttonSize)
-                    .contentShape(Rectangle())
+                positionSlider
             }
-            .keyboardShortcut(.space, modifiers: [])
-            .disabled(player.mediaName == nil)
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            .help(player.isPlaying ? "Pause (Space)" : "Play (Space)")
-            Button {
-                player.stop()
-            } label: {
-                Image(systemName: "stop.fill")
-                    .font(.title3)
-                    .frame(width: buttonSize * 24 / 28, height: buttonSize)
-                    .contentShape(Rectangle())
-            }
-            .disabled(player.mediaName == nil)
-            .accessibilityLabel("Stop")
-            .help("Stop and rewind (and put the light back, if set to)")
-            Text(verbatim: LightShowPlayer.format(player.time))
-                .monospacedDigit()
-                .frame(minWidth: 64, alignment: .trailing)
-            Slider(value: Binding(get: { player.time }, set: { player.seek(to: $0) }),
-                   in: 0...max(player.duration, 0.1),
-                   onEditingChanged: { player.setScrubbing($0) })
-                .disabled(player.duration == 0)
-                .accessibilityLabel("Position")
-                .accessibilityValue("\(LightShowPlayer.format(player.time)) of \(LightShowPlayer.format(player.duration))")
-            Text(verbatim: LightShowPlayer.format(player.duration))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 64, alignment: .leading)
+            .buttonStyle(.borderless)
+            .font(.callout)
+        } else {
+            transportRow
+        }
+        #else
+        transportRow
+        #endif
+    }
+
+    private var transportRow: some View {
+        HStack(spacing: 12) {
+            playButton
+            stopButton
+            timeText.frame(minWidth: 64, alignment: .trailing)
+            positionSlider
+            durationText.frame(minWidth: 64, alignment: .leading)
         }
         .buttonStyle(.borderless)
         .font(.callout)
     }
 
+    private var playButton: some View {
+        Button {
+            if player.isPlaying {
+                player.togglePlay()
+            } else {
+                let opened = player.opened
+                confirmFlashing(player.show?.title ?? player.showName ?? "This light show",
+                                flashes: player.showFlashes, unknown: player.showFlashesUnknown) {
+                    // The show asked about, not another opened meanwhile (a Handoff, say).
+                    guard player.opened == opened else {
+                        player.error = "Another show was opened while asking: press Play again"
+                        return
+                    }
+                    player.play() // play, whatever it's doing by now
+                }
+            }
+        } label: {
+            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                .font(.title2)
+                .frame(width: buttonSize, height: buttonSize)
+                .contentShape(Rectangle())
+        }
+        .keyboardShortcut(.space, modifiers: [])
+        .disabled(player.mediaName == nil)
+        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        .help(player.isPlaying ? "Pause (Space)" : "Play (Space)")
+    }
+
+    private var stopButton: some View {
+        Button {
+            player.stop()
+        } label: {
+            Image(systemName: "stop.fill")
+                .font(.title3)
+                .frame(width: buttonSize * 24 / 28, height: buttonSize)
+                .contentShape(Rectangle())
+        }
+        .disabled(player.mediaName == nil)
+        .accessibilityLabel("Stop")
+        .help("Stop and rewind (and put the light back, if set to)")
+    }
+
+    private var timeText: some View {
+        Text(verbatim: LightShowPlayer.format(player.time))
+            .monospacedDigit()
+    }
+
+    private var positionSlider: some View {
+        Slider(value: Binding(get: { player.time }, set: { player.seek(to: $0) }),
+               in: 0...max(player.duration, 0.1),
+               onEditingChanged: { player.setScrubbing($0) })
+            .disabled(player.duration == 0)
+            .accessibilityLabel("Position")
+            .accessibilityValue("\(LightShowPlayer.format(player.time)) of \(LightShowPlayer.format(player.duration))")
+    }
+
+    private var durationText: some View {
+        Text(verbatim: LightShowPlayer.format(player.duration))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+    }
+
     /// The Mac has the whole text as a tooltip; iPhone has none, so it wraps there.
     #if os(iOS)
     static let statusLines = 4
+    /// The flashing warning is shown whole there, however large the text.
+    static let warningLines: Int? = nil
     #else
     static let statusLines = 1
+    static let warningLines: Int? = 1
     #endif
 
     /// One line: what's wrong, if anything; otherwise what's loaded.
@@ -345,7 +392,7 @@ private struct LightShowScreen: View {
             let warning = player.showFlashesUnknown ? Self.mayFlashLine : Self.flashesLine
             let text = ([summary(show), warning] + show.warnings.prefix(1)).joined(separator: " · ")
             Label(text, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange).lineLimit(Self.statusLines).help(text)
+                .foregroundStyle(.orange).lineLimit(Self.warningLines).fixedSize(horizontal: false, vertical: true).help(text)
         } else if let show = player.show, let warning = show.warnings.first {
             // The summary too (on iPhone it's the only place the title shows).
             Label("\(summary(show)) · \(warning)", systemImage: "exclamationmark.triangle")

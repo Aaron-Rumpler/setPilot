@@ -5,6 +5,8 @@ struct BulbSettingsView: View {
     /// A bulb from the WiZ import being given its address.
     @State private var locating: KnownBulb?
     @State private var locatingAddress = ""
+    /// The title's name, kept while the alert closes (`locating` is cleared first).
+    @State private var locatingName = "the bulb"
     let model: Model
     @AppStorage(Model.addressKey) private var saved = ""
     @State private var address = ""
@@ -44,6 +46,7 @@ struct BulbSettingsView: View {
                             if bulb.address.isEmpty {
                                 // From the WiZ import, not used here yet: its address is needed.
                                 locating = bulb
+                                locatingName = bulb.name.map { "“\($0)”" } ?? "the bulb"
                                 locatingAddress = ""
                                 return
                             }
@@ -75,7 +78,7 @@ struct BulbSettingsView: View {
                 } footer: {
                     Text("Bulbs you've used. Tap one to switch to it; the watch can switch too.")
                 }
-                .alert("Address of \(locating?.name ?? "the bulb")", isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } })) {
+                .alert("Address of \(locatingName)", isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } })) {
                     TextField("IP address or DNS name", text: $locatingAddress)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)

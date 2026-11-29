@@ -660,7 +660,7 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         var X = [Int](repeating: 0, count: 12)
         for (k, n) in [0, 1, 5, 4, 9, 10, 6, 7, 8, 11].enumerated() { X[n] = renderFactor[k] & 0xFF }
         let extLo = cctRange[0], lo = cctRange[1], hi = cctRange[2], extHi = cctRange[3]
-        guard lo > 999, hi <= 12000 else { return nil }
+        guard lo > 999, lo < hi, hi <= 12000 else { return nil } // also keeps 2 * lo * hi small
         var s1: Int, s4: Int
         if X[4] & X[5] == 255 {
             s1 = 4200

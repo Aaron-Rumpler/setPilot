@@ -89,8 +89,10 @@ struct CCTScaleRow: View {
     }
 
     private var rangeText: String {
-        guard let r = scale.range else { return "\(scale.points.count) points" }
-        return "\(r.lowerBound)–\(r.upperBound) K · \(scale.points.count) points"
+        let n = scale.points.count
+        let points = "\(n) point\(n == 1 ? "" : "s")"
+        guard let r = scale.range else { return points }
+        return "\(r.lowerBound)–\(r.upperBound) K · \(points)"
     }
 }
 

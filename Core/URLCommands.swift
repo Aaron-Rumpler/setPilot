@@ -14,7 +14,7 @@ extension URLCommands {
         // A preset or scene shared with you (ItemSharing.swift), or a shared file opened here:
         // added once you confirm.
         if url.isFileURL { IncomingItems.shared.take(file: url); return }
-        if url.host() == "import" { IncomingItems.shared.take(link: url); return }
+        if url.host()?.lowercased() == "import" { IncomingItems.shared.take(link: url); return }
         let result: ScriptResult
         switch command(from: url) {
         case .success(let command):

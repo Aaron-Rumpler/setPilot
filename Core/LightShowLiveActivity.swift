@@ -3,8 +3,8 @@ import ActivityKit
 import Foundation
 
 /// Keeps the light show's Live Activity in step with the player: started when a show plays,
-/// updated on play, pause, seeking and each new cue (at most once a second), and ended when the
-/// show stops, ends or is closed.
+/// updated at once on play, pause and seeking (`now`), on each new cue at most once a second,
+/// and ended when the show stops, ends or is closed.
 @MainActor
 final class LightShowLiveActivity {
     static let shared = LightShowLiveActivity()
@@ -21,7 +21,9 @@ final class LightShowLiveActivity {
         }
     }
 
-    func changed(_ player: LightShowPlayer) {
+    /// `now`: what the person did (play, pause, a seek), which goes at once; a new cue may wait
+    /// for the next second.
+    func changed(_ player: LightShowPlayer, now: Bool = false) {
         if activity == nil {
             guard !refused, player.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             let attributes = LightShowAttributes(title: player.mediaName ?? "Light Show", show: player.show?.title ?? player.showName)
@@ -43,7 +45,7 @@ final class LightShowLiveActivity {
         }
         // Live Activities have an update budget: a burst of cues comes as one update.
         pendingUpdate?.cancel()
-        let wait = max(0, 1 - Date.now.timeIntervalSince(lastUpdate))
+        let wait = now ? 0 : max(0, 1 - Date.now.timeIntervalSince(lastUpdate))
         pendingUpdate = Task { [weak self, weak player] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled, let self, let player, let activity = self.activity else { return }

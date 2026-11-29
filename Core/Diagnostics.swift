@@ -109,6 +109,8 @@ struct DiagnosticsExportButton: View {
     let model: Model
     @State private var document: DiagnosticsDocument?
     @State private var preparing = false
+    /// Why the file wasn't saved (the folder can't be written to, the disk is full).
+    @State private var failure: String?
 
     var body: some View {
         Button(preparing ? "Preparing…" : "Export Diagnostics…") {
@@ -121,8 +123,15 @@ struct DiagnosticsExportButton: View {
         .disabled(preparing)
         .fileExporter(isPresented: Binding(get: { document != nil }, set: { if !$0 { document = nil } }),
                       document: document, contentType: .plainText,
-                      defaultFilename: "setPilot Diagnostics \(Date.now.formatted(.iso8601.year().month().day()))") { _ in
+                      defaultFilename: "setPilot Diagnostics \(Date.now.formatted(.iso8601.year().month().day()))") { outcome in
             document = nil
+            if case .failure(let error) = outcome { failure = error.localizedDescription }
+        }
+        .alert("Couldn't export diagnostics", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
+               presenting: failure) { _ in
+            Button("OK") { failure = nil }
+        } message: { text in
+            Text(text)
         }
     }
 }

@@ -187,6 +187,7 @@ struct ContentView: View {
                         .help(model.status)
                 }
             }
+            .announcesStatus(model.mismatch ?? model.status) // (VoiceOver: as it changes)
         }
     }
 
@@ -393,6 +394,7 @@ struct Panel<Accessory: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(title).font(.headline)
+                    .accessibilityAddTraits(.isHeader) // (VoiceOver's headings rotor)
                 Spacer(minLength: 8)
                 accessory
             }

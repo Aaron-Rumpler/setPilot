@@ -133,6 +133,15 @@ final class ItemLimitsTests: XCTestCase {
         XCTAssertEqual(LightColour.rgbcw(r: 0, g: 0, b: 0, c: Int.max, w: Int.max).colourName, ColourNames.name(kelvin: 4600))
     }
 
+    func testBulbDefaultWithOddRange() {
+        let factor = [Int](repeating: 0, count: 10)
+        // A huge low end (not from a real bulb) is refused, not multiplied.
+        XCTAssertNil(CCTScale.bulbDefault(cctRange: [2200, 9_000_000_000_000_000, 6500, 6500], renderFactor: factor))
+        XCTAssertNil(CCTScale.bulbDefault(cctRange: [2200, 6500, 2700, 6500], renderFactor: factor))
+        XCTAssertNil(CCTScale.bulbDefault(cctRange: [2200, 2700, 2700, 6500], renderFactor: factor))
+        XCTAssertNotNil(CCTScale.bulbDefault(cctRange: [2200, 2700, 6500, 6500], renderFactor: factor))
+    }
+
     func testScaleInRangeUnchanged() throws {
         // A scale in range comes back as it was.
         let scale = CCTScale(name: "Mine", points: [CCTScale.Point(kelvin: 2200, r: 10, w: 255), CCTScale.Point(kelvin: 6500, c: 255)])

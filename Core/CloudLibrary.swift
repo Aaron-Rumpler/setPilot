@@ -216,6 +216,15 @@ final class CloudLibrary {
     private var applying = false
     /// A save failed in the current round of sending (so it isn't called up to date).
     private var sendFailed = false
+    /// This account can only view the household's library (iCloud refused a change, or its share
+    /// says so). Changes here are only noted, as unsent, and nothing's sent until its owner gives
+    /// edit access (refreshHousehold sees it, or Sync Now tries again). For this library only.
+    private var viewOnly = false
+    /// Saving this library's zone failed (not a retry the engine makes itself): records then fail
+    /// as "zone not found", which isn't a lost zone while this is why. Cleared once it's saved.
+    private var zoneSaveError: CKError?
+    /// Why the last write of the account's state failed (writeState), if it did: for the notice.
+    private var stateWriteError: CKError?
     /// Why a household step couldn't be done yet: shown instead of "Up to date" until Sync Now
     /// tries it again (or it's through).
     private var householdProblem: String?
@@ -335,7 +344,8 @@ final class CloudLibrary {
         // Not being synced just now (signed out, or the account's elsewhere): only noted, as
         // unsent, with when. It goes up when this is back (requeueUnsent), or with what's here
         // to wherever the account is now (follow).
-        let sending = !waiting
+        // (Nor while this account can only view the household's library: kept as unsent.)
+        let sending = !waiting && !viewOnly
         // Not offered to iCloud since its data was deleted: everything goes, not just this kind.
         if sending, !saved.seeded { return seed() }
         var pending: [CKSyncEngine.PendingRecordZoneChange] = []
@@ -479,6 +489,12 @@ final class CloudLibrary {
         await reconcile()
         askHeldAgain()
         guard let engine else { return }
+        // Only allowed to view the household's library: tried again (edit access may have been
+        // given), and said again if not.
+        if viewOnly {
+            viewOnly = false
+            requeueUnsent()
+        }
         status = householdProblem ?? "Syncing…"
         do {
             try await engine.fetchChanges()
@@ -501,6 +517,8 @@ final class CloudLibrary {
         config.automaticallySync = true
         engine = CKSyncEngine(config)
         engineFresh = saved.state == nil
+        viewOnly = false // (of the last library)
+        zoneSaveError = nil
         // (The last engine's dropped. From scratch with a prune due: what it brings is noted.)
         refetched = saved.state == nil && saved.pruneDue == true ? [] : nil
         fetching = nil
@@ -538,7 +556,7 @@ final class CloudLibrary {
     /// Changes this device made that the engine may not have kept (the app quit straight after),
     /// or that were only noted while nothing was sent.
     private func requeueUnsent() {
-        guard let engine, !waiting else { return }
+        guard let engine, !waiting, !viewOnly else { return }
         var pending: [CKSyncEngine.PendingRecordZoneChange] = saved.meta.filter(\.value.unsent).keys.map {
             .saveRecord(CKRecord.ID(recordName: $0, zoneID: zoneID))
         }
@@ -560,7 +578,7 @@ final class CloudLibrary {
         // Not read (offline, say): not made again, as there may be one.
         do {
             if let existing = try await db.record(for: shareID) as? CKShare { return existing }
-        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+        } catch let error as CKError where Self.isMissing(error) {
             // None yet: made below.
         }
         let share = CKShare(recordZoneID: ownZone)
@@ -579,7 +597,7 @@ final class CloudLibrary {
         let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: sharedZone != nil ? zoneID : ownZone)
         do {
             return try await db.record(for: id) as? CKShare
-        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+        } catch let error as CKError where Self.isMissing(error) {
             return nil
         }
     }
@@ -610,6 +628,12 @@ final class CloudLibrary {
             progress.role = share?.currentUserParticipant?.role == .administrator ? .administrator : .member
             progress.members = []
             progress.ownShare = nil
+            // Only allowed to view it, or given edit access since.
+            switch share?.currentUserParticipant?.permission {
+            case .readOnly?: if !viewOnly { becomeViewOnly() }
+            case .readWrite?: if viewOnly { editAllowed() }
+            default: break
+            }
         }
         progress.roleKnown = true
     }
@@ -629,9 +653,9 @@ final class CloudLibrary {
         participant.role = on ? .administrator : .privateUser
         do {
             let (results, _) = try await container.privateCloudDatabase.modifyRecords(saving: [share], deleting: [])
-            if case .failure(let error)? = results[share.recordID] { progress.notice = "Couldn't change that (\(Self.describe(error))): check you're online, then try again." }
+            if case .failure(let error)? = results[share.recordID] { progress.notice = Self.failed("Couldn't change that", error, then: "try again") + "." }
         } catch {
-            progress.notice = "Couldn't change that (\(Self.describe(error))): check you're online, then try again."
+            progress.notice = Self.failed("Couldn't change that", error, then: "try again") + "."
         }
         await refreshHousehold()
     }
@@ -645,6 +669,7 @@ final class CloudLibrary {
         }
         let provider = NSItemProvider()
         provider.registerCloudKitShare(share, container: container)
+        // (Its delegate offers only invitations that let people change things: SharingWatcher.)
         guard let service = NSSharingService(named: .cloudSharing), service.canPerform(withItems: [provider]) else {
             progress.notice = "This Mac couldn't open the household's sharing settings. Manage it from setPilot on your iPhone or iPad."
             return
@@ -696,10 +721,11 @@ final class CloudLibrary {
         await begin()
         defer { end() }
         let changes = accountChanges
+        stateWriteError = nil
         guard let seen = await look(), accountChanges == changes, var read = await established(seen, changes: changes),
               let state = read.state else {
             if accountChanges == changes, !outdated {
-                progress.notice = "Couldn't check your current household before joining this one: check you're online, then try again."
+                progress.notice = Self.failed("Couldn't check your current household before joining this one", stateWriteError, then: "try again") + "."
             }
             return
         }
@@ -750,7 +776,7 @@ final class CloudLibrary {
             guard let after = now.state, after.epoch == state.epoch, !after.left.contains(household) else {
                 progress.notice = result == .changed
                     ? "Your account's household was changed on another of your devices meanwhile: try again."
-                    : "Couldn't join the household: check you're online, then try again."
+                    : Self.failed("Couldn't join the household", result == .failed ? stateWriteError : nil, then: "try again") + "."
                 return
             }
             read = now
@@ -769,7 +795,11 @@ final class CloudLibrary {
                     saved.joining = nil
                     persist()
                 }
-                progress.notice = "Couldn't join the household (\(Self.describe(error))): check you're online, then try again."
+                if let ck = error as? CKError, ck.code == .unknownItem {
+                    progress.notice = "That invitation is no longer there: its owner may have stopped sharing."
+                } else {
+                    progress.notice = Self.failed("Couldn't join the household", error, then: "try again") + "."
+                }
                 return
             }
             guard accountChanges == changes else { return }
@@ -792,7 +822,7 @@ final class CloudLibrary {
         do {
             let share = try await container.privateCloudDatabase.record(for: CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone)) as? CKShare
             return share?.participants.contains { $0.role != .owner } ?? false
-        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+        } catch let error as CKError where Self.isMissing(error) {
             return false
         } catch {
             return nil
@@ -837,7 +867,7 @@ final class CloudLibrary {
             return await settle(seen, changes: changes)
         case .failed:
             due = true
-            householdFailed("Couldn't join the household yet: check you're online, then use Sync Now")
+            householdFailed(Self.failed("Couldn't join the household yet", stateWriteError, then: "use Sync Now"))
             return false
         }
     }
@@ -874,7 +904,7 @@ final class CloudLibrary {
                 // ignored): written over, they'd be lost.
                 let state = data.flatMap { try? JSONDecoder().decode(AccountState.self, from: $0) }
                 return StateRead(record: record, state: state.flatMap { HouseholdPlan.readable($0) ? $0 : nil })
-            } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+            } catch let error as CKError where Self.isMissing(error) {
                 return StateRead()
             } catch {
                 if attempt < 3 { try? await Task.sleep(for: .seconds(1)) }
@@ -888,18 +918,24 @@ final class CloudLibrary {
     private func writeState(_ state: AccountState, over existing: CKRecord?) async -> SaveResult {
         let db = container.privateCloudDatabase
         let id = CKRecord.ID(recordName: Self.stateRecordName, zoneID: Self.controlZone)
+        stateWriteError = nil
         guard let data = try? JSONEncoder().encode(state) else { return .failed }
         if existing == nil { _ = try? await db.save(CKRecordZone(zoneID: Self.controlZone)) }
         let record = existing ?? CKRecord(recordType: Self.stateRecordType, recordID: id)
         record.encryptedValues["value"] = data
         do {
             let (results, _) = try await db.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
-            if case .failure(let error as CKError)? = results[id] { return error.code == .serverRecordChanged ? .changed : .failed }
+            if case .failure(let error as CKError)? = results[id] {
+                if error.code == .serverRecordChanged { return .changed }
+                stateWriteError = error
+                return .failed
+            }
             if case .failure? = results[id] { return .failed }
             return .saved
         } catch let error as CKError where error.code == .serverRecordChanged {
             return .changed
         } catch {
+            stateWriteError = error as? CKError
             return .failed
         }
     }
@@ -930,10 +966,16 @@ final class CloudLibrary {
         if seen.read.state != nil { return seen.read }
         // (Only if there's still none: another device writing it first is followed.)
         let first = HouseholdPlan.first(base: saved.base, zones: seen.zones)
-        _ = await writeState(first, over: nil)
+        let wrote = await writeState(first, over: nil)
+        let why = wrote == .failed ? stateWriteError : nil
         let read = await readState()
         guard accountChanges == changes, !read.failed, !read.unreadable, read.state != nil else {
             due = true
+            // Not the network (iCloud storage full, say): said, as trying again won't help by itself.
+            if accountChanges == changes, let why, !Self.isNetwork(why) {
+                householdFailed(Self.failed("Couldn't start syncing", why, then: "use Sync Now"))
+            }
+            stateWriteError = why // (for the caller's notice)
             return nil
         }
         return read
@@ -1055,7 +1097,7 @@ final class CloudLibrary {
                 // Noted until what was accepted for it is left (or it'd be asked about).
                 let household = intent.household
                 if leaves {
-                    done = await leave(household, when: { HouseholdPlan.declineLeaves(household, $0) })
+                    done = await leave(household, changes: changes, when: { HouseholdPlan.declineLeaves(household, $0) })
                     if done { zones.removeAll { $0 == household } }
                 }
                 guard accountChanges == changes, saved.switchPending != true else { return false }
@@ -1096,7 +1138,7 @@ final class CloudLibrary {
         // Households the account has left: left here, if still listed (and still left as read
         // again just before: one joined again since isn't).
         for zone in HouseholdPlan.toLeave(state, zones: zones) {
-            if await leave(zone, when: { HouseholdPlan.stillLeft(zone, $0) }) { zones.removeAll { $0 == zone } }
+            if await leave(zone, changes: changes, when: { HouseholdPlan.stillLeft(zone, $0) }) { zones.removeAll { $0 == zone } }
         }
         guard accountChanges == changes, saved.switchPending != true else { return false }
         saved.account = state
@@ -1148,7 +1190,7 @@ final class CloudLibrary {
             if case .noRecord? = progress.householdQuestion { progress.householdQuestion = nil }
         }
         await finishSeeding()
-        await tidyZones(state)
+        await tidyZones(state, changes: changes)
         guard accountChanges == changes, saved.switchPending != true else { return false }
         if let gone, !waiting {
             self.gone = nil
@@ -1161,9 +1203,9 @@ final class CloudLibrary {
 
     /// Leaves a household, if the account's state, read again just before, still says to
     /// (`still`): a device that's joined it again meanwhile isn't undone. Whether it's left.
-    private func leave(_ zone: SharedZone, when still: (AccountState) -> Bool) async -> Bool {
+    private func leave(_ zone: SharedZone, changes: Int, when still: (AccountState) -> Bool) async -> Bool {
         let now = await readState()
-        guard !now.failed, let state = now.state, still(state) else { return false }
+        guard accountChanges == changes, !now.failed, let state = now.state, still(state) else { return false }
         return await leaveZone(zone)
     }
 
@@ -1173,7 +1215,7 @@ final class CloudLibrary {
         do {
             _ = try await container.sharedCloudDatabase.deleteRecordZone(withID: CKRecordZone.ID(zoneName: zone.zoneName, ownerName: zone.ownerName))
             return true
-        } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
+        } catch let error as CKError where Self.isMissing(error) {
             return true
         } catch {
             return false // tried again by the next reconcile
@@ -1183,17 +1225,21 @@ final class CloudLibrary {
     /// The account's own libraries it no longer uses are deleted (no copy from before a
     /// household is kept): every library zone of its private database but the current one. Not
     /// while the last one's items are still being brought over.
-    private func tidyZones(_ state: AccountState) async {
-        guard HouseholdPlan.mayTidy(state), let zones = try? await container.privateCloudDatabase.allRecordZones() else { return }
+    /// Stops at an account change (`changes`): the names are the last account's, and mustn't be
+    /// deleted from another's database.
+    private func tidyZones(_ state: AccountState, changes: Int) async {
+        guard HouseholdPlan.mayTidy(state), let zones = try? await container.privateCloudDatabase.allRecordZones(),
+              accountChanges == changes else { return }
         let names = Set(HouseholdPlan.oldLibraries(state, in: zones.map(\.zoneID.zoneName)))
         let old = zones.map(\.zoneID).filter { names.contains($0.zoneName) }
         guard !old.isEmpty else { return }
         // (Still as read: a library made since, by a device that's moved the account on, isn't old.)
         let read = await readState()
-        guard read.state == state else { return }
+        guard accountChanges == changes, read.state == state else { return }
         for zone in old {
             // Not one shared with others (or not known not to be): that would end their household.
             let shared = await sharedWithOthers(zone)
+            guard accountChanges == changes else { return }
             guard HouseholdPlan.mayDelete(sharedWithOthers: shared) else { continue }
             _ = try? await container.privateCloudDatabase.deleteRecordZone(withID: zone)
         }
@@ -1640,10 +1686,11 @@ final class CloudLibrary {
         await begin()
         defer { end() }
         let changes = accountChanges
+        stateWriteError = nil
         guard let seen = await look(), accountChanges == changes, let first = await established(seen, changes: changes),
               var state = first.state else {
             if accountChanges == changes, !outdated {
-                progress.notice = "Couldn't leave the household now: check you're online, then try again."
+                progress.notice = Self.failed("Couldn't leave the household now", stateWriteError, then: "try again") + "."
             }
             return
         }
@@ -1688,7 +1735,7 @@ final class CloudLibrary {
                 if !wasRemoved, saved.removed != true, let state = saved.account, state.epoch != asked.epoch { answeredElsewhere(state) }
                 return
             case .failed:
-                progress.notice = "Couldn't leave the household now: check you're online, then try again."
+                progress.notice = Self.failed("Couldn't leave the household now", stateWriteError, then: "try again") + "."
                 return
             }
         }
@@ -1834,7 +1881,7 @@ final class CloudLibrary {
     private func finishRound() {
         lastSync = .now
         guard !sendFailed else { return }
-        status = householdProblem ?? waitingStatus ?? "Up to date"
+        status = householdProblem ?? waitingStatus ?? (viewOnly ? viewOnlyStatus : "Up to date")
         // The last library's items all gone up: said in the account's state.
         if saved.seeding != nil, !working { Task { await finishSeeding() } }
     }
@@ -2132,7 +2179,7 @@ final class CloudLibrary {
             meta.systemFields = fields
             meta.serverModified = record.modificationDate
             saved.meta[name] = meta
-            engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
+            if !viewOnly { engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)]) }
             return nil
         }
         // A newer build's, which this one can't read: set aside (readable), and nothing of this
@@ -2157,7 +2204,8 @@ final class CloudLibrary {
         if !keepOrder { meta.order = remote.order; meta.orderModified = orderModified }
         meta.unsent = keepContent || keepOrder
         saved.meta[name] = meta
-        if meta.unsent { engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)]) }
+        // (While only allowed to view the library: kept as unsent, sent once edit access is given.)
+        if meta.unsent, !viewOnly { engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)]) }
         if keepContent && keepOrder { return nil }
         let content = keepContent ? (current(kind, id: id) ?? remote) : remote
         return (kind, id, Item(data: content.data, order: meta.order, mac: content.mac))
@@ -2271,6 +2319,22 @@ final class CloudLibrary {
         case .willSendChanges:
             sendFailed = false
 
+        case .sentDatabaseChanges(let e):
+            // This library's zone couldn't be saved (iCloud storage full, say): said, and its
+            // records' "zone not found" isn't taken for a lost zone meanwhile.
+            if e.savedZones.contains(where: { $0.zoneID == zoneID }) { zoneSaveError = nil }
+            for failure in e.failedZoneSaves where failure.zone.zoneID == zoneID {
+                switch failure.error.code {
+                case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .notAuthenticated,
+                     .operationCancelled, .requestRateLimited:
+                    break // the engine tries again by itself
+                default:
+                    zoneSaveError = failure.error
+                    sendFailed = true
+                    status = Self.describe(failure.error)
+                }
+            }
+
         case .sentRecordZoneChanges(let e):
             for record in e.savedRecords where record.recordID.zoneID == zoneID {
                 let name = record.recordID.recordName
@@ -2289,12 +2353,16 @@ final class CloudLibrary {
                 saved.meta[name]?.unsent = false
             }
             for id in e.deletedRecordIDs where id.zoneID == zoneID { saved.deleting.remove(id.recordName) }
-            for (id, error) in e.failedRecordDeletes where error.code == .unknownItem || error.code == .zoneNotFound {
+            for (id, error) in e.failedRecordDeletes where Self.isMissing(error) {
                 saved.deleting.remove(id.recordName) // already gone
             }
             var retry: [CKSyncEngine.PendingRecordZoneChange] = []
             var changes: [Kind: [String: Item?]] = [:]
             var zoneMissing = false
+            // Only allowed to view the household's library: what was refused stays here as
+            // unsent (deletions too), and isn't sent again until edit access is given.
+            var refused = sharedZone != nil
+                && e.failedRecordDeletes.contains { $0.key.zoneID == zoneID && $0.value.code == .permissionFailure }
             for failure in e.failedRecordSaves {
                 let id = failure.record.recordID
                 switch failure.error.code {
@@ -2304,10 +2372,20 @@ final class CloudLibrary {
                         if server.recordID.zoneID == zoneID { refetched?.insert(server.recordID.recordName) }
                         if let (kind, itemID, item) = take(server) { changes[kind, default: [:]].updateValue(item, forKey: itemID) }
                     }
-                case .zoneNotFound:
+                case .zoneNotFound, .userDeletedZone:
                     // This library's zone is gone: why is looked at once, after the rest (never
-                    // made again before it's known to be the account's still).
-                    if id.zoneID == zoneID { zoneMissing = true }
+                    // made again before it's known to be the account's still). Not if it couldn't
+                    // be made: that's said already (sentDatabaseChanges).
+                    if id.zoneID == zoneID {
+                        if let zoneSaveError {
+                            sendFailed = true
+                            status = Self.describe(zoneSaveError)
+                        } else {
+                            zoneMissing = true
+                        }
+                    }
+                case .permissionFailure where sharedZone != nil && id.zoneID == zoneID:
+                    refused = true
                 case .unknownItem:
                     let name = id.recordName
                     if saved.meta[name]?.systemFields != nil, let kind = Self.kind(of: name),
@@ -2333,6 +2411,7 @@ final class CloudLibrary {
             if !retry.isEmpty { engine?.state.add(pendingRecordZoneChanges: retry) }
             for (kind, c) in changes { apply(kind, readable(kind, c)) }
             persist()
+            if refused { becomeViewOnly() }
             if zoneMissing {
                 let gone = zoneID
                 Task { await zoneGone(gone, resend: true) }
@@ -2506,20 +2585,101 @@ final class CloudLibrary {
         persist()
     }
 
-    /// (Not private: the iPhone's sharing screen words its failure the same way.)
+    /// An error as a status line (no full stop). (Not private: the iPhone's sharing screen words
+    /// its failure the same way.)
     static func describe(_ error: Error) -> String {
         if let ck = error as? CKError {
-            switch ck.code {
-            case .notAuthenticated: return "Not signed in to iCloud"
-            case .quotaExceeded: return "iCloud storage is full"
-            case .networkFailure, .networkUnavailable: return "Waiting for the network"
-            default: break
-            }
+            if ck.code == .networkFailure || ck.code == .networkUnavailable { return "Waiting for the network" }
+            if let plain = plainReason(ck) { return plain }
         }
-        // A status line, and in brackets in notices: no final stop.
-        var text = error.localizedDescription
-        while text.hasSuffix(".") || text.hasSuffix(" ") { text.removeLast() }
-        return "iCloud: \(text)"
+        return "iCloud: \(systemText(error))"
+    }
+
+    /// The causes said in plain words.
+    private static func plainReason(_ error: CKError) -> String? {
+        switch error.code {
+        case .notAuthenticated: "Not signed in to iCloud"
+        case .quotaExceeded: "iCloud storage is full"
+        case .permissionFailure: "You don't have permission for that in iCloud"
+        case .accountTemporarilyUnavailable, .serviceUnavailable: "iCloud isn't available right now"
+        default: nil
+        }
+    }
+
+    /// The system's text, as a status line: no full stop, nor CloudKit's bare error domain.
+    private static func systemText(_ error: Error) -> String {
+        let text = error.localizedDescription
+        if let ck = error as? CKError, text.contains("CKErrorDomain") { return "error \(ck.errorCode)" }
+        var line = BulbReasons.statusLine(text)
+        while line.hasSuffix(".") || line.hasSuffix(" ") { line.removeLast() }
+        return line
+    }
+
+    /// Whether it's the network's (or iCloud being busy): "check you're online" fits it. Not a
+    /// CloudKit error: not known, so as before.
+    private static func isNetwork(_ error: Error) -> Bool {
+        guard let ck = error as? CKError else { return true }
+        switch ck.code {
+        case .networkFailure, .networkUnavailable, .serverResponseLost, .zoneBusy, .requestRateLimited, .operationCancelled: return true
+        default: return false
+        }
+    }
+
+    /// What couldn't be done, and why, for a notice or status line (no full stop): "check
+    /// you're online" only where that may be it (the network, or no error known).
+    static func failed(_ what: String, _ error: Error?, then next: String) -> String {
+        guard let error, !isNetwork(error) else { return "\(what): check you're online, then \(next)" }
+        if let ck = error as? CKError, let plain = plainReason(ck) {
+            // (Its first word lower case after the colon: "iCloud" already is.)
+            return "\(what): \(plain.prefix(1).lowercased() + plain.dropFirst())"
+        }
+        return "\(what) (iCloud: \(systemText(error))): \(next)"
+    }
+
+    /// Not there (already gone, or never made): a record, or its zone, deleted by the user too.
+    private static func isMissing(_ error: CKError) -> Bool {
+        error.code == .unknownItem || error.code == .zoneNotFound || error.code == .userDeletedZone
+    }
+
+    /// Only allowed to view the household's library (iCloud refused a change, or the share says
+    /// so): nothing's sent, and what was queued stays unsent here (Meta.unsent, `deleting`), as
+    /// changes made while not syncing do. Sent once edit access is given.
+    private func becomeViewOnly() {
+        guard sharedZone != nil else { return }
+        viewOnly = true
+        if let engine {
+            let zone = zoneID
+            let queued = engine.state.pendingRecordZoneChanges.filter { change in
+                switch change {
+                case .saveRecord(let id), .deleteRecord(let id): return id.zoneID == zone
+                @unknown default: return false
+                }
+            }
+            if !queued.isEmpty { engine.state.remove(pendingRecordZoneChanges: queued) }
+        }
+        // (A question waiting, or another save's failure, is said first.)
+        if !sendFailed { status = householdProblem ?? waitingStatus ?? viewOnlyStatus }
+    }
+
+    /// Edit access given (the share says so now): what's waiting here goes.
+    private func editAllowed() {
+        viewOnly = false
+        requeueUnsent()
+        if !sendFailed { status = householdProblem ?? waitingStatus ?? "Up to date" }
+    }
+
+    /// The status line while only allowed to view the household's library.
+    private var viewOnlyStatus: String {
+        let waiting = saved.meta.values.contains(where: \.unsent) || !saved.deleting.isEmpty
+        return waiting
+            ? "You can only view this household's library: its owner needs to give you edit access, and until then your changes stay on this device"
+            : "You can only view this household's library: its owner needs to give you edit access"
+    }
+
+    /// Invitations and the sharing screens: people chosen (not anyone with the link), who can
+    /// change things. There's no view-only use of the library.
+    nonisolated static var sharingOptions: CKAllowedSharingOptions {
+        CKAllowedSharingOptions(allowedParticipantPermissionOptions: .readWrite, allowedParticipantAccessOptions: .specifiedRecipientsOnly)
     }
     #endif
 }
@@ -2537,14 +2697,14 @@ extension CloudLibrary: CKSyncEngineDelegate {
     nonisolated func nextRecordZoneChangeBatch(_ context: CKSyncEngine.SendChangesContext,
                                                syncEngine: CKSyncEngine) async -> CKSyncEngine.RecordZoneChangeBatch? {
         // (Nothing's sent while this device isn't known to be in the account's library.)
-        guard await MainActor.run(body: { syncEngine === self.engine && !self.waiting }) else { return nil }
+        guard await MainActor.run(body: { syncEngine === self.engine && !self.waiting && !self.viewOnly }) else { return nil }
         let scope = context.options.scope
         let changes = syncEngine.state.pendingRecordZoneChanges.filter { scope.contains($0) }
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { id in
             await MainActor.run {
                 // A library switched from meanwhile: nothing of the new one goes to the old one's zone.
                 // Held here (the question about it isn't answered): not sent.
-                guard syncEngine === self.engine, !self.waiting, id.zoneID == self.zoneID,
+                guard syncEngine === self.engine, !self.waiting, !self.viewOnly, id.zoneID == self.zoneID,
                       self.saved.held?[id.recordName] == nil else { return nil }
                 let record = self.record(for: id)
                 // Gone since it was queued (deleted here or elsewhere): drop it rather than offer it again.
@@ -2639,8 +2799,9 @@ struct HouseholdShare: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         CKShareTransferRepresentation { (item: HouseholdShare) -> CKShareTransferRepresentation<HouseholdShare>.ExportedShare in
             let container = CKContainer(identifier: CloudLibrary.containerID)
-            if let share = item.existing { return .existing(share, container: container) }
-            return .prepareShare(container: container) {
+            // Only invitations that let people change things (CloudLibrary.sharingOptions).
+            if let share = item.existing { return .existing(share, container: container, allowedSharingOptions: CloudLibrary.sharingOptions) }
+            return .prepareShare(container: container, allowedSharingOptions: CloudLibrary.sharingOptions) {
                 try await CloudLibrary.shared.makeShare()
             }
         }
@@ -2654,6 +2815,9 @@ struct HouseholdMember: Identifiable, Equatable {
     let name: String
     let isAdministrator: Bool
     let accepted: Bool
+    /// Only allowed to view the library (invited that way before setPilot only offered edit
+    /// access): its changes don't reach the household until the owner gives edit access.
+    var viewOnly = false
 }
 
 #if WIZ_ICLOUD
@@ -2663,7 +2827,8 @@ extension HouseholdMember {
         self.init(id: p.participantID,
                   name: name.flatMap { $0.isEmpty ? nil : $0 } ?? p.userIdentity.lookupInfo?.emailAddress ?? p.userIdentity.lookupInfo?.phoneNumber ?? "Someone",
                   isAdministrator: p.role == .administrator,
-                  accepted: p.acceptanceStatus == .accepted)
+                  accepted: p.acceptanceStatus == .accepted,
+                  viewOnly: p.permission == .readOnly)
     }
 }
 #endif
@@ -2717,6 +2882,7 @@ struct HouseholdRows: View {
                     Text(member.name)
                     Text("Administrator (can add and remove people)")
                     if !member.accepted { Text("Invited, not joined yet") }
+                    if member.viewOnly { Text("Can only view: give edit access in Manage Household") }
                 }
             }
         } else if progress.sortingOut || !progress.roleKnown {
@@ -2798,7 +2964,7 @@ enum CloudSharingPresenter {
 
         func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {
             Task { @MainActor in
-                CloudLibrary.shared.progress.notice = "Couldn't save the change (\(CloudLibrary.describe(error))): check you're online, then try again."
+                CloudLibrary.shared.progress.notice = CloudLibrary.failed("Couldn't save the change", error, then: "try again") + "."
                 await CloudLibrary.shared.refreshHousehold()
             }
         }
@@ -2819,6 +2985,12 @@ enum CloudSharingPresenter {
 /// Refreshes the household rows when the Mac's sharing screen saves or stops sharing.
 final class SharingWatcher: NSObject, NSCloudSharingServiceDelegate {
     static let shared = SharingWatcher()
+
+    /// The sharing window offers only invitations to people chosen, who can change things
+    /// (CloudLibrary.sharingOptions).
+    func options(for cloudKitSharingService: NSSharingService, share provider: NSItemProvider) -> NSSharingService.CloudKitOptions {
+        [.allowPrivate, .allowReadWrite]
+    }
 
     func sharingService(_ sharingService: NSSharingService, didSave share: CKShare) { refresh() }
     // (A member's Remove Me: leaving the household.)

@@ -82,7 +82,7 @@ private func relayOnce(_ command: ScriptCommand, fade: Int?, answer: PhoneLink.A
     let until = asked.addingTimeInterval(BulbTiming.answerTimeout)
     while !link.ready, Date.now < until { try await Task.sleep(for: .milliseconds(100)) } // throws once the action's cancelled
     guard link.ready else {
-        throw WatchIntentError(localizedStringResource: "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on.")
+        throw WatchIntentError(localizedStringResource: "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there.")
     }
     try Task.checkCancellation() // dismissed meanwhile: nothing goes
     // The reason taken with the answer (the shared error may be cleared by another send before

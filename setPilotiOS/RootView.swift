@@ -9,6 +9,12 @@ struct RootView: View {
     /// iPad (and wide windows): the screen beside the controls, and the stack within it.
     @State private var pane: Pane? = .route(.customScenes)
     @State private var detailPath = NavigationPath()
+    /// Kept as the layout changes (an iPad window resized, Split View), so what's open stays
+    /// open: the screen pushed on the controls (iPhone layout), whether the one beside them was
+    /// chosen (not just the first shown), and a scene or scale opened in either.
+    @State private var stackPane: Pane?
+    @State private var paneChosen = false
+    @State private var openDetail: HandoffRoute?
 
     /// The screens beside the main controls.
     enum Pane: Hashable {
@@ -23,7 +29,7 @@ struct RootView: View {
                 // and settings.
                 NavigationSplitView {
                     // Choosing another screen starts it afresh (not on the last one's path).
-                    List(selection: Binding(get: { pane }, set: { pane = $0; detailPath = NavigationPath() })) { controls }
+                    List(selection: Binding(get: { pane }, set: { pane = $0; paneChosen = true; detailPath = NavigationPath() })) { controls }
                         .navigationTitle(model.currentName ?? "setPilot")
                         .refreshable { await model.refresh() }
                         .handoff(.controls)
@@ -33,9 +39,12 @@ struct RootView: View {
                         Group {
                             if let pane { paneView(pane) } else { Text("Choose from the list.").foregroundStyle(.secondary) }
                         }
-                        .navigationDestination(for: HandoffRoute.self) { route in destination(route) }
+                        .navigationDestination(for: HandoffRoute.self) { route in
+                            destination(route).onAppear { openDetail = route }
+                        }
                     }
                     .id(pane) // a new pane starts its own stack
+                    .onChange(of: detailPath) { _, p in if p.isEmpty { openDetail = nil } }
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
@@ -44,12 +53,22 @@ struct RootView: View {
                         .navigationTitle(model.currentName ?? "setPilot")
                         .refreshable { await model.refresh() }
                         .handoff(.controls)
-                        .navigationDestination(for: Pane.self) { pane in paneView(pane) }
-                        .navigationDestination(for: HandoffRoute.self) { route in destination(route) }
+                        .navigationDestination(for: Pane.self) { pane in
+                            paneView(pane).onAppear { stackPane = pane }
+                        }
+                        .navigationDestination(for: HandoffRoute.self) { route in
+                            destination(route).onAppear { openDetail = route }
+                        }
+                }
+                .onChange(of: path) { _, p in
+                    if p.isEmpty { stackPane = nil }
+                    if p.count < 2 { openDetail = nil }
                 }
             }
         }
+        .onChange(of: sizeClass) { _, now in switchedLayout(regular: now == .regular) }
         .providesUndo(to: model) // shake to undo a light change
+        .announcesStatus(model.mismatch ?? model.status) // (VoiceOver: as it changes)
         .flashingGuard(outside: true)
         .accountSwitchPrompt()
         .incomingItemsPrompt(model)
@@ -78,6 +97,30 @@ struct RootView: View {
         }
     }
 
+    /// What's open in one layout, opened in the other: the screen beside the controls and the one
+    /// pushed on them, with a scene or scale opened in it.
+    private func switchedLayout(regular: Bool) {
+        let detail = openDetail
+        if regular {
+            var p = NavigationPath()
+            if let stackPane {
+                pane = stackPane
+                paneChosen = true
+                if path.count >= 2, let detail { p.append(detail) }
+            }
+            detailPath = p
+            path = NavigationPath()
+        } else {
+            var p = NavigationPath()
+            if paneChosen, let pane {
+                p.append(pane)
+                if !detailPath.isEmpty, let detail { p.append(detail) }
+            }
+            path = p
+            detailPath = NavigationPath()
+        }
+    }
+
     private func go(_ route: HandoffRoute) {
         // A scene or scale that isn't here (not synced yet, or a scale of another bulb): its list.
         var route = route
@@ -88,6 +131,7 @@ struct RootView: View {
         if sizeClass == .regular {
             // The controls are already in view beside whatever's open: that stays.
             if case .controls = route { return }
+            paneChosen = true
             var p = NavigationPath()
             switch route {
             case .controls: break
@@ -165,7 +209,13 @@ struct RootView: View {
     }
 
     private func openSettings() {
-        if sizeClass == .regular { pane = .settings } else { path.append(Pane.settings) }
+        if sizeClass == .regular {
+            pane = .settings
+            paneChosen = true
+            detailPath = NavigationPath() // (not the last pane's path on Settings)
+        } else {
+            path.append(Pane.settings)
+        }
     }
 
     @ViewBuilder private var bulbSection: some View {

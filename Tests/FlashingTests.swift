@@ -147,6 +147,31 @@ final class StatusLineTests: XCTestCase {
         XCTAssertEqual(BulbReasons.statusLine("Can't send “A. B”: it's gone. Try again."), "Can't send “A. B”: it's gone; try again")
     }
 
+    func testWatchErrorsAsStatusLines() {
+        // The watch's own errors (PhoneLink), sentences for Shortcuts, as its error row shows them.
+        XCTAssertEqual(BulbReasons.statusLine("Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."),
+                       "Couldn't reach your iPhone: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there")
+        XCTAssertEqual(BulbReasons.statusLine("Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."),
+                       "Couldn't reach your iPhone, so that wasn't sent: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there")
+        XCTAssertEqual(BulbReasons.statusLine("That tap waited too long to be sent, so it wasn't. Tap again."),
+                       "That tap waited too long to be sent, so it wasn't: tap again")
+        XCTAssertEqual(BulbReasons.statusLine("Couldn't send that; update both apps."), "Couldn't send that; update both apps")
+        XCTAssertEqual(BulbReasons.statusLine("Your iPhone didn't answer (Message reply took too long)."),
+                       "Your iPhone didn't answer (Message reply took too long)")
+    }
+
+    func testAnnouncements() {
+        // A moment's progress and routine answers aren't said; problems are, retried ones too.
+        XCTAssertNil(BulbReasons.announcement(""))
+        XCTAssertNil(BulbReasons.announcement("Syncing…"))
+        XCTAssertNil(BulbReasons.announcement("Looking for “Desk” on the network…"))
+        XCTAssertNil(BulbReasons.announcement("setPilot ok"))
+        XCTAssertNil(BulbReasons.announcement("Bulb confirmed"))
+        XCTAssertEqual(BulbReasons.announcement("The bulb isn't answering; trying again…"), "The bulb isn't answering; trying again…")
+        XCTAssertEqual(BulbReasons.announcement("The bulb didn't answer the power switch"), "The bulb didn't answer the power switch")
+        XCTAssertEqual(BulbReasons.announcement(BulbReasons.statusLine(BulbReasons.notAnswering)), BulbReasons.statusLine(BulbReasons.notAnswering))
+    }
+
     func testWatchSettingsOnTheIPhone() {
         // The watch has no Settings: a refusal worded for it says the iPhone's.
         XCTAssertTrue(BulbReasons.flashes("Edge", fromWatch: true).contains("in setPilot's Settings on your iPhone)."))

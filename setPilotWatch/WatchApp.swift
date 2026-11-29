@@ -218,10 +218,13 @@ struct ErrorRow: View {
 
     var body: some View {
         if let error = link.error {
-            Text(error)
+            // (A sentence for Shortcuts; a status line here.)
+            let line = BulbReasons.statusLine(error)
+            Text(line)
                 .font(.footnote)
                 .foregroundStyle(.orange)
                 .listRowBackground(Color.clear)
+                .announcesStatus(line, initial: true) // (VoiceOver: as it comes)
         }
     }
 }

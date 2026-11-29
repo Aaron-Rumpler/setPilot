@@ -215,7 +215,7 @@ final class LightShowPlayer {
             // awake anyway, so the picture's still there to watch.
             if isPlaying != oldValue {
                 UIApplication.shared.isIdleTimerDisabled = isPlaying
-                LightShowLiveActivity.shared.changed(self)
+                LightShowLiveActivity.shared.changed(self, now: true)
             }
             #endif
         }
@@ -484,7 +484,8 @@ final class LightShowPlayer {
     func seek(to seconds: Double) {
         guard player.currentItem != nil else { return } // no media to go to (a cue tapped with only a show open)
         #if os(iOS)
-        defer { LightShowLiveActivity.shared.changed(self) } // the Live Activity's progress jumps too
+        // The Live Activity's progress jumps too: at once, or once a drag of the position ends.
+        defer { if !scrubbing { LightShowLiveActivity.shared.changed(self, now: true) } }
         #endif
         // The duration is 0 until it's known (or with no media): only the bottom limit then.
         let t = duration > 0 ? min(max(seconds, 0), duration) : max(seconds, 0)
@@ -515,7 +516,12 @@ final class LightShowPlayer {
     }
 
     /// While the transport slider is dragged, its value isn't overwritten by playback.
-    func setScrubbing(_ on: Bool) { scrubbing = on }
+    func setScrubbing(_ on: Bool) {
+        scrubbing = on
+        #if os(iOS)
+        if !on { LightShowLiveActivity.shared.changed(self, now: true) } // where the drag ended
+        #endif
+    }
 
     private func ended() {
         isPlaying = false
