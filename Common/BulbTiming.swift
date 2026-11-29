@@ -18,20 +18,62 @@ enum BulbTiming {
 enum BulbReasons {
     /// One of these (written as sentences for scripts and alerts) as a status line, which has no
     /// full stop: none at the end, and its sentences joined with a colon (or a semicolon, after
-    /// one that has a colon already): "The bulb isn't answering: check it's powered…".
+    /// one that has a colon already): "The bulb isn't answering: check it's powered…". A name in
+    /// “…” is left as it is, whatever stops or colons it has ("“Dr. Who”").
     static func statusLine(_ reason: String) -> String {
         let text = reason.hasSuffix(".") ? String(reason.dropLast()) : reason
-        let sentences = text.components(separatedBy: ". ")
-        guard var line = sentences.first else { return text }
-        for next in sentences.dropFirst() {
+        let parts = sentences(of: text)
+        guard var line = parts.first else { return text }
+        var colon = hasColon(line)
+        for next in parts.dropFirst() {
             // Not a sentence's end (an abbreviation's, or no word after it): left as it was.
             guard let first = next.first, first.isLetter || first == "“", let last = line.last, last != "." else {
                 line += ". " + next
+                colon = colon || hasColon(next)
                 continue
             }
-            line += (line.contains(":") ? "; " : ": ") + lowercasedStart(next)
+            line += (colon ? "; " : ": ") + lowercasedStart(next)
+            colon = true
         }
         return line
+    }
+
+    /// `text` split at each ". " outside “…” (a name's own are part of its sentence).
+    private static func sentences(of text: String) -> [String] {
+        let chars = Array(text)
+        var pieces: [String] = []
+        var current = ""
+        var depth = 0
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            if c == "“" { depth += 1 } else if c == "”" { depth = max(depth - 1, 0) }
+            if c == ".", depth == 0, i + 1 < chars.count, chars[i + 1] == " " {
+                pieces.append(current)
+                current = ""
+                i += 2
+                continue
+            }
+            current.append(c)
+            i += 1
+        }
+        pieces.append(current)
+        return pieces
+    }
+
+    /// Whether a sentence has a colon outside “…” (one in a name doesn't count).
+    private static func hasColon(_ sentence: String) -> Bool {
+        var depth = 0
+        for c in sentence {
+            if c == "“" {
+                depth += 1
+            } else if c == "”" {
+                depth = max(depth - 1, 0)
+            } else if c == ":", depth == 0 {
+                return true
+            }
+        }
+        return false
     }
 
     /// "Check it's…" as "check it's…"; a first word that isn't just capitalised ("WiZ", "I") as it is.
@@ -83,7 +125,7 @@ enum BulbReasons {
     static func flashes(_ name: String, fromWatch: Bool = false, unknown: Bool = false) -> String {
         let what = unknown ? "may flash quickly (setPilot can't tell how fast it changes the light)" : "flashes quickly"
         let scene = name.isEmpty ? "That scene" : "“\(name)”"
-        return "\(scene) \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
+        return "\(scene) \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
     /// One of the bulb's stored scenes (Custom Mode 1–10), where it can't be asked about: it can't
@@ -96,7 +138,7 @@ enum BulbReasons {
     /// A faster speed for one of the bulb's stored scenes that's playing, while the question is
     /// on: it may flash faster, so it's held where it is (in the app too; slower goes).
     static func storedSpeed(_ name: String, fromWatch: Bool = false) -> String {
-        "“\(name)” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from \(here(fromWatch)) (or turn off \(askSetting) in setPilot's Settings)."
+        "“\(name)” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from \(here(fromWatch)) (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
     /// A faster speed for an inline scene setPilot doesn't know (it hasn't sent one the bulb took
@@ -105,15 +147,15 @@ enum BulbReasons {
     /// device's scene and starting it again doesn't make it known: started with that speed instead.
     static func unknownSceneSpeed(fromWatch: Bool = false, liveOff: Bool = false) -> String {
         if liveOff {
-            return "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
+            return "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
         }
-        return "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in setPilot's Settings)."
+        return "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
     /// A speed that makes the custom scene playing flash, where it can't be asked about (while
     /// the question is on): it's already playing, so it's started again with that speed, which asks.
     static func playingFlashes(_ name: String, fromWatch: Bool = false) -> String {
-        "Any faster and “\(name)” flashes quickly, so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in setPilot's Settings)."
+        "Any faster and “\(name)” flashes quickly, so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
     /// Where a speed was asked for: the watch (worded on the iPhone, `fromWatch`, or on it), or here.
@@ -122,6 +164,16 @@ enum BulbReasons {
         return "your watch"
         #else
         return fromWatch ? "your watch" : "here"
+        #endif
+    }
+
+    /// Where the question about flashing is turned off: the watch has no Settings of its own, so
+    /// for the watch (on it, or worded for it on the iPhone, `fromWatch`) it's the iPhone's.
+    private static func settings(_ fromWatch: Bool) -> String {
+        #if os(watchOS)
+        return "setPilot's Settings on your iPhone"
+        #else
+        return fromWatch ? "setPilot's Settings on your iPhone" : "setPilot's Settings"
         #endif
     }
 

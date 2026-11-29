@@ -104,6 +104,19 @@ final class ItemLimitsTests: XCTestCase {
         XCTAssertNotNil(scale.kelvin(matching: CCTScale.Channels(r: 0, g: 0, b: 0, c: 255, w: 0), near: 2700))
     }
 
+    func testScaleWithVeryManyPointsKeepsTheFirst() throws {
+        let points: [[String: Any]] = (0..<1000).map {
+            ["id": UUID().uuidString, "kelvin": 500 + $0 * 10, "r": 0, "g": 0, "b": 0, "c": 0, "w": 255]
+        }
+        let scale = try JSONDecoder().decode(CCTScale.self, from: json(["id": UUID().uuidString, "name": "Many", "points": points] as [String: Any]))
+        XCTAssertEqual(scale.points.count, ItemLimits.scalePoints)
+        XCTAssertEqual(scale.points.first?.kelvin, 500)
+        XCTAssertEqual(scale.points.last?.kelvin, 500 + (ItemLimits.scalePoints - 1) * 10)
+        // A scale the editor makes (up to 32 points) is kept whole.
+        let small = CCTScale(name: "Mine", points: (0..<32).map { CCTScale.Point(kelvin: 2000 + $0 * 100, w: 255) })
+        XCTAssertEqual(try JSONDecoder().decode(CCTScale.self, from: JSONEncoder().encode(small)), small)
+    }
+
     func testScaleInMemoryWithHugeNumbersDoesntTrapOrHang() {
         // As made some other way than reading (as read, it'd be in range): worked with in range.
         let scale = CCTScale(name: "Odd", points: [

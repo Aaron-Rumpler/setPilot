@@ -130,6 +130,27 @@ final class StatusLineTests: XCTestCase {
         XCTAssertEqual(BulbReasons.statusLine("Wait... Then go."), "Wait... Then go")
         XCTAssertEqual(BulbReasons.statusLine(""), "")
     }
+
+    func testNamesKeptAsTheyAre() {
+        // A ". " in a name isn't a sentence's end.
+        let flashes = BulbReasons.flashes("Dr. Who")
+        XCTAssertEqual(BulbReasons.statusLine(flashes), String(flashes.dropLast()))
+        XCTAssertEqual(BulbReasons.statusLine("No preset called “Mr. Blue”."), "No preset called “Mr. Blue”")
+        let playing = BulbReasons.statusLine(BulbReasons.playingFlashes("St. Patrick's"))
+        XCTAssertTrue(playing.hasPrefix("Any faster and “St. Patrick's” flashes quickly, so it isn't made faster from here: to play it faster"), playing)
+        // A colon in a name doesn't make the first join a semicolon.
+        XCTAssertEqual(BulbReasons.statusLine("“Mode: 2” is gone. Try again."), "“Mode: 2” is gone: try again")
+        XCTAssertEqual(BulbReasons.statusLine("“Dr. Who: live” is gone. Try again. Or not."), "“Dr. Who: live” is gone: try again; or not")
+        // A colon outside the name still does.
+        XCTAssertEqual(BulbReasons.statusLine("Can't send “A. B”: it's gone. Try again."), "Can't send “A. B”: it's gone; try again")
+    }
+
+    func testWatchSettingsOnTheIPhone() {
+        // The watch has no Settings: a refusal worded for it says the iPhone's.
+        XCTAssertTrue(BulbReasons.flashes("Edge", fromWatch: true).contains("in setPilot's Settings on your iPhone)."))
+        XCTAssertTrue(BulbReasons.playingFlashes("Edge", fromWatch: true).contains("in setPilot's Settings on your iPhone)."))
+        XCTAssertTrue(BulbReasons.flashes("Edge").hasSuffix("in setPilot's Settings)."))
+    }
 }
 
 /// Finding an item by what was typed (NameMatch, as Scripting.find).

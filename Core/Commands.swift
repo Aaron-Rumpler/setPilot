@@ -28,7 +28,7 @@ enum Scripting {
     static func run(_ command: ScriptCommand, fade: Int? = nil, asked: Date = .now, arrived: Date? = nil, fromWatch: Bool = false, confirmed: Bool = false, askedAbout: AskedAbout? = nil, on model: Model) async -> ScriptResult {
         // Arguments that can't go together (or out of range) are said first: not a question
         // about flashing for a command that wouldn't run anyway.
-        if let error = argumentError(command) { return ScriptResult(state: state(of: model), error: error) }
+        if let error = argumentError(command, fade: fade) { return ScriptResult(state: state(of: model), error: error) }
         if let fade, !(0...Fade.maximum).contains(fade) {
             return ScriptResult(state: state(of: model), error: bad("The fade is 0–\(Fade.maximum) ms (a day)."))
         }
@@ -365,17 +365,21 @@ enum Scripting {
 
     /// A command's arguments that are wrong whatever the light (not a speed for a scene that
     /// isn't playing, which needs the light read): checked before flashing is.
-    private static func argumentError(_ command: ScriptCommand) -> ScriptError? {
+    /// A speed alone (with no brightness or power) can't have a fade.
+    private static func argumentError(_ command: ScriptCommand, fade: Int?) -> ScriptError? {
         switch command {
         case .set(let c):
             if let error = shapeError(c) { return error }
             if let s = c.speed, !(10...200).contains(s) { return bad("Speed is 10–200.") }
             if let b = c.brightness, !(1...100).contains(b) { return bad("Brightness is 1–100.") }
+            let speedOnly = c.speed != nil && c.rgbcw == nil && c.temp == nil && c.scene == nil && c.customScene == nil
+            if fade != nil, speedOnly, c.brightness == nil, c.power == nil { return bad("A speed change can't have a fade.") }
             return nil
         case .scene(_, let speed?, _):
             return (10...200).contains(speed) ? nil : bad("Speed is 10–200.")
         case .speed(let speed):
-            return (10...200).contains(speed) ? nil : bad("Speed is 10–200.")
+            guard (10...200).contains(speed) else { return bad("Speed is 10–200.") }
+            return fade == nil ? nil : bad("A speed change can't have a fade.")
         default:
             return nil
         }

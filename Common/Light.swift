@@ -158,6 +158,9 @@ enum ItemLimits {
     static let speed = 10...200
     /// A custom scene step's hold or fade, in ms.
     static let time = 0...999_999
+    /// The most points a CCT scale keeps as it's read (the editor makes up to 32): the scale's
+    /// maths tries each kelvin against the points, so a file with very many can't hang the app.
+    static let scalePoints = 256
 }
 
 extension ClosedRange {
@@ -696,6 +699,16 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         copy.points.insert(Point(kelvin: k, r: 255, g: b.g, b: b.b, c: b.c, w: b.w), at: 0)
         copy.points = copy.sorted
         return copy
+    }
+}
+
+extension CCTScale {
+    // As synthesised, keeping at most ItemLimits.scalePoints points (the first ones).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        points = Array(try c.decode([Point].self, forKey: .points).prefix(ItemLimits.scalePoints))
     }
 }
 

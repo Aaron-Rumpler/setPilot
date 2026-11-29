@@ -277,6 +277,7 @@ final class CloudLibrary {
         // A fetch from scratch whose deletions weren't worked out before the app quit: from
         // scratch again (what's unsent is queued again from `meta` once the state's read).
         if saved.pruneDue == true { saved.state = nil }
+        noteChangedAtLoad()
         makeEngine()
         holdSends()
         noteScalesSeen()
@@ -292,6 +293,36 @@ final class CloudLibrary {
         Task { await reconcile() }
         #endif
     }
+
+    #if WIZ_ICLOUD
+    /// Items the library read differently from how they were stored (an earlier build's, with a
+    /// number now kept in range): the same content as was synced, so noted as this build encodes
+    /// it, as taken items are (apply), not as edits here with a new time.
+    private func noteChangedAtLoad() {
+        guard let model else { return }
+        let stored = model.library.takeChangedAtLoad()
+        guard !stored.isEmpty else { return }
+        var noted = false
+        for kind in [Kind.preset, .customScene, .cctScale] {
+            for (id, item) in current(kind) {
+                guard let data = stored[id] else { continue }
+                let name = Self.recordName(kind, id)
+                let was = Self.hash(kind, Item(data: data, order: item.order, mac: item.mac))
+                let hash = Self.hash(kind, item)
+                guard was != hash else { continue }
+                if saved.meta[name]?.hash == was {
+                    saved.meta[name]?.hash = hash
+                    noted = true
+                }
+                if let stamp = saved.held?[name], stamp.hash == was {
+                    saved.held?[name] = ChangeStamp(hash: hash, at: stamp.at)
+                    noted = true
+                }
+            }
+        }
+        if noted { persist() }
+    }
+    #endif
 
     /// The library or the bulb names changed here (not from iCloud).
     func localChanged(_ kind: Kind) {

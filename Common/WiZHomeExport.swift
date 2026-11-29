@@ -37,8 +37,8 @@ enum HomeImportError: Error, Equatable {
 
     var message: String {
         switch self {
-        case .notAnExport: "That isn't a WiZ home export (the JSON the WiZ app's export link gives)."
-        case .notALink: "Paste the export link (https://…) or the JSON it gives."
+        case .notAnExport: "That isn't a WiZ home export (the JSON the WiZ app's export link gives)"
+        case .notALink: "Paste the export link (https://…) or the JSON it gives"
         case .download(let why): "Couldn't download the export: \(why)"
         }
     }

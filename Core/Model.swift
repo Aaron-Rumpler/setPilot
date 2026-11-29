@@ -271,6 +271,7 @@ final class Model {
         refusal = nil
         pilotAnswered = false
         speedAwaited = false
+        speedEarlyReply = nil
         // The last change's retries stop: one landing after this would undo it.
         bulb.cancelRetries("setPilot")
         bulb.cancelRetries("setState")
@@ -1751,6 +1752,7 @@ final class Model {
                     sceneRetried = bulb.triesSent["setPilot", default: 0] > 1
                     speedSentAt = .now
                     speedAwaited = true // the next setPilot reply is its
+                    speedEarlyReply = nil
                     // Tried only within the change's time: none lands after it's been read back.
                     bulb.send("setPilot", speedParams, retry: retry, tag: change, until: end)
                     delayedSpeed = nil // sent: the read-back waits for its answer
@@ -2313,6 +2315,10 @@ final class Model {
             let end = changeEnd
             while retried, !Task.isCancelled, pending, !pilotAnswered || delayedSpeed != nil || speedAwaited, Date() < end {
                 try? await Task.sleep(for: .milliseconds(100))
+                // A reply came just after the speed went (taken for a late one to the scene's
+                // tries): any reply stops the speed's tries, so no other is coming. Read back
+                // after a moment, not at the end of the change's time.
+                if speedAwaited, let early = speedEarlyReply, Date.now.timeIntervalSince(early) > 1 { speedAwaited = false }
             }
             if retried, !pilotAnswered {
                 // Never answered: its retries' giving up says so (and puts a switch back). A
@@ -2395,6 +2401,9 @@ final class Model {
     /// and whether its answer is still awaited.
     @ObservationIgnored private var speedSentAt: Date?
     @ObservationIgnored private var speedAwaited = false
+    /// When a reply came just after the speed went, while its answer was awaited (it may have
+    /// been a late one to the scene's tries, or the speed's own).
+    @ObservationIgnored private var speedEarlyReply: Date?
     /// The scene the speed follows was sent more than once (so a late answer to it can come).
     @ObservationIgnored private var sceneRetried = false
     /// When the latest change started: all of it (a scene's speed, the read-back) within the one
@@ -2593,7 +2602,9 @@ final class Model {
             pilotSwitches = false // answered
             // The scene's was before: this is its speed's. Not if the scene went more than once and
             // this comes straight after the speed went: a late answer to one of the scene's tries.
-            if pilotAnswered, let sent = speedSentAt, !sceneRetried || Date.now.timeIntervalSince(sent) > 0.03 { speedAwaited = false }
+            if pilotAnswered, speedAwaited, let sent = speedSentAt {
+                if !sceneRetried || Date.now.timeIntervalSince(sent) > 0.03 { speedAwaited = false } else { speedEarlyReply = .now }
+            }
             pilotAnswered = true
             status = noteForThis ?? "setPilot ok" // as before; a read-back that follows says more
         case "setState":
