@@ -349,7 +349,7 @@ struct StatusWidgetView: View {
             }
         #if os(iOS)
         case .accessoryCircular:
-            Gauge(value: on ? (s?.dimming ?? 0) : 0, in: 0...100) {
+            Gauge(value: on ? (s?.dimming ?? 0) : 0, in: ItemLimits.percent.asDouble) {
                 Image(systemName: on ? "lightbulb.fill" : "lightbulb")
             }
             .gaugeStyle(.accessoryCircularCapacity)

@@ -38,7 +38,7 @@ final class HandoffRouter {
                 // Said first: takeDraft's own note (a scene missing here) matters more. Not for the
                 // same draft as here.
                 if model.composing, model.draft.loaded, !NSDictionary(dictionary: model.draft.handoffInfo).isEqual(to: draft as [AnyHashable: Any]) {
-                    model.status = "The draft here was replaced by the one from your other device"
+                    model.say("The draft here was replaced by the one from your other device")
                 }
                 model.takeDraft(draft)
                 model.composing = true

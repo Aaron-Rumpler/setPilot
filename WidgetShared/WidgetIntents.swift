@@ -74,12 +74,18 @@ enum WidgetPerformer {
         } else {
             do {
                 try await QuickBulb.perform(command)
+                #if os(macOS)
+                SharedStore.clearRefusal() // worked: an earlier tap's reason isn't said later
+                #endif
             } catch {
                 #if os(macOS)
                 // The system shows nothing of a control's error (a widget's either): the app says
-                // why when it's next opened (a flashing preset on the Preset control, say).
-                let why = (error as? WidgetError).map { String(localized: $0.localizedStringResource) } ?? error.localizedDescription
-                SharedStore.noteRefusal(why)
+                // why when it's next opened (a flashing preset on the Preset control, say). Not
+                // for one the system stopped (near its time limit): there's no reason to give.
+                if !(error is CancellationError) {
+                    let why = (error as? WidgetError).map { String(localized: $0.localizedStringResource) } ?? error.localizedDescription
+                    SharedStore.noteRefusal(why)
+                }
                 #endif
                 throw error
             }

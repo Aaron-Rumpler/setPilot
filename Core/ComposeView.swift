@@ -145,7 +145,7 @@ extension Model {
         if case .custom(let id) = d.scene, library.customScene(id) == nil { missing = true }
         if missing {
             if d.includeColour, d.kind == .scenes {
-                status = "The draft's scene isn't on this device yet, so the colour was left out"
+                say("The draft's scene isn't on this device yet, so the colour was left out")
             }
             d.scene = .builtin(1)
             if d.kind == .scenes { d.includeColour = false }
@@ -153,13 +153,13 @@ extension Model {
         // A scale this device hasn't (or can't use): Send would play the bulb's own temperature
         // instead, so Colour goes off, as for a missing scene.
         if d.scaleID != nil, draftScale == nil, d.kind == .temperature {
-            if d.includeColour { status = "The draft's CCT scale can't be used with this bulb here, so the colour was left out" }
+            if d.includeColour { say("The draft's CCT scale can't be used with this bulb here, so the colour was left out") }
             d.includeColour = false
         }
         d.scaleID = draftScale?.id
         clampDraftKelvin()
-        (d.r, d.g, d.b, d.c, d.w) = (min(max(d.r, 0), 255), min(max(d.g, 0), 255), min(max(d.b, 0), 255),
-                                     min(max(d.c, 0), 255), min(max(d.w, 0), 255))
+        let ch = ItemLimits.channel
+        (d.r, d.g, d.b, d.c, d.w) = (ch.clamp(d.r), ch.clamp(d.g), ch.clamp(d.b), ch.clamp(d.c), ch.clamp(d.w))
         d.dimming = min(max(d.dimming, Int(minDimming)), 100)
         d.speed = ItemLimits.speed.clamp(d.speed)
         d.fade = min(max(d.fade, 0), Fade.maximum)
@@ -332,11 +332,11 @@ struct ComposeControls: View {
         @Bindable var d = model.draft
         switch d.kind {
         case .rgbcw:
-            IntSliderRow(label: "Red", value: $d.r, range: 0...255, tint: .red)
-            IntSliderRow(label: "Green", value: $d.g, range: 0...255, tint: .green)
-            IntSliderRow(label: "Blue", value: $d.b, range: 0...255, tint: .blue)
-            IntSliderRow(label: "Cool white", value: $d.c, range: 0...255, tint: ColourTemperature.color(kelvin: 6500))
-            IntSliderRow(label: "Warm white", value: $d.w, range: 0...255, tint: ColourTemperature.color(kelvin: 2700))
+            IntSliderRow(label: "Red", value: $d.r, range: ItemLimits.channel, tint: .red)
+            IntSliderRow(label: "Green", value: $d.g, range: ItemLimits.channel, tint: .green)
+            IntSliderRow(label: "Blue", value: $d.b, range: ItemLimits.channel, tint: .blue)
+            IntSliderRow(label: "Cool white", value: $d.c, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 6500))
+            IntSliderRow(label: "Warm white", value: $d.w, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 2700))
         case .temperature:
             row("CCT Scale") {
                 Picker("CCT Scale", selection: Binding(get: { model.draftScale?.id }, set: { id in

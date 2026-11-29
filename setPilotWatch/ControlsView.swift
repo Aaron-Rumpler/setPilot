@@ -82,12 +82,12 @@ struct ControlsView: View {
     @ViewBuilder private func modeControls(_ s: LightSnapshot, _ v: LightValues) -> some View {
         switch v.mode {
         case .rgbcw:
-            ValueRow(label: "Red", value: binding(\.r, .colour), range: 0...255, tint: .red)
-            ValueRow(label: "Green", value: binding(\.g, .colour), range: 0...255, tint: .green)
-            ValueRow(label: "Blue", value: binding(\.b, .colour), range: 0...255, tint: .blue)
-            ValueRow(label: "Cool white", value: binding(\.c, .colour), range: 0...255,
+            ValueRow(label: "Red", value: binding(\.r, .colour), range: ItemLimits.channel.asDouble, tint: .red)
+            ValueRow(label: "Green", value: binding(\.g, .colour), range: ItemLimits.channel.asDouble, tint: .green)
+            ValueRow(label: "Blue", value: binding(\.b, .colour), range: ItemLimits.channel.asDouble, tint: .blue)
+            ValueRow(label: "Cool white", value: binding(\.c, .colour), range: ItemLimits.channel.asDouble,
                      tint: ColourTemperature.color(kelvin: 6500))
-            ValueRow(label: "Warm white", value: binding(\.w, .colour), range: 0...255,
+            ValueRow(label: "Warm white", value: binding(\.w, .colour), range: ItemLimits.channel.asDouble,
                      tint: ColourTemperature.color(kelvin: 2700))
         case .temp, .custom:
             let scales = s.scales ?? []
@@ -125,7 +125,7 @@ struct ControlsView: View {
                     Text(Scenes.name(v.sceneId)).tag(WatchScene.builtin(v.sceneId))
                 }
             }
-            ValueRow(label: "Speed", value: binding(\.speed, .speed), range: 10...200)
+            ValueRow(label: "Speed", value: binding(\.speed, .speed), range: ItemLimits.speed.asDouble)
         }
     }
 
@@ -206,11 +206,11 @@ struct WatchComposeView: View {
                     }
                     switch kind {
                     case .rgbcw:
-                        ValueRow(label: "Red", value: $r, range: 0...255, tint: .red)
-                        ValueRow(label: "Green", value: $g, range: 0...255, tint: .green)
-                        ValueRow(label: "Blue", value: $b, range: 0...255, tint: .blue)
-                        ValueRow(label: "Cool white", value: $c, range: 0...255, tint: ColourTemperature.color(kelvin: 6500))
-                        ValueRow(label: "Warm white", value: $w, range: 0...255, tint: ColourTemperature.color(kelvin: 2700))
+                        ValueRow(label: "Red", value: $r, range: ItemLimits.channel.asDouble, tint: .red)
+                        ValueRow(label: "Green", value: $g, range: ItemLimits.channel.asDouble, tint: .green)
+                        ValueRow(label: "Blue", value: $b, range: ItemLimits.channel.asDouble, tint: .blue)
+                        ValueRow(label: "Cool white", value: $c, range: ItemLimits.channel.asDouble, tint: ColourTemperature.color(kelvin: 6500))
+                        ValueRow(label: "Warm white", value: $w, range: ItemLimits.channel.asDouble, tint: ColourTemperature.color(kelvin: 2700))
                     case .temperature:
                         let range = kelvinRange(s)
                         Picker("CCT Scale", selection: Binding(get: { scale(s)?.id }, set: { id in
@@ -229,7 +229,7 @@ struct WatchComposeView: View {
                             ForEach(link.scenes) { Text($0.name).tag(WatchScene.custom($0.id)) }
                         }
                         Toggle("Change Speed", isOn: $includeSpeed)
-                        if includeSpeed { ValueRow(label: "Speed", value: $speed, range: 10...200) }
+                        if includeSpeed { ValueRow(label: "Speed", value: $speed, range: ItemLimits.speed.asDouble) }
                     }
                 }
             }
@@ -323,7 +323,7 @@ struct WatchComposeView: View {
         let range = kelvinRange(s)
         kelvin = min(max(kelvin, range.lowerBound), range.upperBound)
         dimming = s.dimming
-        speed = min(max(s.speed, 10), 200)
+        speed = ItemLimits.speed.asDouble.clamp(s.speed)
         includeSpeed = false
         power = .leave
         if let id = s.customScene, link.scenes.contains(where: { $0.id == id }) {

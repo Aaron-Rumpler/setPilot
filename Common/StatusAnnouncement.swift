@@ -12,9 +12,25 @@ extension BulbReasons {
     }
 
     /// A moment's progress, which an outcome follows: "…" at the end, and no problem named before
-    /// it (": " or "; ").
+    /// it (": " or "; " outside “…”: a MAC's colons, or a name's, aren't one).
     static func progress(_ status: String) -> Bool {
-        status.hasSuffix("…") && !status.contains(";") && !status.contains(":")
+        status.hasSuffix("…") && !namesProblem(status)
+    }
+
+    /// Whether a line joins a problem to what follows (": " or "; ", outside “…”).
+    private static func namesProblem(_ status: String) -> Bool {
+        let chars = Array(status)
+        var depth = 0
+        for (i, c) in chars.enumerated() {
+            if c == "“" {
+                depth += 1
+            } else if c == "”" {
+                depth = max(depth - 1, 0)
+            } else if c == ":" || c == ";", depth == 0, i + 1 < chars.count, chars[i + 1] == " " {
+                return true
+            }
+        }
+        return false
     }
 
     /// A routine answer: the change went (or the state was read), as the controls show.
@@ -32,11 +48,30 @@ extension BulbReasons {
 struct StatusAnnouncements {
     /// The latest event's number (0: none yet).
     private(set) var event = 0
+    /// The person's actions counted so far (a change started, Sync asked for, a tap that sent
+    /// nothing): the same line for a later one is news.
+    private(set) var actions = 0
     /// The latest event's line, and the action it was set for.
     private var line = ""
     private var action = 0
     /// The latest event said (by any view).
     private var said = 0
+
+    /// Counts one of the person's actions.
+    mutating func countAction() { actions += 1 }
+
+    /// For the outcome of an action begun when `actions` was `mark` (a script run, a link): if
+    /// nothing was counted since, nothing went (it was refused at once), so it's counted now and
+    /// its line is news even if it's the one shown. If a change went, it was counted, and its
+    /// answer has said the line already.
+    mutating func countIfNothingSince(_ mark: Int) {
+        if actions == mark { actions += 1 }
+    }
+
+    /// The line is now `line`, set for (or after) the latest action counted. Returns whether
+    /// that's an event.
+    @discardableResult
+    mutating func set(_ line: String) -> Bool { set(line, action: actions) }
 
     /// The line is now `line`, set for (or after) the person's action numbered `action`. Returns
     /// whether that's an event.

@@ -25,7 +25,7 @@ struct SetPilotMobileApp: App {
         WidgetPerformer.handler = { command in
             // A preset deleted since the widget last updated: said as the widget would.
             if case .applyPreset(let id) = command, !Shared.model.library.presets.contains(where: { $0.id == id }) {
-                Shared.model.status = BulbReasons.statusLine(BulbReasons.presetGone)
+                Shared.model.say(BulbReasons.statusLine(BulbReasons.presetGone))
                 throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
             }
             let script: ScriptCommand = switch command {
@@ -38,9 +38,10 @@ struct SetPilotMobileApp: App {
             // refuses one from a widget only if it became one since it was drawn, and one from the
             // Preset control always (judged once it knows the bulb's speed: an app the tap woke
             // hasn't read the light yet).
+            let mark = Shared.model.actionMark
             let result = await Scripting.run(script, on: Shared.model)
             if let error = result.error {
-                Shared.model.status = BulbReasons.statusLine(error.message)
+                Shared.model.report(BulbReasons.statusLine(error.message), since: mark)
                 throw WidgetError(localizedStringResource: "\(error.message)")
             }
         }
@@ -48,12 +49,13 @@ struct SetPilotMobileApp: App {
         // Spotlight (Core/Spotlight.swift). Why it doesn't go is said in the app, as the Mac does:
         // the system shows nothing of a widget's error.
         WidgetPerformer.opener = { id in
+            let mark = Shared.model.actionMark
             do {
                 try await openPreset(id)
             } catch let error as WizIntentError {
-                Shared.model.status = BulbReasons.statusLine(String(localized: error.localizedStringResource)) // (not a LocalizedError)
+                Shared.model.report(BulbReasons.statusLine(String(localized: error.localizedStringResource)), since: mark) // (not a LocalizedError)
             } catch {
-                Shared.model.status = BulbReasons.statusLine(error.localizedDescription)
+                Shared.model.report(BulbReasons.statusLine(error.localizedDescription), since: mark)
             }
         }
         // Shortcuts' and Siri's presets, from the library itself (there may be no App Group).

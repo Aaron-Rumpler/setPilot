@@ -108,9 +108,11 @@ struct RootView: View {
         let detail = openDetail
         if regular {
             var p = NavigationPath()
+            // Chosen if the stack had it open: one closed there (Back) isn't pushed again on the
+            // next switch to compact.
+            paneChosen = stackPane != nil
             if let stackPane {
                 pane = stackPane
-                paneChosen = true
                 if path.count >= 2, let detail { p.append(detail) }
             }
             detailPath = p
@@ -340,12 +342,12 @@ struct RootView: View {
     @ViewBuilder private var liveRows: some View {
             switch model.mode {
             case .rgbcw:
-                MobileSlider(label: "Red", tint: .red, range: 0...255, value: model.binding(\.r))
-                MobileSlider(label: "Green", tint: .green, range: 0...255, value: model.binding(\.g))
-                MobileSlider(label: "Blue", tint: .blue, range: 0...255, value: model.binding(\.b))
-                MobileSlider(label: "Cool white", tint: ColourTemperature.color(kelvin: 6500), range: 0...255,
+                MobileSlider(label: "Red", tint: .red, range: ItemLimits.channel.asDouble, value: model.binding(\.r))
+                MobileSlider(label: "Green", tint: .green, range: ItemLimits.channel.asDouble, value: model.binding(\.g))
+                MobileSlider(label: "Blue", tint: .blue, range: ItemLimits.channel.asDouble, value: model.binding(\.b))
+                MobileSlider(label: "Cool white", tint: ColourTemperature.color(kelvin: 6500), range: ItemLimits.channel.asDouble,
                              value: model.binding(\.c))
-                MobileSlider(label: "Warm white", tint: ColourTemperature.color(kelvin: 2700), range: 0...255,
+                MobileSlider(label: "Warm white", tint: ColourTemperature.color(kelvin: 2700), range: ItemLimits.channel.asDouble,
                              value: model.binding(\.w))
             case .temp, .custom:
                 TemperatureScalePicker(model: model)
@@ -360,7 +362,7 @@ struct RootView: View {
             case .scene:
                 ScenePicker(model: model)
                     .pickerStyle(.navigationLink)
-                MobileSlider(label: "Speed", range: 10...200, value: model.binding(\.speed))
+                MobileSlider(label: "Speed", range: ItemLimits.speed.asDouble, value: model.binding(\.speed))
             }
             MobileSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
             ControlsFadeRow(model: model)

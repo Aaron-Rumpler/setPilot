@@ -228,7 +228,7 @@ private struct IncomingItemsPrompt: ViewModifier {
     private func add(_ offer: IncomingItems.Offer, _ clash: Library.Clash) {
         keep(offer)
         // What was added, as an import without clashes says it (a status line: no full stop).
-        model.status = model.library.merge(offer.file, clash: clash, verb: offer.imported ? "Imported" : "Added")
+        model.say(model.library.merge(offer.file, clash: clash, verb: offer.imported ? "Imported" : "Added"))
         IncomingItems.shared.finish(offer)
     }
 

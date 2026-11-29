@@ -272,10 +272,10 @@ struct PointEditor: View {
                 .accessibilityLabel("Point colour")
                 .accessibilityValue(LightColour.rgbcw(r: point.r, g: point.g, b: point.b, c: point.c, w: point.w).colourName ?? "")
         }
-        IntSliderRow(label: "Red", value: $point.r, range: 0...255, tint: .red)
-        IntSliderRow(label: "Green", value: $point.g, range: 0...255, tint: .green)
-        IntSliderRow(label: "Blue", value: $point.b, range: 0...255, tint: .blue)
-        IntSliderRow(label: "Cool white", value: $point.c, range: 0...255, tint: ColourTemperature.color(kelvin: 6500))
-        IntSliderRow(label: "Warm white", value: $point.w, range: 0...255, tint: ColourTemperature.color(kelvin: 2700))
+        IntSliderRow(label: "Red", value: $point.r, range: ItemLimits.channel, tint: .red)
+        IntSliderRow(label: "Green", value: $point.g, range: ItemLimits.channel, tint: .green)
+        IntSliderRow(label: "Blue", value: $point.b, range: ItemLimits.channel, tint: .blue)
+        IntSliderRow(label: "Cool white", value: $point.c, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 6500))
+        IntSliderRow(label: "Warm white", value: $point.w, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 2700))
     }
 }

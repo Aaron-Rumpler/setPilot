@@ -155,25 +155,44 @@ final class Model {
     /// Pushes aren't known to arrive: a read can't show what plays, so an inline scene stays
     /// unjudged (SceneTracker).
     var pushesUnseen: Bool { !live || !pushSeen }
-    /// The status line. Each setting of it that's news is an event VoiceOver says (statusEvent);
-    /// one for an action of the person's that sent nothing is set with say(_:).
-    var status = "" { didSet { noteStatus(status) } }
+    /// The status line. Each setting of it that's news is an event VoiceOver says (statusEvent).
+    /// Set here as answers come; elsewhere only through say(_:) (an action of the person's that
+    /// sent nothing), report(_:since:) (why a run didn't go) or setStatusQuietly(_:) (a moment's
+    /// progress, or clearing it), so each caller chooses whether it's news.
+    private(set) var status = "" { didSet { if !statusQuiet { noteStatus(status) } } }
+    @ObservationIgnored private var statusQuiet = false
     /// The status line's events, for VoiceOver (announcesStatus): each is the status, or the
-    /// mismatch (shown in its place) when one is set. A status set while an earlier mismatch is
-    /// still shown is said too: it's what's new.
+    /// mismatch (shown in its place) when one is set. A change started clears the mismatch, so
+    /// what's said is what's shown.
     private(set) var statusEvent = 0
+    /// Also counts the person's actions (a change started, Sync asked for, one that sent
+    /// nothing): the same line for a later one is news.
     @ObservationIgnored var statusAnnouncements = StatusAnnouncements()
-    /// Counts the person's actions (a change started, Sync asked for, one that sent nothing): the
-    /// same line for a later one is news.
-    @ObservationIgnored private var actions = 0
     private func noteStatus(_ line: String) {
-        if statusAnnouncements.set(line, action: actions) { statusEvent = statusAnnouncements.event }
+        if statusAnnouncements.set(line) { statusEvent = statusAnnouncements.event }
     }
     /// Says `line` for an action of the person's that sent nothing (a refusal, a note): news even
-    /// if it's the line already shown.
+    /// if it's the line already shown. It's shown, not an earlier change's mismatch.
     func say(_ line: String) {
-        actions += 1
+        statusAnnouncements.countAction()
+        mismatch = nil
         status = line
+    }
+    /// Where the count of the person's actions is: taken before a run, for report(_:since:).
+    var actionMark: Int { statusAnnouncements.actions }
+    /// Says why a run begun at `mark` (actionMark) didn't go. One refused before anything went is
+    /// news even if it's the line shown (as say); one whose change went has had its answer say it,
+    /// so the same line isn't said again.
+    func report(_ line: String, since mark: Int) {
+        if actionMark == mark { mismatch = nil } // as say: an earlier change's isn't what's shown
+        statusAnnouncements.countIfNothingSince(mark)
+        status = line
+    }
+    /// Shows `line` without saying it: a moment's progress ("Applying “Party”…"), or "" to clear it.
+    func setStatusQuietly(_ line: String) {
+        statusQuiet = true
+        status = line
+        statusQuiet = false
     }
     /// The system refused to let setPilot reach the local network (the permission is off): the
     /// apps show how to turn it on (LocalNetworkHelp).
@@ -262,7 +281,8 @@ final class Model {
     /// A change is going out: the one before, if still unsettled, is settled now (done if it was
     /// answered, its read-back being this one's now; otherwise not known to be done).
     private func startChange() {
-        actions += 1 // its outcome is news, even the same as the last one's
+        statusAnnouncements.countAction() // its outcome is news, even the same as the last one's
+        mismatch = nil // an earlier change's (shown in the status's place): this one's read-back says
         if ticket > 0, results[ticket] == nil {
             // Its scene answered but its speed not gone (or not answered): not known either.
             let speedOutstanding = delayedSpeed != nil || speedAwaited
@@ -853,6 +873,7 @@ final class Model {
         // Picking the bulb that's already connected changes nothing.
         if a == UserDefaults.standard.string(forKey: Self.addressKey), link == .connected,
            mac == nil || mac?.lowercased() == chosenMAC { return }
+        statusAnnouncements.countAction() // the person's: the same failure for this bulb is news
         // The same bulb again (to retry it, say): by its MAC, or its address if no MAC is given.
         let sameBulb = mac.map { $0.lowercased() == chosenMAC } ?? (a == UserDefaults.standard.string(forKey: Self.addressKey))
         if !sameBulb {
@@ -1276,7 +1297,7 @@ final class Model {
     /// Reads the state again. `quiet`: without saying "Synced" (a read the user didn't ask for,
     /// which shouldn't replace what the status says).
     func sync(quiet: Bool = false) {
-        if !quiet { actions += 1 } // asked for: its answer is news, even the same as the last
+        if !quiet { statusAnnouncements.countAction() } // asked for: its answer is news, even the same as the last
         // Not answering: Sync tries again now, on a fresh connection.
         if link == .unreachable, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty {
             if !quiet { status = "Trying again…" } // asked for: something to show it's trying
@@ -1617,9 +1638,16 @@ final class Model {
         case .flashes(let scene)?:
             note = "Any faster and “\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         }
-        status = note
-        speedNote = note // and once the speed that goes is answered (sendPilot)
+        speedNote = note // said by the caller: once the speed that goes is sent (sendPilot, keepNote), or now if none goes (noteHeldSpeed)
         return allowed
+    }
+
+    /// A slider's speed held back to where it already is, so nothing goes: says why (as the person
+    /// drags on, the same line for the same action isn't said again). Not while a send of the speed
+    /// is on its way, which says it once it's counted (sendPilot).
+    func noteHeldSpeed() {
+        guard let note = speedNote, !unsent.contains(.speed) else { return }
+        status = note
     }
 
     /// Coalesces slider drags into at most one setPilot per ~40 ms.

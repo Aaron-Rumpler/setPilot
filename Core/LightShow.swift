@@ -244,13 +244,15 @@ final class LightShowPlayer {
 
     /// How early cues are sent, in ms (negative: late). Remembered.
     var delay: Double = (UserDefaults.standard.object(forKey: LightShowPlayer.delayKey) as? Double)
-        .flatMap { $0.isFinite ? min(max($0, -500), 1500) : nil } ?? 200 {
+        .flatMap { $0.isFinite ? LightShowPlayer.delayRange.clamp($0) : nil } ?? 200 {
         didSet {
             UserDefaults.standard.set(delay, forKey: Self.delayKey)
             if !isPlaying { showPosition(at: time) } // the highlight and stage follow while paused
         }
     }
     static let delayKey = "lightShowDelay"
+    /// What the delay can be set to, in ms (the slider's range too).
+    static let delayRange: ClosedRange<Double> = -500...1500
     /// Off: play the show on screen only.
     var sendsToBulb = UserDefaults.standard.object(forKey: LightShowPlayer.sendKey) as? Bool ?? true {
         didSet {
@@ -817,14 +819,14 @@ final class LightShowPlayer {
     var brightness: Double {
         if light["state"] as? Bool == false { return 0 }
         let d = (light["dimming"] as? NSNumber)?.doubleValue ?? 100
-        return d.isFinite ? min(max(d, 0), 100) / 100 : 0
+        return d.isFinite ? ItemLimits.percent.asDouble.clamp(d) / 100 : 0
     }
 
     /// A colour channel from a show file, for showing: 0–255 (0 if missing or not finite), so
     /// adding two can't overflow.
     nonisolated static func channel(_ value: Any?) -> Int {
         guard let v = (value as? NSNumber)?.doubleValue, v.isFinite else { return 0 }
-        return Int(min(max(v, 0), 255))
+        return Int(ItemLimits.channel.asDouble.clamp(v))
     }
 
     nonisolated static func format(_ seconds: Double) -> String {

@@ -171,6 +171,11 @@ extension ClosedRange {
     func clamp(_ value: Bound) -> Bound { Swift.min(Swift.max(value, lowerBound), upperBound) }
 }
 
+extension ClosedRange where Bound == Int {
+    /// The same range in Doubles, for a slider.
+    var asDouble: ClosedRange<Double> { Double(lowerBound)...Double(upperBound) }
+}
+
 extension LightColour {
     /// The same, with its numbers kept to ItemLimits.
     var inRange: LightColour {
@@ -242,8 +247,9 @@ enum Flashing {
     /// Nil if it isn't a number.
     static func judgedSpeed(_ value: Any?) -> Int? {
         guard let d = (value as? NSNumber)?.doubleValue else { return nil }
-        guard d.isFinite, d >= 10, d == d.rounded() else { return 200 } // can't be judged: the fastest
-        return Int(min(d, 200))
+        let fastest = ItemLimits.speed.upperBound
+        guard d.isFinite, d >= Double(ItemLimits.speed.lowerBound), d == d.rounded() else { return fastest } // can't be judged: the fastest
+        return Int(min(d, Double(fastest)))
     }
 
     /// A scene whose steps differ and come round faster than 3 a second, played at `speed`
@@ -298,7 +304,7 @@ enum Flashing {
         guard steps.count >= 2, Set(steps.map(\.look)).count >= 2 else { return false }
         // More than 3 changes a second: a step shorter than 1/3 s as played, that is
         // shortest × 100 / speed < 1000 / 3 ms, compared without rounding the third.
-        let played = Double(min(max(speed, 10), 200))
+        let played = Double(ItemLimits.speed.clamp(speed))
         return steps.contains { $0.shortest(timing) * 300 < 1000 * played }
     }
 
@@ -506,7 +512,7 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         var elm: [Int] {
             let temperature = useTemp && !dark
             let channels = temperature || dark ? [0, 0, 0, 0, 0] : [r, g, b, w, c]
-            let level = dark ? 100 : min(max(self.level, 0), 100)
+            let level = dark ? 100 : ItemLimits.percent.clamp(self.level)
             return [temperature ? 1 : 0] + channels + [temperature ? temp : 0, level, max(hold, 0), max(fade, 0), jitterByte, 0, 0]
         }
 

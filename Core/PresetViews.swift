@@ -54,7 +54,7 @@ struct PresetGrid: View {
                                     // menu bar panel asks in the main window).
                                     guard let now = model.library.presets.first(where: { $0.id == preset.id }),
                                           model.unchanged(now, asked: preset, scene: scene) else {
-                                        model.status = "“\(preset.name)” was changed or deleted while being asked about; start it again"
+                                        model.say("“\(preset.name)” was changed or deleted while being asked about; start it again")
                                         return
                                     }
                                     model.apply(now)

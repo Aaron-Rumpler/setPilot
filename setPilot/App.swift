@@ -165,6 +165,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateDockIcon() } }
             }
         }
+        // Any window made key, the menu bar panel's too: it opens without making the app active,
+        // and its view's onAppear may run only the first time it's shown. A widget's or control's
+        // tap that did nothing since is said (once: it's taken).
+        centre.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Shared.model.takeWidgetRefusal() }
+        }
     }
 
     /// Handoff from another device: the menu bar item (always there) opens the window.
@@ -196,12 +202,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             for url in urls {
                 if let id = Self.widgetPreset(url) {
+                    let mark = Shared.model.actionMark
                     do {
                         try await openPreset(id)
                     } catch let error as WizIntentError {
-                        Shared.model.status = BulbReasons.statusLine(String(localized: error.localizedStringResource)) // (not a LocalizedError)
+                        Shared.model.report(BulbReasons.statusLine(String(localized: error.localizedStringResource)), since: mark) // (not a LocalizedError)
                     } catch {
-                        Shared.model.status = BulbReasons.statusLine(error.localizedDescription)
+                        Shared.model.report(BulbReasons.statusLine(error.localizedDescription), since: mark)
                     }
                 } else {
                     await URLCommands.handle(url, model: Shared.model)

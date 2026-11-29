@@ -1519,13 +1519,20 @@ final class CloudLibrary {
             Self.showQuestion()
             return
         }
-        // Whether it's only to view, read first so the question's right from the start (not
-        // read, offline say: asked as for one to change). Not if it's been joined, left or
-        // declined meanwhile, or another account signed in.
+        // Whether it's only to view, read first so the question's right from the start. Not if
+        // it's been joined, left or declined meanwhile, or another account signed in.
         let changes = accountChanges
         Task {
             let viewOnly = await onlyViews(household)
             guard accountChanges == changes, saved.pendingHousehold == household, saved.held == nil else { return }
+            // Not read (offline, say): not asked yet, as offering to add this device's items to
+            // one that refuses them would strand them. Asked once a fetch goes through (`due`),
+            // or from Settings' open question meanwhile.
+            guard let viewOnly else {
+                askedAbout = nil
+                due = true
+                return
+            }
             progress.pendingViewOnly = viewOnly
             progress.householdQuestion = question
             Self.showQuestion()
@@ -1533,12 +1540,21 @@ final class CloudLibrary {
     }
 
     /// Whether this account may only view household `zone`, as its share says: one accepted and
-    /// not joined, from an invitation made before they were for changing things. False if it
-    /// can't be read.
-    private func onlyViews(_ zone: SharedZone) async -> Bool {
+    /// not joined, from an invitation made before they were for changing things. False if there's
+    /// no share; nil if it couldn't be read (tried a few times, as the state is).
+    private func onlyViews(_ zone: SharedZone) async -> Bool? {
         let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: Self.zone(of: .household(zone)))
-        let share = (try? await container.sharedCloudDatabase.record(for: id)) as? CKShare
-        return share?.currentUserParticipant?.permission == .readOnly
+        for attempt in 0..<3 {
+            do {
+                let record = try await container.sharedCloudDatabase.record(for: id)
+                return (record as? CKShare)?.currentUserParticipant?.permission == .readOnly
+            } catch let error as CKError where Self.isMissing(error) {
+                return false
+            } catch {
+                if attempt < 2 { try? await Task.sleep(for: .seconds(1)) }
+            }
+        }
+        return nil
     }
 
     /// Asks about what's held here (Saved.held): to go to the library this device is in now,
@@ -1649,6 +1665,24 @@ final class CloudLibrary {
         guard seen.zones.contains(household), state.home != .household(household), saved.joining == nil else {
             _ = await settle(Seen(read: read, zones: seen.zones), changes: changes)
             return
+        }
+        // Adding: only to one this account may change, as its share says now (it may have been
+        // made view-only since the question, or not have been read then).
+        if addMine {
+            let viewOnly = await onlyViews(household)
+            guard accountChanges == changes else { return }
+            guard viewOnly == false else {
+                if viewOnly == nil {
+                    progress.notice = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
+                    askedAbout = nil
+                } else {
+                    // Asked again, as it is now: only replacing.
+                    progress.pendingViewOnly = true
+                    progress.householdQuestion = .noRecord
+                    Self.showQuestion()
+                }
+                return
+            }
         }
         let intent = JoinIntent(household: household, addMine: addMine, epoch: state.epoch)
         saved.joining = intent
@@ -3069,6 +3103,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
             Button("Not Now", role: .cancel) { progress.invitation = nil }
         } message: {
             Text("Presets, custom scenes, CCT scales, bulbs and signing keys are then shared with everyone in it, on all your devices."
+                 + " Replacing yours doesn't keep them."
                  + viewOnlyNote
                  + (progress.putOut ? " This also answers what to do about the household you're no longer in."
                     : progress.household != nil ? " You leave the household you're in now." : ""))
@@ -3151,9 +3186,9 @@ private struct HouseholdInvitationPrompt: ViewModifier {
             return "It was accepted, and joining it wasn't finished. You share your own library with a household, so you can't join another: decline it, or first stop sharing yours (Settings › Manage Household)."
         }
         if viewOnly {
-            return "It was accepted, and joining it wasn't finished. Join it now, replacing this device's presets, custom scenes, CCT scales, bulbs and signing keys with the household's, or decline it?" + Self.viewOnlyNote
+            return "It was accepted, and joining it wasn't finished. Join it now, replacing your presets, custom scenes, CCT scales, bulbs and signing keys on all your devices with the household's (yours aren't kept), or decline it?" + Self.viewOnlyNote
         }
-        return "It was accepted, and joining it wasn't finished. Join it now, adding this device's presets, custom scenes, CCT scales, bulbs and signing keys, or replacing them with the household's, or decline it?"
+        return "It was accepted, and joining it wasn't finished. Join it now, adding your presets, custom scenes, CCT scales, bulbs and signing keys to it, or replacing them on all your devices with the household's (yours aren't kept), or decline it?"
     }
 
     private func answer(_ metadata: CKShare.Metadata?, addMine: Bool) {

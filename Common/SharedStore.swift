@@ -80,6 +80,11 @@ enum SharedStore {
         defaults.set(["text": text, "at": date.timeIntervalSince1970], forKey: refusalKey)
     }
 
+    /// A later tap worked: an earlier one's reason is no longer what the light shows.
+    static func clearRefusal() {
+        defaults.removeObject(forKey: refusalKey)
+    }
+
     /// The reason noted, once, if it's recent enough to be about a tap the person remembers.
     static func takeRefusal(at now: Date = .now) -> String? {
         guard let noted = defaults.dictionary(forKey: refusalKey) else { return nil }

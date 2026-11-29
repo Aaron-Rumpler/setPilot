@@ -171,7 +171,7 @@ extension Model {
 
     /// The speed something with no speed of its own is judged at for flashing: the bulb's (at
     /// least as timed); not read yet (just launched, by a quick action say), the fastest.
-    var flashingSpeed: Int { isOn == nil ? 200 : max(100, Int(speed)) }
+    var flashingSpeed: Int { isOn == nil ? ItemLimits.speed.upperBound : max(100, Int(speed)) }
 
     /// Plays a custom scene that was asked about: only as it was then (not edited or deleted
     /// meanwhile; the Mac's menu bar panel asks in the main window, others stay usable).
@@ -218,9 +218,10 @@ extension Model {
                 }
                 // And again just before it goes: it may wait its turn, or for the bulb.
                 Task {
+                    let mark = actionMark
                     let run = await Scripting.run(.preset(preset.id.uuidString), confirmed: true,
                                                   askedAbout: .preset(preset, scene: scene), on: self)
-                    if let error = run.error { status = BulbReasons.statusLine(error.message) }
+                    if let error = run.error { report(BulbReasons.statusLine(error.message), since: mark) }
                 }
             }
         } else {

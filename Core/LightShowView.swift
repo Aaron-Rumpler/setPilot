@@ -230,7 +230,7 @@ private struct LightShowScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             transport
             HStack(spacing: 6) {
-                LiveSlider(label: "Bulb delay", range: -500...1500, unit: " ms",
+                LiveSlider(label: "Bulb delay", range: LightShowPlayer.delayRange, unit: " ms",
                            value: Binding(get: { player.delay }, set: { player.delay = $0.rounded() }))
                 #if os(macOS)
                 Text("ms").foregroundStyle(.secondary)

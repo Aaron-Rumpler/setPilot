@@ -39,7 +39,7 @@ enum QuickActions {
         case preset:
             guard let id = (item.userInfo?["id"] as? String).flatMap(UUID.init(uuidString:)) else { return }
             guard model.library.presets.contains(where: { $0.id == id }) else {
-                model.status = BulbReasons.statusLine(BulbReasons.presetGone)
+                model.say(BulbReasons.statusLine(BulbReasons.presetGone))
                 return
             }
             // Its time counts from the tap, not from the end of the wait below.
@@ -47,23 +47,24 @@ enum QuickActions {
             // The wait can take seconds: something to show it's on its way.
             let name = model.library.presets.first(where: { $0.id == id })?.name ?? ""
             let waiting = "Applying “\(name)”…"
-            model.status = waiting
+            model.setStatusQuietly(waiting)
             Task {
+                let mark = model.actionMark
                 // Whether to ask is judged once the light's been read (the app may have been in the
                 // background while the speed was changed elsewhere): otherwise one that flashes at
                 // the real speed would go unasked, and be refused.
                 // (Outside the runner's queue: a Shortcut or widget started during the wait goes
                 // first, and this lands after it. Rare, so accepted.)
                 if let error = await Scripting.readyToJudge(model) {
-                    model.status = BulbReasons.statusLine(error.message)
+                    model.report(BulbReasons.statusLine(error.message), since: mark)
                     return
                 }
                 guard let p = model.library.presets.first(where: { $0.id == id }) else {
-                    model.status = BulbReasons.statusLine(BulbReasons.presetGone)
+                    model.say(BulbReasons.statusLine(BulbReasons.presetGone))
                     return
                 }
                 if model.asksFirst(p) {
-                    if model.status == waiting { model.status = "" } // asked about instead
+                    if model.status == waiting { model.setStatusQuietly("") } // asked about instead
                     model.applyAsking(p)
                 } else {
                     run(.preset(id.uuidString), model, asked: tapped)
@@ -78,7 +79,10 @@ enum QuickActions {
     /// `asked`: when it was tapped (its time counts from then).
     private static func run(_ command: ScriptCommand, _ model: Model, asked: Date = .now) {
         Task {
-            if let error = await Scripting.run(command, asked: asked, on: model).error { model.status = BulbReasons.statusLine(error.message) }
+            let mark = model.actionMark
+            if let error = await Scripting.run(command, asked: asked, on: model).error {
+                model.report(BulbReasons.statusLine(error.message), since: mark)
+            }
         }
     }
 }

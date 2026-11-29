@@ -16,6 +16,7 @@ extension URLCommands {
         if url.isFileURL { IncomingItems.shared.take(file: url); return }
         if url.host()?.lowercased() == "import" { IncomingItems.shared.take(link: url); return }
         let result: ScriptResult
+        let mark = model.actionMark
         switch command(from: url) {
         case .success(let command):
             var r = await Scripting.run(command, fade: fade(from: url), on: model)
@@ -27,7 +28,7 @@ extension URLCommands {
         case .failure(let error): result = ScriptResult(state: nil, error: error)
         }
         // Without a callback, a failure shows as the status (there's nowhere else to say it).
-        if let error = result.error, callback(for: url, result: result) == nil { model.status = BulbReasons.statusLine(error.message) }
+        if let error = result.error, callback(for: url, result: result) == nil { model.report(BulbReasons.statusLine(error.message), since: mark) }
         guard let back = callback(for: url, result: result) else { return }
         #if os(macOS)
         NSWorkspace.shared.open(back)

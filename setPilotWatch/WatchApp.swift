@@ -347,7 +347,7 @@ struct CustomScenesView: View {
             // While one of these is playing: the two settings that apply to it.
             if let s, s.canControl, let id = s.customScene, link.scenes.contains(where: { $0.id == id }) {
                 Section("Playing") {
-                    ValueRow(label: "Speed", value: binding(s, \.speed, .speed), range: 10...200)
+                    ValueRow(label: "Speed", value: binding(s, \.speed, .speed), range: ItemLimits.speed.asDouble)
                     ValueRow(label: "Brightness", value: binding(s, \.dimming, .dimming), range: s.minDimming...100, unit: "%")
                 }
             }

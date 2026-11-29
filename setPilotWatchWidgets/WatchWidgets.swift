@@ -197,7 +197,7 @@ struct StatusView: View {
         let status = statusText(s, at: entry.date)
         switch family {
         case .accessoryCircular:
-            Gauge(value: on ? (s?.dimming ?? 0) : 0, in: 0...100) { Image(systemName: symbol) }
+            Gauge(value: on ? (s?.dimming ?? 0) : 0, in: ItemLimits.percent.asDouble) { Image(systemName: symbol) }
                 .gaugeStyle(.accessoryCircularCapacity)
                 .accessibilityLabel(status) // not a gauge at 0 when it's off
         case .accessoryCorner:
@@ -214,7 +214,7 @@ struct StatusView: View {
                     .lineLimit(1)
                 Text(status).lineLimit(1)
                 if on, let s {
-                    Gauge(value: s.dimming, in: 0...100) { EmptyView() }
+                    Gauge(value: s.dimming, in: ItemLimits.percent.asDouble) { EmptyView() }
                         .gaugeStyle(.accessoryLinearCapacity)
                 }
             }

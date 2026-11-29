@@ -9,7 +9,10 @@ extension Model {
             set: {
                 var v = $0.rounded()
                 if kp == \.speed { v = self.allowedSpeed(v) } // (not to a speed that makes a playing scene flash)
-                guard v != self[keyPath: kp] else { return } // continuous sliders move in fractions
+                guard v != self[keyPath: kp] else { // continuous sliders move in fractions
+                    if kp == \.speed { self.noteHeldSpeed() } // held where it is: why, as nothing goes
+                    return
+                }
                 self.noteUndoPoint() // before the change: how it was
                 self[keyPath: kp] = v
                 self.changed(field)

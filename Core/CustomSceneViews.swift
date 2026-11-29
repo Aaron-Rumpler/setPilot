@@ -128,7 +128,7 @@ struct CustomSceneEditor: View {
             Section {
                 StepEditor(step: stepBinding(binding, id),
                            kelvinRange: Int(model.tempRange.lowerBound)...Int(model.tempRange.upperBound),
-                           levelRange: 0...100,
+                           levelRange: ItemLimits.percent,
                            ownTiming: binding.wrappedValue.timing == .steps)
                     .disabled(locked)
                     .id(id)
@@ -333,7 +333,7 @@ struct StepEditor: View {
     var kelvinRange = 2200...6500
     /// The step's level: 0–100. It scales the channels before the bulb's dimming, so the bulb's
     /// minimum dimming doesn't apply to it.
-    var levelRange = 0...100
+    var levelRange = ItemLimits.percent
     /// The scene uses each step's hold and fade (not one of the bulb's fixed timings).
     var ownTiming = true
 
@@ -362,11 +362,11 @@ struct StepEditor: View {
             IntSliderRow(label: "Temperature", value: $step.temp, range: kelvinRange, kelvin: true,
                          tint: ColourTemperature.color(kelvin: Double(step.temp)))
         } else {
-            IntSliderRow(label: "Red", value: $step.r, range: 0...255, tint: .red)
-            IntSliderRow(label: "Green", value: $step.g, range: 0...255, tint: .green)
-            IntSliderRow(label: "Blue", value: $step.b, range: 0...255, tint: .blue)
-            IntSliderRow(label: "Cool white", value: $step.c, range: 0...255, tint: ColourTemperature.color(kelvin: 6500))
-            IntSliderRow(label: "Warm white", value: $step.w, range: 0...255, tint: ColourTemperature.color(kelvin: 2700))
+            IntSliderRow(label: "Red", value: $step.r, range: ItemLimits.channel, tint: .red)
+            IntSliderRow(label: "Green", value: $step.g, range: ItemLimits.channel, tint: .green)
+            IntSliderRow(label: "Blue", value: $step.b, range: ItemLimits.channel, tint: .blue)
+            IntSliderRow(label: "Cool white", value: $step.c, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 6500))
+            IntSliderRow(label: "Warm white", value: $step.w, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 2700))
         }
         if !step.dark {
             IntSliderRow(label: "Level", value: $step.level, range: levelRange, unit: "%")

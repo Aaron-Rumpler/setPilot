@@ -165,6 +165,12 @@ final class StatusLineTests: XCTestCase {
         XCTAssertNil(BulbReasons.announcement(""))
         XCTAssertNil(BulbReasons.announcement("Syncing…"))
         XCTAssertNil(BulbReasons.announcement("Looking for “Desk” on the network…"))
+        // A MAC's colons, and a name's, don't make a moment's progress a problem.
+        XCTAssertNil(BulbReasons.announcement("Looking for a8:bb:50:12:34:56 on the network…"))
+        XCTAssertNil(BulbReasons.announcement("Applying “Movie: dim; low”…"))
+        XCTAssertTrue(BulbReasons.progress("Applying “Movie: dim”…"))
+        XCTAssertFalse(BulbReasons.progress("Couldn't find a8:bb:50:12:34:56 on the network; trying again…"))
+        XCTAssertFalse(BulbReasons.progress("The bulb isn't answering: trying again…"))
         XCTAssertNil(BulbReasons.announcement("setPilot ok"))
         XCTAssertNil(BulbReasons.announcement("Bulb confirmed"))
         XCTAssertEqual(BulbReasons.announcement("The bulb isn't answering; trying again…"), "The bulb isn't answering; trying again…")
@@ -225,6 +231,33 @@ final class StatusLineTests: XCTestCase {
         XCTAssertFalse(a.set("Trying again…", action: 1))
         XCTAssertTrue(a.set(lost, action: 1))
         XCTAssertEqual(a.announcement(since: 0), lost)
+    }
+
+    func testAnnouncementActions() {
+        // The source counts the person's actions; a line is set for the latest.
+        let refused = "“Party” flashes quickly"
+        var a = StatusAnnouncements()
+        a.countAction()
+        XCTAssertTrue(a.set(refused))
+        XCTAssertFalse(a.set(refused))
+        // A run refused before anything went (nothing counted since it began): the same line is
+        // news, as said for a tap that sent nothing.
+        var mark = a.actions
+        a.countIfNothingSince(mark)
+        XCTAssertEqual(a.actions, mark + 1)
+        XCTAssertTrue(a.set(refused))
+        XCTAssertEqual(a.announcement(since: 0), refused)
+        // A run whose change went (counted, and its answer set the line): reporting the same line
+        // after it isn't said again.
+        let failed = "The bulb didn't answer"
+        mark = a.actions
+        a.countAction() // the change started
+        XCTAssertTrue(a.set(failed)) // its answer
+        XCTAssertEqual(a.announcement(since: 0), failed)
+        a.countIfNothingSince(mark)
+        XCTAssertEqual(a.actions, mark + 1)
+        XCTAssertFalse(a.set(failed))
+        XCTAssertNil(a.announcement(since: 0))
     }
 
     func testAnnouncementOnOpening() {

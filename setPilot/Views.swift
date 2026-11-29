@@ -322,15 +322,15 @@ struct LightControls: View {
     @ViewBuilder private var liveControls: some View {
             switch model.mode {
             case .rgbcw:
-                ChannelSlider(label: "Red", tint: .red, range: 0...255, value: model.binding(\.r))
-                ChannelSlider(label: "Green", tint: .green, range: 0...255, value: model.binding(\.g))
-                ChannelSlider(label: "Blue", tint: .blue, range: 0...255, value: model.binding(\.b))
+                ChannelSlider(label: "Red", tint: .red, range: ItemLimits.channel.asDouble, value: model.binding(\.r))
+                ChannelSlider(label: "Green", tint: .green, range: ItemLimits.channel.asDouble, value: model.binding(\.g))
+                ChannelSlider(label: "Blue", tint: .blue, range: ItemLimits.channel.asDouble, value: model.binding(\.b))
                 // The white channels in the colours of their LEDs (as on the Kelvin track)
                 ChannelSlider(label: "Cool white", tint: Color(nsColor: ColourTemperature.colour(kelvin: 6500)),
-                              range: 0...255, value: model.binding(\.c))
+                              range: ItemLimits.channel.asDouble, value: model.binding(\.c))
                     .id(adaptingWhite)
                 ChannelSlider(label: "Warm white", tint: Color(nsColor: ColourTemperature.colour(kelvin: 2700)),
-                              range: 0...255, value: model.binding(\.w))
+                              range: ItemLimits.channel.asDouble, value: model.binding(\.w))
                     .id(adaptingWhite)
             case .temp, .custom:
                 HStack(spacing: 8) {
@@ -371,7 +371,7 @@ struct LightControls: View {
                     .help("Edit custom scenes")
                     Spacer()
                 }
-                ChannelSlider(label: "Speed", range: 10...200, value: model.binding(\.speed))
+                ChannelSlider(label: "Speed", range: ItemLimits.speed.asDouble, value: model.binding(\.speed))
             }
             ChannelSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
             ControlsFadeRow(model: model)

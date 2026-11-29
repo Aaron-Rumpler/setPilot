@@ -92,5 +92,9 @@ final class WidgetRefusalTests: XCTestCase {
         SharedStore.noteRefusal("“Party” flashes quickly.", at: at)
         XCTAssertNil(SharedStore.takeRefusal(at: at.addingTimeInterval(601)))
         XCTAssertNil(SharedStore.takeRefusal(at: at), "and it's gone")
+        // A later tap that worked: the earlier one's reason isn't said.
+        SharedStore.noteRefusal("The bulb isn't answering.", at: at)
+        SharedStore.clearRefusal()
+        XCTAssertNil(SharedStore.takeRefusal(at: at.addingTimeInterval(5)))
     }
 }

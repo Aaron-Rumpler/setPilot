@@ -242,7 +242,7 @@ enum Scripting {
             }
             try send(LightChange(colour: colour, power: power), fade, model)
         case .speed(let speed):
-            guard (10...200).contains(speed) else { throw bad("Speed is 10–200.") }
+            guard ItemLimits.speed.contains(speed) else { throw bad(speedRange) }
             guard fade == nil else { throw bad("A speed change can't have a fade.") }
             guard model.mode == .scene else { throw bad("The bulb isn't on a scene.") }
             // As for `set --speed`: a scene that can't be sent (or judged) can't have a speed either.
@@ -291,6 +291,8 @@ enum Scripting {
     }
 
     private static func bad(_ message: String) -> ScriptError { ScriptError(code: .badArguments, message: message) }
+    /// What a speed out of range is told (ItemLimits.speed).
+    private static let speedRange = "Speed is \(ItemLimits.speed.lowerBound)–\(ItemLimits.speed.upperBound)."
 
     /// The scene playing can have its speed changed from here: one that can be sent, or the
     /// custom scene it's known to be. One that isn't known can go no faster while asking (slower
@@ -315,7 +317,7 @@ enum Scripting {
     private static func rgbcw(_ values: [Int]) throws -> LightColour {
         guard (3...5).contains(values.count) else { throw bad("A colour is r, g, b, and optionally c and w.") }
         let v = values + Array(repeating: 0, count: 5 - values.count)
-        guard v.allSatisfy({ (0...255).contains($0) }) else { throw bad("Each channel is 0–255.") }
+        guard v.allSatisfy({ ItemLimits.channel.contains($0) }) else { throw bad("Each channel is \(ItemLimits.channel.lowerBound)–\(ItemLimits.channel.upperBound).") }
         guard v.contains(where: { $0 > 0 }) else { throw bad("At least one channel has to be above 0 (the bulb refuses all zeros).") }
         return .rgbcw(r: v[0], g: v[1], b: v[2], c: v[3], w: v[4])
     }
@@ -327,7 +329,7 @@ enum Scripting {
         guard let scene = find(query, in: builtIn, name: { $0.name }, id: { String($0.id) }) ?? storedScene(query) else {
             throw ScriptError(code: .notFound, message: "No scene called “\(query)” (built in, or stored on the bulb).")
         }
-        if let speed, !(10...200).contains(speed) { throw bad("Speed is 10–200.") }
+        if let speed, !ItemLimits.speed.contains(speed) { throw bad(speedRange) }
         return .scene(id: scene.id, speed: speed)
     }
 
@@ -336,7 +338,7 @@ enum Scripting {
             if UUID(uuidString: query) != nil { throw ScriptError(code: .notFound, message: BulbReasons.sceneGone) }
             throw ScriptError(code: .notFound, message: "No custom scene called “\(query)”.")
         }
-        if let speed, !(10...200).contains(speed) { throw bad("Speed is 10–200.") }
+        if let speed, !ItemLimits.speed.contains(speed) { throw bad(speedRange) }
         return .custom(scene.id, speed: speed)
     }
 
@@ -352,7 +354,7 @@ enum Scripting {
         var speedOnly: Int?
         if colour == nil, let speed = c.speed {
             // The scene it's on, at that speed (as `speed` checks it).
-            guard (10...200).contains(speed) else { throw bad("Speed is 10–200.") }
+            guard ItemLimits.speed.contains(speed) else { throw bad(speedRange) }
             guard model.mode == .scene else { throw bad("The bulb isn't on a scene.") }
             try speedSendable(model, speed: speed)
             speedOnly = speed
@@ -378,15 +380,15 @@ enum Scripting {
         switch command {
         case .set(let c):
             if let error = shapeError(c) { return error }
-            if let s = c.speed, !(10...200).contains(s) { return bad("Speed is 10–200.") }
+            if let s = c.speed, !ItemLimits.speed.contains(s) { return bad(speedRange) }
             if let b = c.brightness, !(1...100).contains(b) { return bad("Brightness is 1–100.") }
             let speedOnly = c.speed != nil && c.rgbcw == nil && c.temp == nil && c.scene == nil && c.customScene == nil
             if fade != nil, speedOnly, c.brightness == nil, c.power == nil { return bad("A speed change can't have a fade.") }
             return nil
         case .scene(_, let speed?, _):
-            return (10...200).contains(speed) ? nil : bad("Speed is 10–200.")
+            return ItemLimits.speed.contains(speed) ? nil : bad(speedRange)
         case .speed(let speed):
-            guard (10...200).contains(speed) else { return bad("Speed is 10–200.") }
+            guard ItemLimits.speed.contains(speed) else { return bad(speedRange) }
             return fade == nil ? nil : bad("A speed change can't have a fade.")
         default:
             return nil
