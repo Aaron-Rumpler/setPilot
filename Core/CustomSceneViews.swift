@@ -63,7 +63,9 @@ struct CustomSceneEditor: View {
                             Label(Flashing.unknownWarning, systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
                         } else if warnsFlashing, Flashing.flashes(played) {
-                            Label(Flashing.warning, systemImage: "exclamationmark.triangle.fill")
+                            // By its modifier alone (not its steps): expected, not tested.
+                            Label(!played.canBeJudged && played.knownFast(atSpeed: 100) ? Flashing.expectedWarning : Flashing.warning,
+                                  systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
                         } else if warnsFlashing, Flashing.flashes(played, speed: 200) {
                             // As timed it doesn't; played faster (a speed over 100) it can.
@@ -478,8 +480,8 @@ struct StepEditor: View {
                                       "Fade", "Variation", "Unused", "Zone Span"]
     /// What the less obvious ones do (as firmware 1.39 plays them).
     private static let numberAbout: [Int: String] = [
-        0: "0 for a colour step, anything else for a temperature step.",
-        10: "Packed bits: how often the step's hold and fade vary at random, and by how much each may (see docs/UDP-API.md).",
+        0: "0 for a colour step, 1 for a temperature step, as setPilot sends them. Other values may be taken either way, by firmware.",
+        10: "The step's Random Variation, packed into one number: how often its hold and fade vary at random, and by how much each may.",
         11: "Not read by the light.",
         12: "With modifier 0 or 100 on a multi-zone light: how many zones this step covers (0 counts as 1). Nothing else reads it.",
     ]
@@ -709,7 +711,8 @@ struct RawNumberField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(label, text: $text)
+        // (Its prompt short: the label, read by VoiceOver, is too long to show in the field.)
+        TextField(label, text: $text, prompt: Text("Number"))
             .focused($focused)
             .labelsHidden()
             .multilineTextAlignment(.trailing)

@@ -45,12 +45,12 @@ enum BulbAPI {
 
     static let all: [Method] = [
         // Reads: the light and identity
-        Method(name: "getPilot", kind: .read, summary: "The current light: state, colour or temperature or scene, dimming, speed, effect. On a light of several parts, devices is a part's number (0 the first, not a mask) and reads that part; the reply gives it back as a mask. Without it, the first part.",
+        Method(name: "getPilot", kind: .read, summary: "The current light: state, colour or temperature or scene, dimming, speed, effect. On a light of several parts, devices is a part's number (0 the first, not a mask) and reads that part; the reply gives it back as a mask. Without it, the first part (firmware 1.39; untested here).",
                advancedTemplate: #"{"devices": 0}"#),
         Method(name: "getDevInfo", kind: .read, summary: "Device MACs, module and flash."),
         Method(name: "getSystemConfig", kind: .read, summary: "Identity: MAC, module, firmware, home and room IDs, region."),
         // Configuration
-        Method(name: "getModelConfig", kind: .read, summary: "Hardware and colour configuration: CCT range, renderFactor, channel currents, PWM resolution. On a multi-zone light: devTotal (separately addressable parts), headTotal (lights), swHead and numHeads (how they're split into zones), hasGradient (whether it blends colours), lightType. devices (a mask) reads the lowest part's.",
+        Method(name: "getModelConfig", kind: .read, summary: "Hardware and colour configuration: CCT range, renderFactor, channel currents, PWM resolution. On a multi-zone light: devTotal (separately addressable parts), headTotal (lights), swHead and numHeads (how they're split into zones), hasGradient (whether it blends colours), lightType. devices (a mask) reads the lowest part's (firmware 1.39; untested here).",
                advancedTemplate: #"{"devices": 1}"#),
         Method(name: "getUserConfig", kind: .read, summary: "User settings: fadeIn and fadeOut, default dimming, power-on behaviour, dim-to-warm points."),
         Method(name: "getCctTable", kind: .read, summary: "A custom CCT table, if one is set (only the cloud can set one)."),
@@ -80,7 +80,7 @@ enum BulbAPI {
                summary: "Registers a controller for syncPilot pushes to its port 38900 (register: true), or just asks for the MAC (register: false). setPilot registers every 20 s.",
                template: #"{"phoneIp": "1.2.3.4", "phoneMac": "AAAAAAAAAAAA", "register": false}"#),
         Method(name: "pulse", kind: .action,
-               summary: "Identify blink: a brightness change (delta) for duration ms, then back. Keys medium confidence: delta, duration, cct, state. devices (a mask, below 256) blinks only those parts of a light of several.",
+               summary: "Identify blink: a brightness change (delta) for duration ms, then back. Keys medium confidence: delta, duration, cct, state. devices (a mask, below 256) blinks only those parts of a light of several (firmware 1.39; untested here).",
                template: #"{"delta": -50, "duration": 600}"#,
                advancedTemplate: #"{"delta": -50, "duration": 600, "devices": 1}"#),
         Method(name: "syncBroadcastPilot", kind: .action, summary: "Applies a broadcast pilot (group sync)."),
@@ -95,15 +95,15 @@ enum BulbAPI {
 
         // Writes
         Method(name: "setPilot", kind: .write,
-               summary: "Sets the light: r g b c w (0–255), temp (1000–12000, clamped to the CCT range), sceneId, speed (only takes when sent alone), dimming, dimDelta, state, trans (fade ms), ratio (dual-head fittings, per pywizlight; untested here), devices (a mask of the parts of a light of several), and elm with a sceneId ≥ 266. Without state it switches the bulb on.",
+               summary: "Sets the light: r g b c w (0–255), temp (1000–12000, clamped to the CCT range), sceneId, speed (only takes when sent alone), dimming, dimDelta, state, trans (fade ms), ratio (dual-head fittings, per pywizlight; untested here), devices (a mask of the parts of a light of several; firmware 1.39, untested here), and elm with a sceneId ≥ 266. Without state it switches the bulb on.",
                template: #"{"temp": 2700, "dimming": 50}"#),
-        Method(name: "setState", kind: .write, summary: "Switches on or off, and nothing else (no fade: setPilot with state takes trans). Every part of a light of several: it takes no devices.",
+        Method(name: "setState", kind: .write, summary: "Switches on or off, and nothing else (no fade: setPilot with state takes trans). Every part of a light of several: it takes no devices (firmware 1.39; untested here).",
                template: #"{"state": true}"#),
         Method(name: "setEffect", kind: .write,
-               summary: "Effects and sync modes: pulse (pulse, duration, pulseCount, stepOff, preview), autobrightness (no sensor on this bulb), ambienceSync, musicSync, sportsSync. Shared keys: devices (a mask of a light's parts; only its lowest 8 bits count), type, state.",
+               summary: "Effects and sync modes: pulse (pulse, duration, pulseCount, stepOff, preview), autobrightness (no sensor on this bulb), ambienceSync, musicSync, sportsSync. Shared keys: devices (a mask of a light's parts; only its lowest 8 bits count; firmware 1.39, untested here), type, state.",
                advancedTemplate: #"{"devices": 1}"#),
         Method(name: "setExtendedLightMode", kind: .write,
-               summary: "Stores a scene in a permanent slot: id 1–20 (slot), elmId (the sceneId it plays as, ≥ 256), elm {modifier, support 17, steps of 13 numbers}, or delete: true. Firmware 1.39 is reported to need confTs (a number) as well to store one, and to do nothing if elmId and confTs are both what the slot has already: change confTs to store it again (untested here; the template has confTs only while advanced light options are on).",
+               summary: "Stores a scene in a permanent slot: id 1–20 (slot), elmId (the sceneId it plays as, ≥ 256), elm {modifier, support 17, steps of 13 numbers}, or delete: true. Firmware 1.39 is reported to need confTs (a number) as well to store one, and to do nothing if elmId and confTs are both what the slot has already: change confTs to store it again (untested here; the template has confTs only while \(AdvancedLight.settingName) is on).",
                template: #"{"id": 20, "elmId": 266, "elm": {"modifier": 1, "support": 17, "steps": [[0, 255, 60, 0, 0, 0, 0, 100, 2000, 2000, 0, 0, 0], [0, 0, 40, 255, 0, 0, 0, 100, 2000, 2000, 0, 0, 0]]}}"#,
                advancedTemplate: #"{"id": 20, "elmId": 266, "confTs": 1, "elm": {"modifier": 1, "support": 17, "steps": [[0, 255, 60, 0, 0, 0, 0, 100, 2000, 2000, 0, 0, 0], [0, 0, 40, 255, 0, 0, 0, 100, 2000, 2000, 0, 0, 0]]}}"#,
                caution: "Writes one of the bulb's stored scene slots, which may hold one of the WiZ app's custom scenes."),

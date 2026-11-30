@@ -143,6 +143,7 @@ struct DevicesOverrideRow: View {
                 if let chosen = model.devicesOverride {
                     note(unread(chosen))
                     Button("Send to Every Part") { model.chooseParts(nil) }
+                        .buttonStyle(.borderless) // (in a Form row, only the button: not the note above it)
                 } else {
                     note("setPilot couldn't read how the light is laid out (getModelConfig), so its changes go to all of it. Opening Device Info reads it again.")
                 }
@@ -152,7 +153,7 @@ struct DevicesOverrideRow: View {
                 ForEach(0..<parts, id: \.self) { part in
                     Toggle("Part \(part + 1)", isOn: chosen(part)).tickBox()
                 }
-                note("This light has \(parts) separately addressable parts. Ticked, setPilot's own changes (from the controls, scenes, presets, light shows and the watch; not the console's, nor those of widgets and Control Center, which go to every part) go only to those, until setPilot quits, another bulb is chosen or \(AdvancedLight.settingName) is turned off; none ticked, every part changes. The controls show the first part ticked. Once a change goes to only some parts, setPilot can't tell which custom scene each one plays, so it holds back a faster speed until a scene is started on all of them. If one part refuses a change, only the last part's answer comes back, so the refusal may not be said.")
+                note("This light has \(parts) separately addressable parts. Ticked, setPilot's own changes (\(Self.followers)) go only to those, until setPilot quits, another bulb is chosen or \(AdvancedLight.settingName) is turned off; none ticked, every part changes. The controls show the first part ticked. While the parts may be playing different scenes or speeds (a change went to only some, or their updates differ), setPilot takes any speed as faster for one of them, so it holds back more, until a change of its own to every part is read back as sent, or every part is heard to agree. If one part refuses a change, only the last part's answer is reported to come back, so the refusal may not be said.")
             case .zonesByScene(let zones)?:
                 note("This light is one part with \(zones) zones. As firmware 1.39 is reported to behave (untested here), every change colours them all alike, and only a custom scene laid along the light colours them apart.")
                 if model.layout?.blends == false {
@@ -163,6 +164,13 @@ struct DevicesOverrideRow: View {
             }
         }
     }
+
+    /// Where setPilot's own changes come from, which follow the parts ticked, and those that don't.
+    #if os(macOS)
+    private static let followers = "from the controls, scenes, presets, light shows, Shortcuts, links, AppleScript and the command line; not the console's, nor those of widgets and Control Center, which go to every part"
+    #else
+    private static let followers = "from the controls, scenes, presets, light shows, widgets, Control Center, Shortcuts, Siri, links and the watch; not the console's"
+    #endif
 
     /// While the layout isn't known, with parts still ticked (`chosen`, a mask) from before.
     private func unread(_ chosen: Int) -> String {

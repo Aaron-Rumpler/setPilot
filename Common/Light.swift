@@ -297,6 +297,31 @@ enum AdvancedLight {
         guard let devices = params["devices"] else { return part == 0 }
         return (devices as? NSNumber)?.doubleValue == Double(1 << part)
     }
+
+    /// The part a push (syncPilot), or getPilot's answer, is about, by its number (as `push`
+    /// tells it): its `devices` bit, or the first part without one. Nil for a `devices` that
+    /// isn't one part's bit: it can't be told.
+    static func part(of params: [String: Any]) -> Int? {
+        guard let devices = params["devices"] else { return 0 }
+        return (0..<8).first { (devices as? NSNumber)?.doubleValue == Double(1 << $0) }
+    }
+
+    /// Whether a console message's `devices` (any found in it, at any depth: a broadcast's may be
+    /// nested) picks only some of a light of `parts` (nil if not known), or can't be told to
+    /// pick every one (not a whole number in 1–255, say). None: every part.
+    static func somePartsIn(_ value: Any?, of parts: Int?) -> Bool {
+        if let dict = value as? [String: Any] {
+            return dict.contains { k, v in
+                if k == "devices" {
+                    guard let d = (v as? NSNumber)?.doubleValue, d == d.rounded(), d >= 1, d <= 255 else { return true }
+                    return someParts(Int(d), of: parts)
+                }
+                return somePartsIn(v, of: parts)
+            }
+        }
+        if let list = value as? [Any] { return list.contains { somePartsIn($0, of: parts) } }
+        return false
+    }
 }
 
 /// How a light is laid out, from its getModelConfig (as firmware 1.39 reports it; untested on a
@@ -427,7 +452,7 @@ enum ElmField: String, CaseIterable, Hashable, Sendable {
         case .rand:
             "Accepted, but nothing is known to use it."
         case .support:
-            "The light types the scene is for. It must include the light's own (1 for a colour light; setPilot sends 17), or the light doesn't play it."
+            "The kinds of light the scene is for, as bits. It must include the bit for the kind of light: 1 for any colour light, a multi-zone colour string included, whatever type it reports (setPilot sends 17). Without it, the light doesn't play the scene."
         case .initStep:
             "The step it starts on, from 0."
         }
@@ -443,6 +468,8 @@ enum Flashing {
     /// The question before playing one (FlashingGuard).
     static let askKey = "askFlashing"
     static let warning = "This flashes quickly (more than 3 times a second). Take care if you, or anyone who'll see it, is sensitive to flashing light."
+    /// For a scene taken to flash by its modifier alone (`knownFast`), not by its steps.
+    static let expectedWarning = "A multi-zone light is expected to play this more than 3 times a second (not tested here). Take care if you, or anyone who'll see it, is sensitive to flashing light."
     /// For what can't be judged (one of the bulb's stored scenes, say): it may flash.
     static let unknownWarning = "setPilot can't tell how fast this changes the light: it may flash quickly. Take care if you, or anyone who'll see it, is sensitive to flashing light."
     static let fasterWarning = "Played at a speed over 100, this can flash quickly (more than 3 times a second). Take care if you, or anyone who'll see it, is sensitive to flashing light."
@@ -502,10 +529,10 @@ enum Flashing {
 
     /// Modifiers a multi-zone light (firmware 1.39) is expected to play fast whatever the steps
     /// say (not tested on a light), each with the fastest speed at which it's expected to change
-    /// the light less than 3 times a second, on a light of 8 zones: 101 scrolls, 104 runs comets,
-    /// 106 grows from the centre and fades, 107 the same with a pulse. Faster than that, 3 times
-    /// a second or more (on the side of flashing).
-    static let fastAbove: [Int: Int] = [101: 43, 104: 15, 106: 89, 107: 44]
+    /// the light less than 3 times a second, on a light of 8 zones: 101 scrolls, 102 twinkles,
+    /// 104 runs comets, 106 grows from the centre and fades, 107 the same with a pulse. Faster
+    /// than that, 3 times a second or more (on the side of flashing).
+    static let fastAbove: [Int: Int] = [101: 43, 102: 134, 104: 15, 106: 89, 107: 44]
 
     /// `fastAbove` in words: "101 at a speed over 43, 104 over 15, …".
     static var fastSpeeds: String {
@@ -594,7 +621,7 @@ enum Flashing {
     static func questionMessage(unknown: Bool = false) -> String {
         unknown
             ? "setPilot can't tell how fast it changes the light (a scene stored on the bulb, say). Take care if you, or anyone who'll see it, is sensitive to flashing light."
-            : "It changes the light more than 3 times a second. Take care if you, or anyone who'll see it, is sensitive to flashing light."
+            : "It's expected to change the light more than 3 times a second. Take care if you, or anyone who'll see it, is sensitive to flashing light."
     }
 
     /// Whether a confirmation's error is the person cancelling it (or the action being stopped),

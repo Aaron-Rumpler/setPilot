@@ -115,7 +115,7 @@ The other keys of `elm`:
 | Key | Meaning |
 |---|---|
 | `modifier` | Required, below 108 (or the scene is rejected; send 0–107: a negative number isn't rejected, but doesn't mean anything useful). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing; 100 and above play as 1. A multi-zone light uses more of them: see Multi-zone lights |
-| `support` | A bit mask of the light types the scene is for. It must include the light's own type (1 for a colour light, so odd numbers do; 17 works), or the light doesn't play the scene, without saying so |
+| `support` | A bit mask of the kinds of light the scene is for. It must include the bit for the kind of light: 1 for any colour light, a multi-zone colour string included, whatever its `lightType` (so odd numbers do; 17 works). Without it the light doesn't play the scene, and doesn't say so |
 | `initStep` | The step to start on, from 0 (the default) to one less than the number of steps |
 | `gradient`, `gradientStatic`, `direction`, `rand` | Accepted (`direction` must be 0 or 1; `gradient` defaults to true, `gradientStatic` to false, the others to 0) but have no effect on this bulb. For what the first three do on a multi-zone light, see Multi-zone lights; nothing is known to use `rand` |
 
@@ -123,7 +123,7 @@ Each step:
 
 | # | Meaning |
 |---|---|
-| 0 | mode: 0 colour, anything else temperature |
+| 0 | mode: 0 colour, 1 temperature (as setPilot sends it; other values may be taken either way, by firmware) |
 | 1–5 | red, green, blue, **warm**, **cool** (0–255; colour steps) |
 | 6 | kelvin (temperature steps) |
 | 7 | level, 0–100 % (see below) |
@@ -230,8 +230,9 @@ may not start it again. (`speed` is 0 or 10–200 on this firmware.)
 expected to change the light about 19 times a second, 107 about 7, 101 about 4.5 and 106 about 3.
 A higher speed makes them faster and a lower one slower: 104 is about 3 times a second or more
 above speed 15, 107 above 44, 106 above 89, and 101 above 43, rising to about 50 times a second at
-200. A light with more zones may be faster. 102 twinkles about twice a second whatever
-the steps say, and can briefly be faster; 103 and 105 follow the steps' own hold and fade. For a
+200. A light with more zones may be faster. 102 twinkles whatever the steps say: about twice a
+second at speed 100, about 3 times a second or more above speed 134 and about 4.4 at 200, and its
+random variation can briefly make it faster; 103 and 105 follow the steps' own hold and fade. For a
 calm result, use 0 or 100, or 105 with long steps.
 
 ## Live updates

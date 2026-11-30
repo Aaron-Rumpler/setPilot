@@ -152,17 +152,23 @@ trademark of Signify.
   several zones plays them as a light of one part does). `gradient`
   blends the moving ones' colours and `gradientStatic` softens the fixed layout's joins (only on a
   light that blends), `direction` 1 reverses them, `rand` does nothing known, and a step's last
-  number is how many zones it covers, only with 0 or 100. `support` must include the light's
-  type (1 for a colour light), or the scene doesn't play. A custom scene's speed is also sent with
-  it (not from widgets or Control Center, which send no speed): at speed 0 such a light plays every
-  scene from a random step, whatever its modifier. The Device panel says how the light
-  is laid out: for one with several separately addressable parts, a box for each, kept until
-  setPilot quits, sends setPilot's own changes to only those parts, and the controls follow the
-  first one ticked (once a change goes to only some parts, a faster speed for a custom scene is
-  held back until one is started on all of them); one of a single part is reported to colour its
-  zones apart only with a custom scene laid along it. They're sent only while the option's on;
-  off, everything sends what it always has. Either way, a light's updates about a part other than
-  the one the controls follow don't move them (with the option off, that's the first part).
+  number is how many zones it covers, only with 0 or 100. `support` must include the bit for the
+  kind of light (1 for any colour light, a multi-zone string included), or the scene doesn't play. A custom scene's speed is also sent with
+  it (not from the Mac's widgets or Control Center, which send no speed): at speed 0 such a light plays every
+  scene from a random step, whatever its modifier. The Device panel (Settings › Device on
+  iPhone) says how the light is laid out: for one with several separately addressable parts, a box
+  for each, kept until setPilot quits, another bulb is chosen or the option is turned off, sends
+  setPilot's own changes to only those parts (everything but the console's, and on the Mac the
+  widgets' and Control Center's, which go to every part), and the controls follow the first one
+  ticked, not the light's updates about other parts; one of a single part is reported to colour
+  its zones apart only with a custom scene laid along it. They're sent only while the option's
+  on; off, everything sends what it always has.
+  Whether the option's on or off, while a light's parts may be playing different scenes or speeds
+  (their updates differ, or a change went to only some of them), setPilot judges a scene sent
+  without a speed at the fastest, and takes any speed for the one playing as faster for some part:
+  with different scenes, only the slowest goes from here; with one, it's judged as a faster speed
+  is. That lasts, even after setPilot quits, until a change of its own to the whole light is read
+  back as sent, or every part is heard to agree.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
   power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls switch to a draft that
   isn't sent until you press Send (⌘Return on the Mac). Prepare a new state (any of colour,
@@ -417,9 +423,9 @@ collected or tracked) and a String Catalog, ready for translation.
   stored scenes, whose contents setPilot can't see, are treated as ones that may flash, as are
   custom scenes with a number of their own other than what setPilot would send, and inline scenes
   (the console's, a light show's) with an `elm` field other than the bulb's default, and a faster
-  speed for one playing is held back. A multi-zone light is expected to play modifiers 101, 104,
-  106 and 107 quickly whatever the steps say (not tested here): about 3 times a second or more
-  with 101 at a speed over 43, 104 over 15, 106 over 89 and 107 over 44, where they're treated as
+  speed for one playing is held back. A multi-zone light is expected to play modifiers 101, 102,
+  104, 106 and 107 quickly whatever the steps say (not tested here): about 3 times a second or more
+  with 101 at a speed over 43, 102 over 134, 104 over 15, 106 over 89 and 107 over 44, where they're treated as
   ones that flash, and as ones that may below that.
 - Live updates need port 38900 free (e.g. not used by Home Assistant on the same Mac). A bulb chosen
   by DNS name is resolved to its IPv4 address for them.

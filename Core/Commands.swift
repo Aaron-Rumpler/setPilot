@@ -297,9 +297,15 @@ enum Scripting {
     /// The scene playing can have its speed changed from here: one that can be sent, or the
     /// custom scene it's known to be. One that isn't known can go no faster while asking (slower
     /// can't make it flash more), as in the app; refused as flashing is, not as bad arguments.
+    /// With the light's parts maybe playing different scenes, any speed but the slowest is refused
+    /// (it may be faster for one of them); maybe at different speeds, any is judged as raised from
+    /// the slowest (Model.speedFloor).
     private static func speedSendable(_ model: Model, speed: Int) throws {
+        if Flashing.asks, model.partsDiffer == .scenes, speed > ItemLimits.speed.lowerBound {
+            throw ScriptError(code: .refused, message: BulbReasons.partsSpeed())
+        }
         if model.sceneId == Scenes.inlineCustom {
-            guard !Flashing.asks || model.knownCustomScene != nil || Double(speed) <= model.speed else {
+            guard !Flashing.asks || model.knownCustomScene != nil || Double(speed) <= model.speedFloor else {
                 throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed(liveOff: model.pushesUnseen, someParts: model.someParts))
             }
         } else if !Scenes.isKnown(model.sceneId) {
@@ -566,7 +572,8 @@ enum Scripting {
         // with raw values of its own can't be judged either: it may flash.
         let unknown = forPlaying ? playingCantJudge(at: playingSpeed(command) ?? Int(model.speed), model) : unjudgedScene(command, model)
         let message = !forPlaying ? BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown)
-            : unknown ? BulbReasons.unjudgedSpeed(name, fromWatch: fromWatch) : BulbReasons.playingFlashes(name, fromWatch: fromWatch)
+            : unknown ? BulbReasons.unjudgedSpeed(name, fromWatch: fromWatch)
+            : BulbReasons.playingFlashes(name, fromWatch: fromWatch, already: playingAlreadyFlashes(model))
         return ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name, unknown: unknown))
     }
 
@@ -609,10 +616,15 @@ enum Scripting {
                         question: FlashingQuestion(name: preset ?? Scenes.name(id), unknown: true))
         }
         // The one playing, for a speed alone (once the light's been read): it may flash faster.
-        // No faster than it is goes (slower can't make it flash more).
+        // No faster than it is goes (slower can't make it flash more; with the light's parts
+        // maybe at other speeds, than the slowest). With its parts maybe playing other scenes,
+        // only the slowest goes, whatever plays.
         func playing(_ speed: Int) -> ScriptError? {
-            guard !onlyByName, model.isOn != nil, model.mode == .scene, Scenes.isStoredSlot(model.sceneId),
-                  Double(speed) > model.speed else { return nil }
+            guard !onlyByName, model.isOn != nil, model.mode == .scene else { return nil }
+            if model.partsDiffer == .scenes, speed > ItemLimits.speed.lowerBound {
+                return ScriptError(code: .refused, message: BulbReasons.partsSpeed(fromWatch: fromWatch))
+            }
+            guard Scenes.isStoredSlot(model.sceneId), Double(speed) > model.speedFloor else { return nil }
             return ScriptError(code: .refused, message: BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: fromWatch))
         }
         switch command {
@@ -635,10 +647,17 @@ enum Scripting {
 
     /// The custom scene playing, by name, if it flashes at `speed` (and didn't as it is), or
     /// may: one with raw values of its own, at any faster speed (CustomScene.fasterNeedsAsking).
+    /// With the light's parts maybe at other speeds, raised from the slowest (Model.speedFloor).
     static func playingFlashes(at speed: Int, _ model: Model) -> String? {
         guard model.mode == .scene, model.sceneId == Scenes.inlineCustom,
               let s = model.knownCustomScene else { return nil }
-        return s.fasterNeedsAsking(from: model.speed, to: Double(speed)) ? s.name : nil
+        return s.fasterNeedsAsking(from: model.speedFloor, to: Double(speed)) ? s.name : nil
+    }
+
+    /// The custom scene playing flashes as it is (by its modifier, at the speed it's on): a faster
+    /// speed held back for it says so, not "any faster and".
+    static func playingAlreadyFlashes(_ model: Model) -> Bool {
+        model.knownCustomScene.map { !$0.canBeJudged && $0.knownFast(atSpeed: Int(model.speed)) } ?? false
     }
 
     /// The custom scene playing is known, but how fast it changes the light at `speed` can't be
@@ -652,8 +671,9 @@ enum Scripting {
     /// built in, and not a custom scene setPilot knows (an inline one the console sent, say, or
     /// one stored on the bulb).
     /// Not read yet (still connecting): what plays isn't known, so it can't be judged either.
+    /// Nor, while the light's parts may be playing different scenes, whatever the controls show.
     static func playingUnjudged(_ model: Model) -> String? {
-        guard model.isOn != nil else { return "" }
+        guard model.isOn != nil, model.partsDiffer != .scenes else { return "" }
         guard model.mode == .scene, !Scenes.isBuiltIn(model.sceneId) else { return nil }
         if model.sceneId == Scenes.inlineCustom {
             return model.knownCustomScene == nil ? "" : nil

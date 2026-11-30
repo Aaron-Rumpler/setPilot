@@ -864,8 +864,7 @@ final class Model {
         let sameBulb = mac.map { $0.lowercased() == chosenMAC } ?? (a == UserDefaults.standard.string(forKey: Self.addressKey))
         if !sameBulb {
             clearUndo() // undoing is for this bulb's changes
-            devicesOverride = nil // another bulb's parts
-            partSpeedsMayDiffer = false
+            devicesOverride = nil // another bulb's parts (whether its parts may differ is its own: connect)
             // The custom scene the last bulb played isn't this one's, whatever its inline scene is.
             customSceneId = nil
         }
@@ -922,6 +921,9 @@ final class Model {
         layout = nil // read again (the parts chosen stay, for the same bulb)
         consolePartReadUntil = .distantPast // this connection's own read is of the whole light
         mac = nil
+        // Whether the parts may differ, as kept for this light (by its MAC); for one whose MAC
+        // isn't known yet, as it was. What they said is heard again.
+        partsAgreement = PartsAgreement(kept: chosenMAC.map { storedParts($0) } ?? partsAgreement.kept)
         refreshSigning()
         bulbSigns = false
         module = nil
@@ -1148,6 +1150,9 @@ final class Model {
         let m = replyMAC.lowercased()
         guard let saved = savedMAC else {
             savedMAC = m
+            // Whether its parts may differ, as kept for it from before, and as this connection has it.
+            partsAgreement.keep(atLeast: storedParts(m))
+            storeParts()
             if let a = UserDefaults.standard.string(forKey: Self.addressKey) { rememberBulb(address: a, mac: m) }
             return true
         }
@@ -1448,6 +1453,11 @@ final class Model {
             lights = ["setPilot", "syncBroadcastPilot", "\\u"].contains(where: { text.contains($0) })
         }
         if lights { sceneTracker.consoleSetsLight() }
+        if let object {
+            if method == "setPilot" || method == "syncBroadcastPilot" { consoleSent(object["params"]) }
+        } else if lights {
+            partsAgreement.sent(light: true, speed: true, some: true) // what, and to which parts, can't be told
+        }
         if let method, let object { noteConsoleRead(method, onePart: (object["params"] as? [String: Any])?["devices"] != nil) }
         consoleReply = nil
         consoleFailure = nil
@@ -1520,6 +1530,7 @@ final class Model {
         // cue), whatever the answer. Lost doesn't mean not taken, and with "state": false it
         // isn't known whether the bulb took it.
         if (method == "setPilot" || method == "syncBroadcastPilot"), Self.setsLight(params) { sceneTracker.consoleSetsLight() }
+        if method == "setPilot" || method == "syncBroadcastPilot" { consoleSent(params) }
         noteConsoleRead(method, onePart: params?["devices"] != nil)
         // Without params, the key stays out (unless "state": false had to be added).
         func sent(_ p: [String: Any]) -> [String: Any]? { params != nil || !p.isEmpty ? p : nil }
@@ -1635,12 +1646,19 @@ final class Model {
     /// `confirmed`: asked about and answered Play (a script's speed), so it goes as asked.
     func allowedSpeed(_ new: Double, starting: CustomScene? = nil, withScene: Bool = false, confirmed: Bool = false) -> Double {
         speedNote = nil // only this one's: an earlier clamp that sent nothing doesn't carry over
+        speedHeld = false
         guard !confirmed, Flashing.asks, mode == .scene else { return new }
-        let (allowed, held) = sceneTracker.allowedSpeed(new, current: speed, sceneId: sceneId, starting: starting, withScene: withScene)
+        let (allowed, held) = sceneTracker.allowedSpeed(new, current: speed, sceneId: sceneId, starting: starting, withScene: withScene,
+                                                        parts: partsDiffer)
+        // Held where the controls show it, with the parts maybe at others: that speed would still
+        // change them, so none goes (sendPilot, setSpeed).
+        speedHeld = held != nil && partsDiffer != .alike && allowed == speed
         let note: String
         switch held {
         case nil:
             return allowed
+        case .partsDiffer?:
+            note = "setPilot can't tell what each of the light's parts is playing (they may differ, and a speed goes to all of them), so the speed isn't changed from here, except to the slowest: start a scene again with that speed (from a preset, say) to play it so"
         case .storedScene?:
             note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting) in setPilot's Settings"
         case .unknownScene? where someParts:
@@ -1649,6 +1667,9 @@ final class Model {
             note = pushesUnseen
                 ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
                 : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
+        case .flashes(let scene)? where !scene.canBeJudged && scene.knownFast(atSpeed: Int(speed)):
+            // Flashing already, as it is (by its modifier).
+            note = "“\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         case .flashes(let scene)?:
             note = "Any faster and “\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         case .unjudged(let scene)?:
@@ -1690,7 +1711,9 @@ final class Model {
             let colour = colourParams()
             p.merge(colour) { $1 }
         }
-        let speed = (fields.contains(.speed) || speedOwed) && mode == .scene ? Int(speed) : nil
+        let held = speedHeld // (allowedSpeed's, for this speed: not sent)
+        speedHeld = false
+        let speed = ((fields.contains(.speed) && !held) || speedOwed) && mode == .scene ? Int(speed) : nil
         if !p.isEmpty, let fade = fadeForControls { p["trans"] = fade }
         let before = ticket
         transmit(p, speed: speed, power: nil, retry: retry)
@@ -1705,6 +1728,8 @@ final class Model {
     func setSpeed(_ value: Int, dimming level: Int? = nil, power: Bool? = nil, fade: Int? = nil, confirmed: Bool = false) {
         noteUndoPoint() // as other changes from a script can be undone
         speed = allowedSpeed(Double(value), confirmed: confirmed)
+        let held = speedHeld // (as allowedSpeed has it: not sent)
+        speedHeld = false
         var p: [String: Any] = [:]
         if let level {
             dimming = min(max(Double(level), minDimming), 100)
@@ -1712,7 +1737,7 @@ final class Model {
         }
         if let fade, !p.isEmpty || power != nil { p["trans"] = fade }
         let before = ticket
-        transmit(p, speed: Int(speed), power: power, retry: true)
+        transmit(p, speed: held ? nil : Int(speed), power: power, retry: true)
         if let note = speedNote { keepNote(note, since: before) }
         speedNote = nil
     }
@@ -1783,7 +1808,7 @@ final class Model {
         advancedWasOn = on
         guard !on, let parts = devicesOverride else { return }
         devicesOverride = nil
-        if AdvancedLight.trackedPart(parts) != 0, link == .connected { sync(quiet: true) }
+        if AdvancedLight.trackedPart(parts) != 0 { followedPartChanged() }
     }
 
     /// Sets the Device panel's parts (`devicesOverride`), kept to those the light has. If the
@@ -1792,8 +1817,13 @@ final class Model {
         let before = trackedPart
         devicesOverride = layout.map { $0.kept(mask) } ?? mask
         guard trackedPart != before else { return }
-        // A change on its way that didn't go to the part now followed: its read-back (of that
-        // part) can't say whether it applied, so nothing is compared.
+        followedPartChanged()
+    }
+
+    /// The part the controls follow changed (chooseParts, or the option turned off). A change on
+    /// its way that didn't go to the part now followed: its read-back (of that part) can't say
+    /// whether it applied, so nothing is compared. The part's read (quietly), so they show it.
+    private func followedPartChanged() {
         if pending, let sent = changeParts, sent & (1 << trackedPart) == 0 {
             lastPilot = [:]
             lastState = nil
@@ -1802,10 +1832,75 @@ final class Model {
         if link == .connected { sync(quiet: true) }
     }
 
-    /// A speed went to only some of the light's parts, and none alone to every part since: they
-    /// may play at different speeds, and the controls show only one's. Whether a scene flashes is
-    /// then judged at the fastest (flashingSpeed).
-    private(set) var partSpeedsMayDiffer = false
+    /// Whether the light's parts may be playing different scenes, or speeds (PartsAgreement):
+    /// the controls show one, and a speed goes to every part. What's kept is stored for the light
+    /// by its MAC, so it holds after quitting, or choosing another bulb, until they're known to
+    /// agree. With the option on or off.
+    private(set) var partsAgreement = PartsAgreement() {
+        didSet { if partsAgreement.kept != oldValue.kept { storeParts() } }
+    }
+
+    /// How the light's parts may differ, for judging what plays: any but the slowest speed is
+    /// taken as faster for one of them (SceneTracker.allowedSpeed, speedFloor), and a scene sent
+    /// without a speed as played at the fastest (flashingSpeed).
+    var partsDiffer: PartsAgreement.Difference { partsAgreement.difference }
+
+    /// The speed a part of the light may be playing at, at its slowest: the controls', unless the
+    /// parts may be at others. A speed for the scene playing is judged as raised from it.
+    var speedFloor: Double { partsDiffer == .alike ? speed : Double(ItemLimits.speed.lowerBound) }
+
+    /// Lights whose parts may differ: lower-case MAC -> PartsAgreement.Difference's raw value.
+    private static let partsKey = "partsMayDiffer"
+
+    private func storedParts(_ mac: String) -> PartsAgreement.Difference {
+        let all = UserDefaults.standard.dictionary(forKey: Self.partsKey) as? [String: Int] ?? [:]
+        return all[mac].flatMap(PartsAgreement.Difference.init(rawValue:)) ?? .alike
+    }
+
+    private func storeParts() {
+        guard let mac = chosenMAC else { return } // (stored once it's known: isChosenBulb)
+        var all = UserDefaults.standard.dictionary(forKey: Self.partsKey) as? [String: Int] ?? [:]
+        all[mac] = partsAgreement.kept == .alike ? nil : partsAgreement.kept.rawValue
+        UserDefaults.standard.set(all, forKey: Self.partsKey)
+    }
+
+    /// The latest change of setPilot's own to every part, and whether it set a scene or colour
+    /// (`light`) and a speed alone: read back as sent, the parts agree in that (PartsAgreement.readBack).
+    private struct PartsCheck {
+        var ticket: Int
+        var light: Bool
+        var speed: Bool
+    }
+    @ObservationIgnored private var partsCheck: PartsCheck?
+
+    /// allowedSpeed held the speed where the controls show it while the parts may differ.
+    @ObservationIgnored private var speedHeld = false
+
+    /// What the console sends with a setPilot or a broadcast pilot (`params`, as typed): a scene or
+    /// colour, or a speed, to some of the light's parts or every one (PartsAgreement.sent).
+    private func consoleSent(_ params: Any?) {
+        partsAgreement.sent(light: Self.lightKeys.contains { Self.hasKey($0, in: params) }, speed: Self.hasKey("speed", in: params),
+                            some: AdvancedLight.somePartsIn(params, of: layout?.parts))
+    }
+
+    /// A push, or getPilot's answer, about one of the light's parts (PartsAgreement.heard). About
+    /// another than the controls follow, with nothing heard of theirs since anything went, it's
+    /// compared with what they show (while nothing of theirs is still to go or be answered).
+    private func heardFromPart(_ p: [String: Any]) {
+        let part = AdvancedLight.part(of: p)
+        if part != trackedPart, partsAgreement.said[trackedPart] == nil, isOn != nil, !pending, unsent.isEmpty, !sendScheduled {
+            let shown: [String: Any] = mode == .scene ? ["sceneId": sceneId, "speed": Int(speed)] : [:]
+            partsAgreement.heard(shown, part: trackedPart, parts: layout?.parts)
+        }
+        partsAgreement.heard(p, part: part, parts: layout?.parts)
+    }
+
+    /// Whether `key` is in a console message's params, at any depth.
+    private static func hasKey(_ key: String, in value: Any?) -> Bool {
+        if let dict = value as? [String: Any] { return dict.keys.contains(key) || dict.values.contains { hasKey(key, in: $0) } }
+        if let list = value as? [Any] { return list.contains { hasKey(key, in: $0) } }
+        return false
+    }
 
     /// The parts the latest change went to, as `devices` (nil: every part), to tell whether its
     /// read-back, of the part the controls follow, is of a part it went to.
@@ -1851,13 +1946,10 @@ final class Model {
         // even if others are ticked meanwhile.
         let parts = sentParts
         changeParts = parts
-        // A speed to only some parts (alone, or with a scene) may leave them at different speeds;
-        // one alone to every part makes them the same again.
-        if AdvancedLight.someParts(parts, of: layout?.parts) {
-            if speedParams != nil || withSceneSpeed(p, speed)["speed"] != nil { partSpeedsMayDiffer = true }
-        } else if speedParams != nil, p.isEmpty {
-            partSpeedsMayDiffer = false
-        }
+        // To only some parts, a scene, colour or speed may leave them playing different things.
+        let some = AdvancedLight.someParts(parts, of: layout?.parts)
+        let light = p.keys.contains(where: { Self.lightKeys.contains($0) })
+        partsAgreement.sent(light: light, speed: speedParams != nil || withSceneSpeed(p, speed)["speed"] != nil, some: some)
         // What goes out first: the setPilot, else speed on its own.
         let shown: [String: Any] = AdvancedLight.addressed(p.isEmpty ? speedParams ?? [:] : withSceneSpeed(p, speed), parts: parts)
         lastMethod = "setPilot"
@@ -1868,11 +1960,12 @@ final class Model {
         if let speed, speedParams != nil { lastPilot["speed"] = speed }
         lastState = isOn
         startChange()
+        // To every part: read back as sent, they agree in what it set (its speed's follow-up, below).
+        partsCheck = some ? nil : PartsCheck(ticket: ticket, light: light, speed: speedParams != nil && p.isEmpty)
         // The app's own custom scene, as sent (colourParams took its steps from the library just
         // now): known to play once this is answered.
         let scene = p["elm"] != nil ? customSceneId.flatMap(library.customScene)?.played() : nil
-        sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd,
-                               someParts: AdvancedLight.someParts(parts, of: layout?.parts))
+        sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd, someParts: some)
         sendSeq += 1
         pending = true
         if !p.isEmpty { bulb.send("setPilot", AdvancedLight.addressed(withSceneSpeed(p, speed), parts: parts), retry: retry, tag: ticket, until: changeEnd) }
@@ -1928,7 +2021,7 @@ final class Model {
                     speedEarlyReply = nil
                     // Tried only within the change's time: none lands after it's been read back.
                     bulb.send("setPilot", AdvancedLight.addressed(speedParams, parts: parts), retry: retry, tag: change, until: end)
-                    if !AdvancedLight.someParts(parts, of: layout?.parts) { partSpeedsMayDiffer = false } // the same on every part
+                    if partsCheck?.ticket == change { partsCheck?.speed = true } // read back as sent, every part has it
                     delayedSpeed = nil // sent: the read-back waits for its answer
                 }
             }
@@ -2156,7 +2249,8 @@ final class Model {
     /// last command. The controls follow from the bulb's live updates.
     func sendLightCue(_ pilot: [String: Any]) {
         let sent = addressed(pilot)
-        if someParts, pilot["speed"] != nil { partSpeedsMayDiffer = true }
+        partsAgreement.sent(light: pilot.keys.contains(where: { Self.lightKeys.contains($0) }), speed: pilot["speed"] != nil,
+                            some: AdvancedLight.somePartsIn(sent, of: layout?.parts))
         if let data = try? JSONSerialization.data(withJSONObject: sent, options: .sortedKeys) {
             lastSent = String(decoding: data, as: UTF8.self)
         }
@@ -2649,6 +2743,8 @@ final class Model {
         // Not as sent: the answer that confirmed its scene may not have been its own.
         sceneTracker.readBack(ticket: ticket, asSent: diffs.isEmpty, read: result, before: before,
                               sent: Set(lastPilot.keys), at: .now)
+        // setPilot's own change to every part, as sent: they agree in what it set.
+        if diffs.isEmpty, let c = partsCheck, c.ticket == ticket { partsAgreement.readBack(light: c.light, speed: c.speed) }
         // Already settled (as not known: its speed cut off by a fresh connection): nothing to say.
         guard results[ticket] == nil else { return }
         // (The status first: what's said of it is the mismatch, set after.)
@@ -2764,6 +2860,7 @@ final class Model {
         case "getPilot":
             pilotReads += 1
             lastPilotRead = .now
+            heardFromPart(result) // what each part plays, to tell whether they differ
             // About another of the light's parts than the controls follow (the console's read of
             // one, or one sent before the part they follow changed): not theirs to show, and not
             // a read-back. Taken as a push: that part may play something else.
@@ -2802,6 +2899,7 @@ final class Model {
             guard method == "getModelConfig", !onePart else { return }
             // The parts chosen kept to those it has (none, with one part).
             layout = LightLayout(modelConfig: result)
+            partsAgreement.layout(onePart: layout?.parts == 1) // of one part: nothing to differ
             if devicesOverride != nil { chooseParts(devicesOverride) }
         case "getSystemConfig", "getPower":
             if let m = result["mac"] as? String { mac = m }
@@ -2853,8 +2951,10 @@ final class Model {
         if !pending {
             // Every push, whichever part it's about: another part's change may be another device's.
             sceneTracker.push(params, controls: trackedControls, at: .now)
-            // A light with several parts sends one for each: only the part the controls follow is theirs.
-            if AdvancedLight.push(params, isFor: trackedPart) { applyPilot(params) }
+            heardFromPart(params) // what each part plays, to tell whether they differ
+            // A light with several parts sends one for each: while Advanced Light Options is on,
+            // only the part the controls follow is theirs. Off, every one is, as always.
+            if !AdvancedLight.isOn || AdvancedLight.push(params, isFor: trackedPart) { applyPilot(params) }
         }
     }
 

@@ -259,13 +259,18 @@ final class PhoneRelay: NSObject {
             // custom scene it knows that would flash at it (as the watch's intents are refused:
             // held back without a word otherwise, as in the app). No faster than it is goes:
             // slower can't make it flash more. Not asking, any goes (as in the app).
-            if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene, values.speed > model.speed {
-                let refusal: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
+            // With the light's parts maybe playing other scenes, only the slowest goes; maybe at
+            // other speeds, any is judged as raised from the slowest (Model.speedFloor).
+            if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene, values.speed > model.speedFloor {
+                let refusal: String? = if model.partsDiffer == .scenes, Flashing.asks {
+                    BulbReasons.partsSpeed(fromWatch: true)
+                } else if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
                     BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen, someParts: model.someParts)
                 } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
-                    Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true) : BulbReasons.playingFlashes(name, fromWatch: true)
+                    Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true)
+                        : BulbReasons.playingFlashes(name, fromWatch: true, already: Scripting.playingAlreadyFlashes(model))
                 } else {
                     nil
                 }

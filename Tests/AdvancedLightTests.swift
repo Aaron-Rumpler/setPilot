@@ -322,29 +322,26 @@ final class AdvancedLightTests: XCTestCase {
     // MARK: Modifiers known to be fast
 
     func testKnownFastModifiersFlash() throws {
-        // Each over its speed (3 times a second or more on 8 zones): 101 over 43 (a zone every
-        // 334 ms at 43, 332 at 44), 104 over 15, 106 over 89, 107 over 44. Others aren't known
+        // Fast above its speed, and not at or below it: 101 over 43, 102 over 134, 104 over 15,
+        // 106 over 89, 107 over 44 (3 times a second or more on 8 zones). Others aren't known
         // fast (0 and 100 included).
-        for (m, calm) in [(101, 43), (104, 15), (106, 89), (107, 44)] {
-            XCTAssertFalse(Flashing.knownFast(modifier: m, speed: calm), "\(m) \(calm)")
-            XCTAssertTrue(Flashing.knownFast(modifier: m, speed: calm + 1), "\(m) \(calm + 1)")
+        let thresholds = [(101, 43), (102, 134), (104, 15), (106, 89), (107, 44)]
+        XCTAssertEqual(Set(Flashing.fastAbove.keys), Set(thresholds.map(\.0)))
+        for (m, calm) in thresholds {
+            XCTAssertEqual(Flashing.fastAbove[m], calm, "\(m)")
+            for speed in ItemLimits.speed {
+                XCTAssertEqual(Flashing.knownFast(modifier: m, speed: speed), speed > calm, "\(m) \(speed)")
+            }
             XCTAssertTrue(Flashing.knownFast(modifier: m, speed: 200), "\(m)")
             XCTAssertFalse(Flashing.knownFast(modifier: m, speed: 10), "\(m)")
         }
-        // The rates they come from, at the first speed called fast: at least 3 a second.
-        XCTAssertLessThanOrEqual((210 - 44) * 2 * 3, 1000)
-        XCTAssertGreaterThan((210 - 43) * 2 * 3, 1000)
-        for (tick, calm) in [(52.5, 15), (300.0, 89), (150.0, 44)] { // ms per change at speed 100
-            XCTAssertLessThanOrEqual(tick * 100 / Double(calm + 1) * 3, 1000, "\(tick)")
-            XCTAssertGreaterThan(tick * 100 / Double(calm - 1) * 3, 1000, "\(tick)")
-        }
-        for m in [0, 1, 4, 5, 100, 102, 103, 105, 108] { XCTAssertFalse(Flashing.knownFast(modifier: m, speed: 200), "\(m)") }
-        XCTAssertEqual(Flashing.fastSpeeds, "101 at a speed over 43, 104 over 15, 106 over 89 and 107 over 44")
+        for m in [0, 1, 4, 5, 100, 103, 105, 108] { XCTAssertFalse(Flashing.knownFast(modifier: m, speed: 200), "\(m)") }
+        XCTAssertEqual(Flashing.fastSpeeds, "101 at a speed over 43, 102 over 134, 104 over 15, 106 over 89 and 107 over 44")
 
         // A custom scene with one of them, sent: judged, and flashes, over its speed, whatever its
         // steps (slow here) and its other raw values, so it's said as "flashes", not "may". At or
         // under it, it may flash: asked about at any speed, as one or the other.
-        for (m, calm) in [(101, 43), (104, 15), (106, 89), (107, 44)] {
+        for (m, calm) in thresholds {
             var s = slow()
             s[raw: .modifier] = m
             s[raw: .rand] = 9
@@ -631,6 +628,165 @@ final class AdvancedLightTests: XCTestCase {
         XCTAssertFalse(reason.contains("Start the scene again to play it faster"), reason)
         XCTAssertFalse(BulbReasons.statusLine(reason).contains("."), reason)
         XCTAssertTrue(BulbReasons.unknownSceneSpeed(fromWatch: true, someParts: true).contains("on your iPhone"))
+    }
+
+    // MARK: Parts that may differ
+
+    func testWhichPartAnUpdateIsAbout() {
+        XCTAssertEqual(AdvancedLight.part(of: ["mac": "a"]), 0, "none: the first part")
+        XCTAssertEqual(AdvancedLight.part(of: ["devices": 1]), 0)
+        XCTAssertEqual(AdvancedLight.part(of: ["devices": 4]), 2)
+        XCTAssertEqual(AdvancedLight.part(of: ["devices": 128]), 7)
+        let notOnePart: [Any] = [0, 3, 256, -4, "4", 4.5]
+        for odd in notOnePart { XCTAssertNil(AdvancedLight.part(of: ["devices": odd]), "\(odd)") }
+        // A console message's `devices`, at any depth: some parts, or can't be told.
+        XCTAssertFalse(AdvancedLight.somePartsIn(["r": 255], of: 4), "none: every part")
+        XCTAssertFalse(AdvancedLight.somePartsIn(["devices": 15, "speed": 100], of: 4))
+        XCTAssertTrue(AdvancedLight.somePartsIn(["devices": 2, "speed": 100], of: 4))
+        XCTAssertTrue(AdvancedLight.somePartsIn(["devices": 1], of: nil), "how many it has isn't known")
+        XCTAssertFalse(AdvancedLight.somePartsIn(["devices": 1], of: 1))
+        let notAMask: [Any] = [0, 256, 1.5, "1"]
+        for odd in notAMask { XCTAssertTrue(AdvancedLight.somePartsIn(["devices": odd], of: 4), "\(odd)") }
+        XCTAssertTrue(AdvancedLight.somePartsIn(["pilots": [["devices": 4, "sceneId": 4]]], of: 4), "nested")
+    }
+
+    func testAnotherPartsDifferentSpeedOrSceneIsSeen() {
+        // The controls follow part 0 (100); another device sets part 2 to 200: speeds differ.
+        var parts = PartsAgreement()
+        parts.heard(["sceneId": Scenes.inlineCustom, "speed": 100], part: 0, parts: 8)
+        XCTAssertEqual(parts.difference, .alike)
+        parts.heard(["devices": 4, "sceneId": Scenes.inlineCustom, "speed": 200], part: 2, parts: 8)
+        XCTAssertEqual(parts.difference, .speeds)
+        // Then a stored scene on part 3: scenes differ (and stay so whatever comes next, short of
+        // every part agreeing).
+        parts.heard(["devices": 8, "sceneId": 257, "speed": 100], part: 3, parts: 8)
+        XCTAssertEqual(parts.difference, .scenes)
+        parts.heard(["devices": 8, "sceneId": Scenes.inlineCustom, "speed": 100], part: 3, parts: 8)
+        XCTAssertEqual(parts.difference, .scenes)
+        // A colour (no scene) against a scene differs; a part that gives no speed doesn't.
+        var colour = PartsAgreement()
+        colour.heard(["sceneId": 4, "speed": 100], part: 0, parts: 2)
+        colour.heard(["devices": 2, "sceneId": 4], part: 1, parts: nil)
+        XCTAssertEqual(colour.difference, .alike)
+        colour.heard(["devices": 2, "r": 255, "g": 0, "b": 0], part: 1, parts: nil)
+        XCTAssertEqual(colour.difference, .scenes)
+        // Rhythm is a scene of its own.
+        XCTAssertEqual(PartsAgreement.Said(["schdPsetId": 3, "sceneId": 4]).scene, Scenes.rhythm)
+        // An update about a part that can't be told: may differ.
+        var odd = PartsAgreement()
+        odd.heard(["devices": 3, "sceneId": 4], part: AdvancedLight.part(of: ["devices": 3]), parts: 8)
+        XCTAssertEqual(odd.difference, .scenes)
+    }
+
+    func testPartsMayDifferUntilKnownToAgree() {
+        // Kept from before (another launch, another bulb chosen and back): a new connection keeps it.
+        var parts = PartsAgreement(kept: .scenes)
+        parts.connecting()
+        XCTAssertEqual(parts.difference, .scenes)
+        // Some parts heard alike isn't every part.
+        for part in 0..<3 { parts.heard(["devices": 1 << part, "sceneId": 4, "speed": 100], part: part, parts: 4) }
+        XCTAssertEqual(parts.difference, .scenes)
+        // Every one, alike: they agree.
+        parts.heard(["devices": 8, "sceneId": 4, "speed": 100], part: 3, parts: 4)
+        XCTAssertEqual(parts.difference, .alike)
+        // Not when how many parts it has isn't known.
+        var unknown = PartsAgreement(kept: .speeds)
+        for part in 0..<8 { unknown.heard(["sceneId": 4, "speed": 100], part: part, parts: nil) }
+        XCTAssertEqual(unknown.difference, .speeds)
+
+        // A scene, colour or speed to only some parts: they may differ. To every part: what they
+        // said before is forgotten, but what's kept isn't cleared until it's read back.
+        parts = PartsAgreement()
+        parts.sent(light: false, speed: false, some: true)
+        XCTAssertEqual(parts.difference, .alike, "a brightness alone")
+        parts.sent(light: false, speed: true, some: true)
+        XCTAssertEqual(parts.difference, .speeds)
+        parts.sent(light: true, speed: false, some: true)
+        XCTAssertEqual(parts.difference, .scenes)
+        parts.heard(["sceneId": 4, "speed": 100], part: 0, parts: 2)
+        parts.sent(light: true, speed: true, some: false)
+        XCTAssertTrue(parts.said.isEmpty)
+        XCTAssertEqual(parts.difference, .scenes)
+        // setPilot's own change to every part, read back as sent: a scene alone leaves the speeds
+        // (a speed sent with a scene may be dropped); a speed alone then makes them alike.
+        parts.readBack(light: false, speed: true)
+        XCTAssertEqual(parts.difference, .scenes, "a speed doesn't make the scenes alike")
+        parts.readBack(light: true, speed: false)
+        XCTAssertEqual(parts.difference, .speeds)
+        parts.readBack(light: false, speed: true)
+        XCTAssertEqual(parts.difference, .alike)
+        parts = PartsAgreement(kept: .scenes)
+        parts.readBack(light: true, speed: true)
+        XCTAssertEqual(parts.difference, .alike)
+        // Kept from before is kept, at least.
+        parts.keep(atLeast: .speeds)
+        XCTAssertEqual(parts.kept, .speeds)
+        parts.keep(atLeast: .alike)
+        XCTAssertEqual(parts.kept, .speeds)
+
+        // A light of one part: nothing differs, and what was kept goes.
+        parts = PartsAgreement(kept: .scenes)
+        parts.layout(onePart: true)
+        XCTAssertEqual(parts.difference, .alike)
+        XCTAssertEqual(parts.kept, .alike)
+        parts.heard(["devices": 4, "sceneId": 257], part: 2, parts: 1)
+        parts.sent(light: true, speed: true, some: true)
+        XCTAssertEqual(parts.difference, .alike)
+        // Read again on the next connection.
+        parts.connecting()
+        XCTAssertFalse(parts.onePart)
+    }
+
+    func testSpeedHeldWhileThePartsMayDiffer() {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        // Calm up to 120, flashing above (each step 400 ms).
+        var quick = slow()
+        quick.steps = quick.steps.map { var s = $0; s.hold = 200; s.fade = 200; return s }
+        let tracker = knowing(quick, at: start)
+        XCTAssertFalse(quick.flashes(atSpeed: 120))
+        XCTAssertTrue(quick.flashes(atSpeed: 121))
+        let custom = Scenes.inlineCustom
+
+        // Playing different scenes: any speed but the slowest is held where it is, slower too,
+        // whatever the controls show (a built-in scene, a known one); a scene started with it goes.
+        for sceneId in [4, custom, 257] {
+            for new in [11.0, 50, 150, 200] {
+                let (speed, held) = tracker.allowedSpeed(new, current: 100, sceneId: sceneId, parts: .scenes)
+                XCTAssertEqual(speed, 100, "\(sceneId) \(new)")
+                XCTAssertEqual(held, .partsDiffer, "\(sceneId) \(new)")
+            }
+            XCTAssertNil(tracker.allowedSpeed(10, current: 100, sceneId: sceneId, parts: .scenes).held, "the slowest")
+        }
+        XCTAssertNil(tracker.allowedSpeed(110, current: 100, sceneId: custom, starting: quick, withScene: true, parts: .scenes).held)
+
+        // The same scene at maybe different speeds: any speed is judged as raised from the slowest.
+        // Slower than the controls show, but over 120, the scene known flashes: held to 120.
+        XCTAssertNil(tracker.allowedSpeed(140, current: 150, sceneId: custom).held, "slower goes, with the parts alike")
+        var (speed, held) = tracker.allowedSpeed(140, current: 150, sceneId: custom, parts: .speeds)
+        XCTAssertEqual(speed, 120)
+        XCTAssertEqual(held, .flashes(quick))
+        (speed, held) = tracker.allowedSpeed(110, current: 100, sceneId: custom, parts: .speeds)
+        XCTAssertEqual(speed, 110)
+        XCTAssertNil(held)
+        // Stored or unknown: no speed but the slowest; built in: any.
+        XCTAssertEqual(tracker.allowedSpeed(80, current: 100, sceneId: 257, parts: .speeds).held, .storedScene)
+        XCTAssertNil(tracker.allowedSpeed(80, current: 100, sceneId: 257).held, "slower goes, with the parts alike")
+        XCTAssertEqual(SceneTracker().allowedSpeed(80, current: 100, sceneId: custom, parts: .speeds).held, .unknownScene)
+        XCTAssertNil(tracker.allowedSpeed(200, current: 100, sceneId: 4, parts: .speeds).held)
+        XCTAssertNil(tracker.allowedSpeed(10, current: 100, sceneId: 257, parts: .speeds).held)
+        // Held, it's where the controls show it: nothing goes.
+        XCTAssertEqual(tracker.allowedSpeed(80, current: 100, sceneId: 257, parts: .speeds).speed, 100)
+    }
+
+    func testPartsAndFlashingReasons() {
+        for reason in [BulbReasons.partsSpeed(), BulbReasons.partsSpeed(fromWatch: true)] {
+            XCTAssertTrue(reason.contains("except to the slowest"), reason)
+            XCTAssertFalse(BulbReasons.statusLine(reason).contains("."), reason)
+        }
+        XCTAssertTrue(BulbReasons.partsSpeed(fromWatch: true).contains("on your iPhone"))
+        // A scene flashing already isn't told "any faster and".
+        XCTAssertTrue(BulbReasons.playingFlashes("Zones").hasPrefix("Any faster and “Zones” flashes quickly"))
+        XCTAssertTrue(BulbReasons.playingFlashes("Zones", already: true).hasPrefix("“Zones” flashes quickly, so"))
     }
 
     func testSpeedReasonAsAStatusLine() {

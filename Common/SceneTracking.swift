@@ -304,6 +304,9 @@ struct SceneTracker {
         /// How fast this scene changes the light, at the speed asked for, can't be judged (its
         /// raw values): no faster than it is.
         case unjudged(CustomScene)
+        /// The light's parts may be playing different scenes (PartsAgreement): a speed goes to
+        /// every part, so any but the slowest may be faster for one of them.
+        case partsDiffer
     }
 
     /// A speed for the scene playing (`sceneId`, at `current`) that wouldn't make it flash when
@@ -312,18 +315,31 @@ struct SceneTracker {
     /// watch refuse a faster speed for one, nor a custom scene whose timing can't be judged from
     /// its steps (CustomScene.canBeJudged) once it's playing, whatever its modifier. `starting`: the custom scene this
     /// speed goes with, being sent with it. `withScene`: the speed goes with the scene being sent.
+    /// `parts`: how the light's parts may differ (PartsAgreement.difference), the controls showing
+    /// one: playing different scenes, any speed but the slowest is held (a speed goes to every
+    /// part, and may be faster for one playing what isn't known); the same scene at different
+    /// speeds, any speed is judged as one raised from the slowest. Not with a scene being sent,
+    /// which goes to the same parts as the speed. Held, it's `current`: nothing goes.
     func allowedSpeed(_ new: Double, current: Double, sceneId: Int, starting: CustomScene? = nil,
-                      withScene: Bool = false) -> (speed: Double, held: Hold?) {
+                      withScene: Bool = false, parts: PartsAgreement.Difference = .alike) -> (speed: Double, held: Hold?) {
+        let slowest = Double(ItemLimits.speed.lowerBound)
+        let differ = withScene ? PartsAgreement.Difference.alike : parts
+        if differ == .scenes {
+            guard new > slowest else { return (new, nil) } // the slowest can't make any part faster
+            return (current, .partsDiffer)
+        }
+        // What it's raised from: on some part, maybe the slowest.
+        let from = differ == .speeds ? min(current, slowest) : current
         if Scenes.isStoredSlot(sceneId), !withScene {
-            guard new > current else { return (new, nil) } // slower can't make it flash more
+            guard new > from else { return (new, nil) } // slower can't make it flash more
             return (current, .storedScene)
         }
         guard sceneId == Scenes.inlineCustom else { return (new, nil) }
         guard let scene = starting ?? known else {
-            guard new > current else { return (new, nil) }
+            guard new > from else { return (new, nil) }
             return (current, .unknownScene)
         }
-        guard new > current else { return (new, nil) } // slower can't make it flash more
+        guard new > from else { return (new, nil) } // slower can't make it flash more
         // Raw values of its own: playing, no faster than it is, even with a modifier known to be
         // fast (it may play faster in ways not known). Said as flashing where it's known to at
         // the new speed, else as one that may. Being started with this speed, it's asked about.
@@ -331,8 +347,11 @@ struct SceneTracker {
             guard !withScene else { return (new, nil) }
             return (current, scene.knownFast(atSpeed: Int(new)) ? .flashes(scene) : .unjudged(scene))
         }
-        guard scene.fasterNeedsAsking(from: current, to: new) else { return (new, nil) }
-        let fastest = stride(from: Int(new), through: Int(current), by: -1).first { !scene.flashes(atSpeed: $0) } ?? Int(current)
+        guard scene.fasterNeedsAsking(from: from, to: new) else { return (new, nil) }
+        // As fast as it doesn't flash (on every part, from the slowest), else held where it is.
+        guard let fastest = stride(from: Int(new), through: Int(from), by: -1).first(where: { !scene.flashes(atSpeed: $0) }) else {
+            return (current, .flashes(scene))
+        }
         return (Double(fastest), .flashes(scene))
     }
 
@@ -353,5 +372,131 @@ struct SceneTracker {
     private mutating func expectEcho(fade: Int?, from start: Date) {
         echoFade = max(fade ?? 0, 0)
         echoUntil = max(echoUntil, start.addingTimeInterval(Double(echoFade) / 1000 + 3))
+    }
+}
+
+/// Whether the parts of a light with several (each separately addressable, as setPilot's
+/// `devices` picks them) may be playing different scenes, or one scene at different speeds. The
+/// controls show one part, and a speed (or a scene sent without one) goes to every part it's sent
+/// to, so what's judged from the controls may not be what another part would play. Fails closed,
+/// as SceneTracker: anything that may have made the parts differ sets it, and it's cleared only by
+/// setPilot's own change to every part, read back as sent, by every part being heard to agree
+/// since, or by the light turning out to be of one part. Model keeps it for the light (by its
+/// MAC) until then, from one launch, or one bulb chosen, to the next.
+///
+/// Only the bookkeeping: Model tells it what went and what was heard, so it can be tested.
+struct PartsAgreement: Equatable {
+    /// How the parts may differ, from not at all to the most.
+    enum Difference: Int, Comparable {
+        /// No sign they differ.
+        case alike
+        /// The same scene (or colour) on every part, maybe at different speeds.
+        case speeds
+        /// Different scenes or colours, so maybe at different speeds too.
+        case scenes
+
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// What a part said it plays: its scene (0 for none: a colour) and its speed, if it said.
+    struct Said: Equatable {
+        var scene: Int
+        var speed: Int?
+
+        init(scene: Int, speed: Int? = nil) {
+            self.scene = scene
+            self.speed = speed
+        }
+
+        /// From a push or getPilot's answer (a number no light sends counts as none).
+        init(_ p: [String: Any]) {
+            func num(_ k: String) -> Int? {
+                guard let v = (p[k] as? NSNumber)?.doubleValue, v.isFinite, abs(v) < 100_000 else { return nil }
+                return Int(v)
+            }
+            self.init(scene: p["schdPsetId"] != nil ? Scenes.rhythm : num("sceneId") ?? 0, speed: num("speed"))
+        }
+    }
+
+    /// Set by anything that may have made the parts differ, and cleared only once they're known to
+    /// agree. What Model keeps for the light.
+    private(set) var kept: Difference
+    /// What each part (by its number, 0 the first) said last on this connection, since anything
+    /// went that may have changed it.
+    private(set) var said: [Int: Said] = [:]
+    /// The light's layout says it has one part: there's nothing to differ.
+    private(set) var onePart = false
+
+    init(kept: Difference = .alike) {
+        self.kept = kept
+    }
+
+    /// How the parts may differ, for judging what plays.
+    var difference: Difference { onePart ? .alike : kept }
+
+    /// How what the parts said differs.
+    static func difference(_ said: [Said]) -> Difference {
+        guard let first = said.first else { return .alike }
+        if said.contains(where: { $0.scene != first.scene }) { return .scenes }
+        return Set(said.compactMap(\.speed)).count > 1 ? .speeds : .alike
+    }
+
+    /// Kept from before (for the light, from an earlier launch): at least as different as that.
+    mutating func keep(atLeast d: Difference) {
+        kept = max(kept, d)
+    }
+
+    /// A push, or getPilot's answer, about part `part` (nil: one that can't be told, a `devices`
+    /// that isn't one part's), of a light of `parts` (nil if not known). Unlike another part's
+    /// latest, the parts differ; every part heard from since anything went, and all alike, they
+    /// agree (even if they were kept as differing).
+    mutating func heard(_ p: [String: Any], part: Int?, parts: Int?) {
+        guard !onePart else { return }
+        guard let part else {
+            kept = .scenes // about some part, saying who knows what
+            return
+        }
+        said[part] = Said(p)
+        let now = Self.difference(Array(said.values))
+        kept = max(kept, now)
+        if now == .alike, let parts, parts > 1, (0..<parts).allSatisfy({ said[$0] != nil }) { kept = .alike }
+    }
+
+    /// A scene or colour (`light`), or a speed, went (setPilot's own, the console's, a light
+    /// show's), to only `some` of the light's parts, or to every one. What they said before isn't
+    /// what they play now. To some, the rest play what they did: they may differ.
+    mutating func sent(light: Bool, speed: Bool, some: Bool) {
+        guard light || speed else { return }
+        said = [:]
+        guard some, !onePart else { return }
+        kept = max(kept, light ? .scenes : .speeds)
+    }
+
+    /// setPilot's own change to every part, read back as sent: with a scene or colour (`light`),
+    /// they play the same one (each at its own speed, unless a speed alone went too: a speed sent
+    /// with a scene may be dropped); a speed alone, the same speed (not the same scene).
+    mutating func readBack(light: Bool, speed: Bool) {
+        if light, speed {
+            kept = .alike
+        } else if light {
+            kept = min(kept, .speeds)
+        } else if speed, kept == .speeds {
+            kept = .alike
+        }
+    }
+
+    /// The light's layout was read: of one part (`one`), nothing can differ, and nothing's kept.
+    mutating func layout(onePart one: Bool) {
+        onePart = one
+        if one {
+            kept = .alike
+            said = [:]
+        }
+    }
+
+    /// A new connection: what the parts said may have changed unheard, and the layout is read again.
+    mutating func connecting() {
+        said = [:]
+        onePart = false
     }
 }
