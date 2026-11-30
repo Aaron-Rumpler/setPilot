@@ -99,10 +99,14 @@ final class Model {
     var module: String?
     var firmware: String?
     var rssi: Int?
-    /// The Device panel's raw `devices` (Advanced Light Options): a mask of the light's heads,
-    /// bit 0 the first, sent with each setPilot of setPilot's own (not the console's) while that
-    /// option's on (`addressed`). For this session and this bulb only: nil when unticked.
-    var devicesOverride: Int?
+    /// The Device panel's parts (Advanced Light Options), as setPilot's `devices`: a mask of the
+    /// light's separately addressable parts, bit 0 the first, sent with each setPilot of
+    /// setPilot's own (not the console's) while that option's on (`addressed`). Only parts the
+    /// light has (`layout`). The controls follow the lowest (`trackedPart`). For this session and
+    /// this bulb only: nil when none is ticked. Set through `chooseParts`.
+    private(set) var devicesOverride: Int?
+    /// How the light is laid out (its parts and zones), from getModelConfig. Nil until read.
+    var layout: LightLayout?
     var info: [String: String] = [:] // method -> pretty-printed result (or why there isn't one)
     /// Device info reads that failed: method -> what went wrong, in a few words.
     var infoErrors: [String: String] = [:]
@@ -521,7 +525,7 @@ final class Model {
                 // next check. That read unanswered says it isn't answering (getPilot, above).
                 if noReply, link == .connected {
                     sceneTracker.readSent(quiet: true)
-                    bulb.send("getPilot", retry: true)
+                    bulb.send("getPilot", pilotRead, retry: true)
                 }
             case "setState"?:
                 isOn = powerBefore
@@ -549,7 +553,7 @@ final class Model {
         bulb.onReady = { [weak self] in
             guard let self, self.link == .unreachable else { return }
             self.sceneTracker.readsCancelled()
-            self.bulb.send("getPilot", retry: true)
+            self.bulb.send("getPilot", self.pilotRead, retry: true)
             if !self.wrongBulb { self.registerOnce() } // not with another device at the address
         }
         network.start()
@@ -856,7 +860,7 @@ final class Model {
         let sameBulb = mac.map { $0.lowercased() == chosenMAC } ?? (a == UserDefaults.standard.string(forKey: Self.addressKey))
         if !sameBulb {
             clearUndo() // undoing is for this bulb's changes
-            devicesOverride = nil // another bulb's heads
+            devicesOverride = nil // another bulb's parts
             // The custom scene the last bulb played isn't this one's, whatever its inline scene is.
             customSceneId = nil
         }
@@ -910,6 +914,7 @@ final class Model {
         fadeOut = nil
         cctRange = nil
         renderFactor = nil
+        layout = nil // read again (the parts chosen stay, for the same bulb)
         mac = nil
         refreshSigning()
         bulbSigns = false
@@ -926,7 +931,7 @@ final class Model {
         pushSeen = false
         link = ip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .none : .connecting
         status = ""
-        bulb.send("getPilot", retry: true)
+        bulb.send("getPilot", pilotRead, retry: true)
         bulb.send("getModelConfig", retry: true)
         bulb.send("getSystemConfig", retry: true)
         bulb.send("getUserConfig", retry: true)
@@ -1046,10 +1051,10 @@ final class Model {
         }
         if readingBack {
             sceneTracker.readsCancelled()
-            bulb.send("getPilot", retry: true, tag: ticket)
+            bulb.send("getPilot", pilotRead, retry: true, tag: ticket)
         } else {
             sceneTracker.readSent(quiet: quiet)
-            bulb.send("getPilot", retry: true)
+            bulb.send("getPilot", pilotRead, retry: true)
         }
         if !wrongBulb { registerOnce() } // not with another device at the address
     }
@@ -1127,7 +1132,7 @@ final class Model {
     private func checkStillThere() {
         guard link == .connected, !pending, Date.now.timeIntervalSince(lastHeard) > 45 else { return }
         sceneTracker.readSent(quiet: true) // its answer doesn't need the status line
-        bulb.send("getPilot", retry: true)
+        bulb.send("getPilot", pilotRead, retry: true)
     }
 
     /// Whether a reply comes from the chosen bulb. Learns the MAC the first time (for a typed
@@ -1287,12 +1292,12 @@ final class Model {
         // extra, not the end of it, or the change would be taken as done unanswered.
         if pending {
             sceneTracker.readSent(quiet: true)
-            bulb.send("getPilot", retry: true)
+            bulb.send("getPilot", pilotRead, retry: true)
             return
         }
         verifyingSeq = nil
         sceneTracker.readSent(quiet: quiet) // asked for: this one says so
-        bulb.send("getPilot", retry: true)
+        bulb.send("getPilot", pilotRead, retry: true)
     }
 
     /// Switches the bulb on or off: a setPilot with "state" (and the controls' fade, which the
@@ -1476,7 +1481,7 @@ final class Model {
         configTask = Task {
             for m in BulbAPI.deviceInfo where !sent.contains(m) {
                 guard !Task.isCancelled else { return }
-                bulb.send(m, retry: true)
+                bulb.send(m, m == "getPilot" ? pilotRead : [:], retry: true)
                 try? await Task.sleep(for: .milliseconds(60))
             }
         }
@@ -1711,12 +1716,46 @@ final class Model {
     }
 
     /// One of setPilot's own setPilots (not the console's, which go as typed) with the Device
-    /// panel's raw `devices`, while Advanced Light Options is on, unless it has one already.
-    /// Added only as it's sent: getPilot doesn't report it, so the read-back doesn't expect it.
+    /// panel's parts as `devices`, while Advanced Light Options is on, unless it has one already.
+    /// Added only as it's sent: the read-back (of the part the controls follow, `pilotRead`)
+    /// doesn't report it, so doesn't expect it.
     private func addressed(_ params: [String: Any]) -> [String: Any] {
         guard let devices = devicesOverride, AdvancedLight.isOn, params["devices"] == nil else { return params }
         var p = params
         p["devices"] = devices
+        return p
+    }
+
+    /// The part the controls follow, by its number (0 the first): the lowest of the Device
+    /// panel's parts while Advanced Light Options is on, else the first, which is what getPilot
+    /// reads without `devices`.
+    var trackedPart: Int { AdvancedLight.isOn ? AdvancedLight.trackedPart(devicesOverride) : 0 }
+
+    /// getPilot's params for the controls' reads (read-backs, syncs, Device Info): the part they
+    /// follow, by its number (getPilot takes a number, not a mask, and answers with its mask),
+    /// while parts are chosen and Advanced Light Options is on; none otherwise, as always.
+    private var pilotRead: [String: Any] {
+        guard AdvancedLight.isOn, devicesOverride != nil else { return [:] }
+        return ["devices": trackedPart]
+    }
+
+    /// Sets the Device panel's parts (`devicesOverride`), kept to those the light has. If the
+    /// part the controls follow changes, it's read (quietly), so they show it.
+    func chooseParts(_ mask: Int?) {
+        let before = trackedPart
+        devicesOverride = layout.map { $0.kept(mask) } ?? mask
+        if trackedPart != before, link == .connected { sync(quiet: true) }
+    }
+
+    /// While Advanced Light Options is on, a custom scene's setPilot carries a speed too (one
+    /// being sent still follows on its own, as firmware 1.38 takes speed only that way): a
+    /// multi-zone light left at speed 0 plays any scene as a fixed layout from a random step,
+    /// whatever its modifier, and may not start it again for a speed sent after. The speed sent
+    /// with it, or else the one the controls show, kept to 10–200 (so never 0).
+    private func withSceneSpeed(_ params: [String: Any], _ speed: Int?) -> [String: Any] {
+        guard AdvancedLight.isOn, params["elm"] != nil, params["speed"] == nil else { return params }
+        var p = params
+        p["speed"] = ItemLimits.speed.clamp(speed ?? Int(self.speed))
         return p
     }
 
@@ -1748,7 +1787,7 @@ final class Model {
         if speed != nil { speedOwed = speedParams == nil }
         guard !p.isEmpty || speedParams != nil || power != nil else { return }
         // What goes out first: the setPilot, else speed on its own.
-        let shown: [String: Any] = addressed(p.isEmpty ? speedParams ?? [:] : p)
+        let shown: [String: Any] = addressed(p.isEmpty ? speedParams ?? [:] : withSceneSpeed(p, speed))
         lastMethod = "setPilot"
         if let data = try? JSONSerialization.data(withJSONObject: shown, options: .sortedKeys) {
             lastSent = String(decoding: data, as: UTF8.self)
@@ -1763,7 +1802,7 @@ final class Model {
         sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd)
         sendSeq += 1
         pending = true
-        if !p.isEmpty { bulb.send("setPilot", addressed(p), retry: retry, tag: ticket, until: changeEnd) }
+        if !p.isEmpty { bulb.send("setPilot", addressed(withSceneSpeed(p, speed)), retry: retry, tag: ticket, until: changeEnd) }
         // A new colour replaces the scene a delayed speed was for.
         if p.keys.contains(where: { $0 != "state" && $0 != "trans" && $0 != "dimming" }) {
             delayedSpeed?.cancel()
@@ -2403,7 +2442,7 @@ final class Model {
             // This read settles the state; a quiet read still owed for an earlier refusal would
             // only keep a later Sync from saying so.
             sceneTracker.readsCancelled()
-            bulb.send("getPilot", retry: true, tag: ticket)
+            bulb.send("getPilot", pilotRead, retry: true, tag: ticket)
         }
     }
 
@@ -2446,7 +2485,7 @@ final class Model {
             // itself). A switch is kept as asked until that says (or fails to: put back then).
             if unknown { pilotSwitches = false } else {
                 sceneTracker.readSent(quiet: true)
-                bulb.send("getPilot", retry: true)
+                bulb.send("getPilot", pilotRead, retry: true)
             }
             return
         }
@@ -2462,7 +2501,7 @@ final class Model {
         // Whether the bulb's still there, read now (quietly), as when its tries give up (onError).
         if link == .connected {
             sceneTracker.readSent(quiet: true)
-            bulb.send("getPilot", retry: true)
+            bulb.send("getPilot", pilotRead, retry: true)
         }
     }
 
@@ -2555,7 +2594,7 @@ final class Model {
         if let err = reply["error"] as? [String: Any] {
             // Back after not answering, as for a result below: what it showed may be out of date.
             if link == .unreachable {
-                if method != "getPilot" { bulb.send("getPilot", retry: true) }
+                if method != "getPilot" { bulb.send("getPilot", pilotRead, retry: true) }
                 regained()
             }
             link = .connected
@@ -2585,7 +2624,7 @@ final class Model {
                 delayedSpeed?.cancel()
                 delayedSpeed = nil
                 lastPilot["speed"] = nil
-                if !readOut { bulb.send("getPilot", retry: true) }
+                if !readOut { bulb.send("getPilot", pilotRead, retry: true) }
             } else if method == "getPilot" {
                 sceneTracker.readsCancelled() // refused too: nothing to keep quiet
             }
@@ -2639,7 +2678,7 @@ final class Model {
         guard let result = anyResult as? [String: Any] else { return }
         // Back after not answering (e.g. the 20 s registration got through): re-read its state.
         if link == .unreachable {
-            if method != "getPilot" { bulb.send("getPilot", retry: true) }
+            if method != "getPilot" { bulb.send("getPilot", pilotRead, retry: true) }
             regained()
         }
         link = .connected
@@ -2668,7 +2707,12 @@ final class Model {
                 if !quiet || !pending { applyPilot(result) }
                 if !quiet { status = "Synced" }
             }
-        case "getModelConfig", "getUserConfig":
+        case "getModelConfig":
+            applyLimits(result)
+            // The parts chosen kept to those it has (none, with one part).
+            layout = LightLayout(modelConfig: result)
+            if devicesOverride != nil { chooseParts(devicesOverride) }
+        case "getUserConfig":
             applyLimits(result)
         case "getSystemConfig", "getPower":
             if let m = result["mac"] as? String { mac = m }
@@ -2716,6 +2760,8 @@ final class Model {
         liveStatus = "Live updates on — last push \(time)"
         live = true
         pushSeen = true
+        // A light with several parts sends one for each: only the part the controls follow is theirs.
+        guard AdvancedLight.push(params, isFor: trackedPart) else { return }
         // While a change is unconfirmed, pushes may describe the old state; the read-back settles it.
         if !pending {
             sceneTracker.push(params, controls: trackedControls, at: .now)

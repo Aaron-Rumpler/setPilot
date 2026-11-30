@@ -349,7 +349,9 @@ struct ConsoleComposer: View {
     }
 
     private func choose(_ m: BulbAPI.Method) {
-        let template = (try? JSONText.parseParams(m.template).get()) ?? [:]
+        // With a light's parts, say, while Advanced Light Options is on.
+        let text = AdvancedLight.isOn ? m.advancedTemplate ?? m.template : m.template
+        let template = (try? JSONText.parseParams(text).get()) ?? [:]
         if rawMode {
             raw = JSONText.pretty(["method": m.name, "params": template] as [String: Any])
         } else {
@@ -404,12 +406,12 @@ struct ConsoleComposer: View {
             }
             // An elm that isn't an object, or whose steps can't be read, can't be judged either,
             // nor one with a field other than the bulb's default, which a light may play in ways
-            // the steps don't show (Flashing.canJudge).
+            // the steps don't show (Flashing.canJudge), unless its modifier is known to be fast.
             // One that can is judged at the fastest speed (as a light show's are): once sent it's
             // no custom scene setPilot knows, so a speed sent later can't be judged against it.
             if let p = params, let elm = p["elm"] {
                 let object = elm as? [String: Any]
-                let unknown = !(object.map(Flashing.canJudge(elm:)) ?? false)
+                let unknown = !(object.map { Flashing.judged(elm: $0, speed: 200) } ?? false)
                 if unknown || object.map({ Flashing.flashes(elm: $0, speed: 200) }) == true {
                     confirmFlashing("", flashes: true, unknown: unknown) { send(confirmed: confirmed, flashOK: true, asked: message) }
                     return

@@ -4,7 +4,9 @@ import XCTest
 /// of a step's 13 numbers) are sent only while the option's on, so with it off every scene sends
 /// what it always has; the bulb's own rejections are said; and a scene with a raw value other
 /// than what setPilot would send is judged as one that may flash, wherever it's played (a custom
-/// scene, an elm from the console or a light show, a speed for the one playing).
+/// scene, an elm from the console or a light show, a speed for the one playing), unless its
+/// modifier is known to be fast, when it flashes. A light's layout (its parts and zones) is read
+/// from getModelConfig, and the controls follow one part: the lowest chosen.
 final class AdvancedLightTests: XCTestCase {
     /// Two steps that look different, each 5 s: never flashes as judged.
     private func slow() -> CustomScene {
@@ -146,16 +148,15 @@ final class AdvancedLightTests: XCTestCase {
         XCTAssertNil(ElmField.initStep.rejection(1, steps: 2))
         XCTAssertNotNil(ElmField.initStep.rejection(2, steps: 2))
         XCTAssertNotNil(ElmField.initStep.rejection(-1, steps: 2))
-        for field in [ElmField.gradient, .gradientStatic, .rand, .support] {
+        for field in [ElmField.gradient, .gradientStatic, .rand] {
             for value in [Int.min, -1, 0, 1, 255, 256, 70_000, Int.max] {
                 XCTAssertNil(field.rejection(value, steps: 2), "\(field) \(value)")
             }
         }
-        XCTAssertNil(AdvancedLight.devicesRejection(1))
-        XCTAssertNil(AdvancedLight.devicesRejection(255))
-        XCTAssertNotNil(AdvancedLight.devicesRejection(0))
-        XCTAssertNotNil(AdvancedLight.devicesRejection(256))
-        XCTAssertNotNil(AdvancedLight.devicesRejection(-1))
+        // support: not rejected, but a colour light doesn't play a scene without its bit (1).
+        for value in [-1, 1, 3, 17, 255, Int.max] { XCTAssertNil(ElmField.support.rejection(value, steps: 2), "\(value)") }
+        for value in [Int.min, 0, 2, 16, 256, 70_000] { XCTAssertNotNil(ElmField.support.rejection(value, steps: 2), "\(value)") }
+        XCTAssertNil(ElmField.support.rejection(CustomScene.defaultSupport, steps: 2), "setPilot's own")
     }
 
     // MARK: Judging a custom scene
@@ -287,7 +288,7 @@ final class AdvancedLightTests: XCTestCase {
         var tracker = SceneTracker()
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
         var scene = slow()
-        scene[raw: .modifier] = 104
+        scene[raw: .modifier] = 0 // a fixed layout on a multi-zone light: not yet known to be calm
         let end = start.addingTimeInterval(BulbTiming.replyWindow)
         tracker.changeStarted(previousAnswered: true, previousTries: 1, end: end, at: start)
         tracker.pilotSent(ticket: 1, scene: scene, end: end)
@@ -306,6 +307,157 @@ final class AdvancedLightTests: XCTestCase {
         // The same scene sent without its raw values (the option off) is judged as before.
         let plain = scene.played(advanced: false)
         XCTAssertNil(tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom, starting: plain, withScene: true).held)
+    }
+
+    // MARK: Modifiers known to be fast
+
+    func testKnownFastModifiersFlash() throws {
+        // 104, 106 and 107 at any speed; 101 over 45. Others aren't known fast (0 and 100 included).
+        for m in [104, 106, 107] {
+            for speed in [10, 45, 100, 200] { XCTAssertTrue(Flashing.knownFast(modifier: m, speed: speed), "\(m) \(speed)") }
+        }
+        XCTAssertFalse(Flashing.knownFast(modifier: 101, speed: 45))
+        XCTAssertTrue(Flashing.knownFast(modifier: 101, speed: 46))
+        for m in [0, 1, 4, 5, 100, 102, 103, 105, 108] { XCTAssertFalse(Flashing.knownFast(modifier: m, speed: 200), "\(m)") }
+
+        // A custom scene with one of them, sent: judged, and flashes, whatever its steps (slow
+        // here) and its other raw values. So it's said as "flashes", not "may".
+        for m in [104, 106, 107] {
+            var s = slow()
+            s[raw: .modifier] = m
+            s[raw: .rand] = 9
+            XCTAssertFalse(s.canBeJudged, "not from its steps")
+            XCTAssertTrue(s.judged(atSpeed: 10))
+            XCTAssertTrue(s.flashes(atSpeed: 10))
+            XCTAssertTrue(s.flashes)
+            // Not sent with the option off: as before.
+            XCTAssertFalse(s.played(advanced: false).flashes(atSpeed: 200))
+        }
+        var scroll = slow()
+        scroll[raw: .modifier] = 101
+        XCTAssertFalse(scroll.judged(atSpeed: 45), "may flash")
+        XCTAssertTrue(scroll.flashes(atSpeed: 45))
+        XCTAssertTrue(scroll.judged(atSpeed: 100))
+        XCTAssertTrue(scroll.flashes(atSpeed: 100))
+        var fixed = slow()
+        fixed[raw: .modifier] = 100
+        XCTAssertFalse(fixed.judged(atSpeed: 100), "a fixed layout, not yet confirmed calm: may flash")
+        XCTAssertTrue(fixed.flashes(atSpeed: 100))
+
+        // An inline elm the same way, as a whole number only.
+        func elm(_ modifier: Any) throws -> [String: Any] {
+            try parsed(["modifier": modifier, "support": 17, "steps": [step(red: true), step(red: false)]])
+        }
+        for m in [104, 106, 107] {
+            XCTAssertTrue(Flashing.judged(elm: try elm(m), speed: 10))
+            XCTAssertTrue(Flashing.flashes(elm: try elm(m), speed: 10))
+            XCTAssertFalse(Flashing.canJudge(elm: try elm(m)))
+        }
+        XCTAssertFalse(Flashing.judged(elm: try elm(101), speed: 40))
+        XCTAssertTrue(Flashing.judged(elm: try elm(101), speed: 200))
+        XCTAssertFalse(Flashing.judged(elm: try elm(104.5), speed: 200))
+        XCTAssertFalse(Flashing.judged(elm: try elm("104"), speed: 200))
+        XCTAssertFalse(Flashing.judged(elm: try elm(100), speed: 200))
+        XCTAssertTrue(Flashing.judged(elm: try elm(1), speed: 200), "judged from its steps")
+        // The app's scene and its elm alike.
+        for scene in [slow(), scroll, fixed, advanced()] {
+            let e = try parsed(scene.played(advanced: true).elm)
+            for speed in [30, 100] {
+                XCTAssertEqual(Flashing.judged(elm: e, speed: speed), scene.judged(atSpeed: speed))
+                XCTAssertEqual(Flashing.flashes(elm: e, speed: speed), scene.flashes(atSpeed: speed))
+            }
+        }
+    }
+
+    func testFasterSpeedForAPlayingKnownFastScene() {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let end = start.addingTimeInterval(BulbTiming.replyWindow)
+        func playing(_ scene: CustomScene) -> SceneTracker {
+            var t = SceneTracker()
+            t.changeStarted(previousAnswered: true, previousTries: 1, end: end, at: start)
+            t.pilotSent(ticket: 1, scene: scene, end: end)
+            t.pilotWentOut(at: start)
+            t.pilotAnswered(ticket: 1, first: true, chosen: scene.id, at: start.addingTimeInterval(0.1))
+            t.readBack(ticket: 1, asSent: true, at: start.addingTimeInterval(0.5))
+            return t
+        }
+        // Flashing already (and asked about as such when it started): a faster speed goes, as for
+        // any scene that flashes.
+        var comets = slow()
+        comets[raw: .modifier] = 104
+        var tracker = playing(comets)
+        XCTAssertNil(tracker.allowedSpeed(150, current: 100, sceneId: Scenes.inlineCustom).held)
+        // 101 at 40 can't be judged: no faster than it is. Over 45 both ways, it flashes already.
+        var scroll = slow()
+        scroll[raw: .modifier] = 101
+        tracker = playing(scroll)
+        let (speed, held) = tracker.allowedSpeed(60, current: 40, sceneId: Scenes.inlineCustom)
+        XCTAssertEqual(speed, 40)
+        XCTAssertEqual(held, .unjudged(scroll))
+        XCTAssertNil(tracker.allowedSpeed(150, current: 60, sceneId: Scenes.inlineCustom).held)
+        XCTAssertEqual(tracker.allowedSpeed(30, current: 60, sceneId: Scenes.inlineCustom).speed, 30)
+    }
+
+    // MARK: Parts and zones
+
+    func testLayoutFromModelConfig() throws {
+        // As the reply arrives: numbers (and true) as NSNumber.
+        func read(_ config: [String: Any]) throws -> LightLayout { LightLayout(modelConfig: try parsed(config)) }
+        // Several parts: picked from.
+        var layout = try read(["devTotal": 8, "headTotal": 8, "swHead": 8, "numHeads": 1, "hasGradient": 0, "lightType": 6])
+        XCTAssertEqual(layout.parts, 8)
+        XCTAssertEqual(layout.zones, 1)
+        XCTAssertEqual(layout.blends, false)
+        XCTAssertEqual(layout.lightType, 6)
+        XCTAssertEqual(layout.addressing, .parts(8))
+        // One part of 8 zones: only a scene colours them apart.
+        layout = try read(["devTotal": 1, "headTotal": 48, "swHead": 8, "numHeads": 48, "hasGradient": true])
+        XCTAssertEqual(layout.zones, 8)
+        XCTAssertEqual(layout.blends, true)
+        XCTAssertEqual(layout.addressing, .zonesByScene(8))
+        // Fewer lights than make a zone, a dual-head fitting, and a bulb: one zone.
+        XCTAssertEqual(try read(["devTotal": 1, "headTotal": 48, "swHead": 8, "numHeads": 3]).zones, 1)
+        XCTAssertEqual(try read(["devTotal": 1, "headTotal": 2, "swHead": 2, "numHeads": 2, "ratioHwType": 1]).zones, 1)
+        layout = try read(["devTotal": 1, "numHeads": 1])
+        XCTAssertEqual(layout.zones, 1)
+        XCTAssertEqual(layout.addressing, .single)
+        // swHead left out (0): a zone per light.
+        XCTAssertEqual(try read(["devTotal": 1, "headTotal": 8, "numHeads": 8]).zones, 8)
+        // Not reported, or not a whole number in range: nothing offered.
+        let unreported: [[String: Any]] = [[:], ["devTotal": 0], ["devTotal": 9], ["devTotal": 2.5], ["devTotal": "8"]]
+        for config in unreported {
+            XCTAssertNil(try read(config).parts, "\(config)")
+            XCTAssertEqual(try read(config).addressing, .notReported)
+        }
+        XCTAssertNil(try read(["devTotal": 1]).zones)
+        XCTAssertNil(try read([:]).blends)
+    }
+
+    func testPartsKeptToThoseTheLightHas() {
+        let three = LightLayout(parts: 3)
+        XCTAssertEqual(three.kept(5), 5)
+        XCTAssertEqual(three.kept(0b1111_0110), 6)
+        XCTAssertNil(three.kept(0b1000), "none left")
+        XCTAssertNil(three.kept(nil))
+        XCTAssertNil(LightLayout(parts: 1, zones: 8).kept(1), "one part: every change goes to all of it")
+        XCTAssertNil(LightLayout().kept(1), "not reported")
+    }
+
+    func testControlsFollowTheLowestPart() {
+        // getPilot takes the part's number, not the mask.
+        XCTAssertEqual(AdvancedLight.trackedPart(nil), 0)
+        XCTAssertEqual(AdvancedLight.trackedPart(1), 0)
+        XCTAssertEqual(AdvancedLight.trackedPart(4), 2)
+        XCTAssertEqual(AdvancedLight.trackedPart(12), 2)
+        XCTAssertEqual(AdvancedLight.trackedPart(128), 7)
+        // A push carries its part's mask; one without is the light's.
+        XCTAssertTrue(AdvancedLight.push(["mac": "a"], isFor: 0))
+        XCTAssertTrue(AdvancedLight.push(["mac": "a"], isFor: 2))
+        XCTAssertTrue(AdvancedLight.push(["devices": 1], isFor: 0))
+        XCTAssertFalse(AdvancedLight.push(["devices": 2], isFor: 0))
+        XCTAssertTrue(AdvancedLight.push(["devices": 4], isFor: 2))
+        XCTAssertFalse(AdvancedLight.push(["devices": 2], isFor: 2), "the number, not the mask")
+        XCTAssertFalse(AdvancedLight.push(["devices": "4"], isFor: 2))
     }
 
     func testSpeedReasonAsAStatusLine() {

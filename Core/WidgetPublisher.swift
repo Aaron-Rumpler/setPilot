@@ -270,10 +270,11 @@ final class WidgetPublisher {
         // At the fastest speed: the widgets' requests carry no speed, so it plays at the bulb's.
         let flashing = publishedAsks || storedAlways
             ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.played(advanced: publishedAdvanced).flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []
-        // Of those, the custom scenes that can't be judged (raw values of their own): "may flash", as stored ones.
+        // Of those, the custom scenes that can't be judged (raw values of their own, but for a
+        // modifier known to be fast): "may flash", as stored ones.
         let unjudged = model.library.presets.filter { preset in
             flashing.contains(preset.id.uuidString)
-                && model.library.customSceneOf(preset.colour).map { !$0.played(advanced: publishedAdvanced).canBeJudged } == true
+                && model.library.customSceneOf(preset.colour).map { !$0.played(advanced: publishedAdvanced).judged(atSpeed: 200) } == true
         }.map(\.id.uuidString)
         SharedStore.defaults.set(stored + flashing, forKey: SharedStore.flashingPresetsKey)
         SharedStore.defaults.set(stored + unjudged, forKey: SharedStore.storedPresetsKey)

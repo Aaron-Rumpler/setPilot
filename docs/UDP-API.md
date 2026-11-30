@@ -76,7 +76,7 @@ It reports what was last set, so it can't show how the bulb remaps a colour inte
 | `state` | `false` keeps or switches the bulb off; `true` switches it on |
 | `trans` | fade time for this change, in ms |
 | `ratio` | the split between the two heads of a dual-head fitting (per pywizlight; untested here) |
-| `devices` | which heads of a multi-head light the change goes to, as a mask (1 the first, 2 the second, 3 both); left out, all of them. 0, more than 255, or a mask with no head the light has is rejected (untested here) |
+| `devices` | on a light of several separately addressable parts, which parts the change goes to, as a mask (1 the first, 2 the second, 3 both); left out, all of them. 0, more than 255, or a mask with no part the light has is rejected (untested here; see Multi-zone lights) |
 
 A colour, a temperature and a scene are alternatives: send one of them.
 
@@ -114,10 +114,10 @@ The other keys of `elm`:
 
 | Key | Meaning |
 |---|---|
-| `modifier` | Required, below 108 (or the scene is rejected). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing. Strip lights keep 100 and above (this bulb plays them as 1), and with 0, or any of 100–107 but 105, spread the steps along the strip and move them (100 is a chase); the rest play each step on the whole strip at once, as a bulb does (untested here) |
-| `support` | A bit mask of the light types the scene is for; it must include this bulb's (odd numbers do; 17 works) or the scene doesn't play |
+| `modifier` | Required, below 108 (or the scene is rejected). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing; 100 and above play as 1. A multi-zone light uses more of them: see Multi-zone lights |
+| `support` | A bit mask of the light types the scene is for. It must include the light's own type (1 for a colour light, so odd numbers do; 17 works), or the light doesn't play the scene, without saying so |
 | `initStep` | The step to start on, from 0 (the default) to one less than the number of steps |
-| `gradient`, `gradientStatic`, `direction`, `rand` | Accepted (`direction` must be 0 or 1; `gradient` defaults to true, `gradientStatic` to false, the others to 0) but have no effect on these scenes on this bulb. On a strip whose steps are spread along it, `gradient` is how softly neighbouring colours blend, `direction` which end leads, and `gradientStatic` whether the pattern turns in place or shifts along (untested here) |
+| `gradient`, `gradientStatic`, `direction`, `rand` | Accepted (`direction` must be 0 or 1; `gradient` defaults to true, `gradientStatic` to false, the others to 0) but have no effect on this bulb. For what the first three do on a multi-zone light, see Multi-zone lights; nothing is known to use `rand` |
 
 Each step:
 
@@ -131,7 +131,7 @@ Each step:
 | 9 | fade into the next step, ms |
 | 10 | timing jitter (see below); 0 for none |
 | 11 | not read by the bulb; send 0 |
-| 12 | on a strip whose steps are spread along it, how many of its lights the step fills (0 is 1); no effect on this bulb; send 0 |
+| 12 | with modifier 0 or 100 on a multi-zone light, how many zones the step covers (0 counts as 1); no effect otherwise; send 0 |
 
 **Level isn't a brightness control for most colours.** It scales the step's channels, but the bulb
 then scales many colours back up to full strength: mixes such as red with warm white, magenta, or
@@ -155,6 +155,78 @@ A colour step with all five channels at 0 plays as dark (the bulb stays on), whi
 in a scene.
 
 Nothing is stored on the bulb; it can't report the steps back, so an app has to keep its own copy.
+
+## Multi-zone lights
+
+> **Untested:** this is how firmware 1.39 behaves on lights whose LEDs are split into zones (a
+> fairy-light string with 8 colour zones, say). None of it has been tried on such a light, and
+> firmware 1.38 differs (there, for one, modifier 0 plays the whole light as one).
+
+`getModelConfig` says how the light is laid out:
+
+| Key | Meaning |
+|---|---|
+| `devTotal` | its separately addressable parts (1–8): what `devices` picks from |
+| `headTotal` | how many lights (LEDs) it has |
+| `swHead` | how many zones they're split into: `headTotal` ÷ `swHead` lights make a zone |
+| `numHeads` | how many lights a part has, so its zones are `numHeads` ÷ (`headTotal` ÷ `swHead`) |
+| `hasGradient` | whether it can blend neighbouring colours |
+| `lightType` | its light type (1 for a colour light, 6 for one with warm white too) |
+
+A light with zones is set up in one of two ways:
+
+- **Several parts** (`devTotal` above 1): each zone is a part of its own. `setPilot`'s `devices`
+  sends a change to some of them, so zones are coloured one `setPilot` per colour (one with
+  `"devices": 5` colours the first and third alike). A custom scene plays on each part on its own,
+  as on a bulb.
+- **One part with zones** (`devTotal` 1, two or more zones): a colour, temperature or built-in
+  scene colours every zone alike, and `devices` takes only 1. Zones can be coloured apart only by
+  a custom scene laid along the light (modifier 0 or 100, below): one `setPilot` does it.
+
+`devices` elsewhere:
+
+- `getPilot` takes a part's **number** (0 the first), not a mask, and reads that part; its reply
+  gives it back as a mask (`"devices": 2` reads the third part, and answers `"devices": 4`).
+  Without it, the first part. It never reports the zones' colours, only the scene playing.
+- `pulse` and `setEffect` take a mask; `getModelConfig`, `getUserConfig` and other configuration
+  reads take a mask and read its lowest part.
+- `setState` takes none: it switches every part.
+- A light of several parts sends one `syncPilot` push for each part that changed, each with its
+  `devices` mask.
+- Sent to several parts, a `setPilot` is answered with the last part's answer, so a refusal from
+  another may not be reported.
+
+How a custom scene plays on a multi-zone light, by `modifier`:
+
+| `modifier` | What it does |
+|---|---|
+| 0, 100 | a fixed layout: the steps laid along the light in order, a zone each (or step 12's count), repeated to fill it. It doesn't move |
+| 101 | scroll: the colours move along a zone at a time |
+| 102 | twinkle: alternate zones take a random step's colour while the others dim |
+| 103 | random colours: every zone a random step's colour each time |
+| 104 | fast comets: fading comets run along it |
+| 105 | the whole string together, step to step, as a bulb plays a scene |
+| 106 | grow from the centre, hold, fade out from the centre, and again |
+| 107 | as 106, with a brightness pulse after the hold |
+
+1–99 play as on a bulb (4 and 5 with their fixed timings). The other fields:
+
+- `gradient` blends neighbouring colours with 101, 103, 106 and 107; `gradientStatic` softens the
+  joins between zones in the fixed layout of 0 and 100. Both only on a light whose `hasGradient` is
+  1; otherwise the zones stay hard-edged.
+- `direction` 1 reverses the fixed layout, or the end 101 and 104 start from.
+- `rand` is accepted, but nothing is known to use it.
+- Step 12 counts zones, and only with 0 or 100.
+
+**Always send `speed` (10–200) with a custom scene for one of these.** At speed 0 every custom
+scene plays as the fixed layout, starting at a random step, whatever its modifier, and a speed
+sent later may not start it again. (`speed` is 0 or 10–200 on this firmware.)
+
+**Some modifiers flash quickly.** At speed 100 on 8 zones, 104 changes the light about 19 times a
+second, 107 about 7, 101 about 4 to 5 and 106 about 3. `speed` scales them (100 as given, 200
+twice as fast, 50 half): 101 stays under 3 a second only at a speed of about 45 or less. 102, 103
+and 105 follow the steps' own hold and fade. For a calm result, use 0 or 100, or 105 with long
+steps.
 
 ## Live updates
 

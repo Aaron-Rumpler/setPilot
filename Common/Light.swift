@@ -227,17 +227,98 @@ struct LightChange: Codable, Hashable, Sendable {
 }
 
 /// Settings › Advanced Light Options (off by default): a raw value for any of elm's numbers in
-/// the custom scene editor, and for setPilot's `devices` in the Device panel, for lights with
-/// patterns of their own (multi-zone strips, say). They're sent only while it's on
-/// (CustomScene.played, Model.devicesOverride): off, everything sends what it always has.
+/// the custom scene editor, and the parts setPilot's changes go to (`devices`) in the Device
+/// panel, for lights with patterns of their own (multi-zone strings, say). They're sent only
+/// while it's on (CustomScene.played, Model.devicesOverride): off, everything sends what it
+/// always has.
 enum AdvancedLight {
     static let key = "advancedLightOptions"
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
 
-    /// Why the bulb rejects `devices` (a mask of the light's heads, bit 0 the first), if it does.
-    /// A mask whose heads the light doesn't have is rejected too, which can't be told from here.
-    static func devicesRejection(_ value: Int) -> String? {
-        (1...255).contains(value) ? nil : "The bulb rejects 0, or more than 255: it refuses every change sent with it."
+    /// The part the controls follow, by its number (0 the first), as getPilot takes it: the
+    /// lowest in `mask` (setPilot's `devices`, bit 0 the first part), or the first with none.
+    static func trackedPart(_ mask: Int?) -> Int {
+        guard let mask, mask > 0 else { return 0 }
+        return mask.trailingZeroBitCount
+    }
+
+    /// Whether a push (syncPilot) is about part `part`. A light with several parts sends one for
+    /// each, with that part's bit as its `devices`; one without it is about the light as a whole.
+    static func push(_ params: [String: Any], isFor part: Int) -> Bool {
+        guard let devices = params["devices"] else { return true }
+        return (devices as? NSNumber)?.doubleValue == Double(1 << part)
+    }
+}
+
+/// How a light is laid out, from its getModelConfig (as firmware 1.39 reports it; untested on a
+/// light here). A light with several separately addressable parts takes setPilot's `devices`
+/// for them. A light of one part whose lights are split into zones colours its zones alike,
+/// except with a custom scene laid along it.
+struct LightLayout: Equatable, Sendable {
+    /// Its separately addressable parts (`devTotal`, 1–8): what `devices` picks from. Nil: not
+    /// reported.
+    var parts: Int?
+    /// The zones of its first part: that part's lights (`numHeads`) over how many lights make a
+    /// zone (`headTotal` over `swHead`), or 1 on a dual-head fitting (`ratioHwType`), which
+    /// colours its heads alike. Nil: not reported.
+    var zones: Int?
+    /// It blends neighbouring colours (`hasGradient`): off, a scene's `gradient` and
+    /// `gradientStatic` do nothing. Nil: not reported.
+    var blends: Bool?
+    /// Its light type (`lightType`: 1 is a colour light, 6 one with a warm white too).
+    var lightType: Int?
+
+    /// What the Device panel offers for it.
+    enum Addressing: Equatable, Sendable {
+        /// It doesn't say how many parts it has: nothing is offered.
+        case notReported
+        /// Its parts, to pick from.
+        case parts(Int)
+        /// One part with this many zones, which only a custom scene laid along it colours apart.
+        case zonesByScene(Int)
+        /// One part, one zone.
+        case single
+    }
+
+    var addressing: Addressing {
+        guard let parts else { return .notReported }
+        if parts > 1 { return .parts(parts) }
+        if let zones, zones >= 2 { return .zonesByScene(zones) }
+        return .single
+    }
+
+    /// `mask` (setPilot's `devices`) with only the parts it has: nil with none left, or for a
+    /// light of one part (or one that doesn't say), where every change goes to all of it.
+    func kept(_ mask: Int?) -> Int? {
+        guard let mask, let parts, parts > 1 else { return nil }
+        let kept = mask & ((1 << parts) - 1)
+        return kept == 0 ? nil : kept
+    }
+}
+
+extension LightLayout {
+    /// From getModelConfig's reply. A value missing, or not a whole number in its range, isn't
+    /// reported; `headTotal` and `swHead` left out are the firmware's own defaults (1 and 0).
+    init(modelConfig r: [String: Any]) {
+        func whole(_ key: String, _ range: ClosedRange<Int>) -> Int? {
+            guard let d = (r[key] as? NSNumber)?.doubleValue, d.isFinite, d == d.rounded(),
+                  d >= Double(range.lowerBound), d <= Double(range.upperBound) else { return nil }
+            return Int(d)
+        }
+        parts = whole("devTotal", 1...8)
+        let lights = whole("headTotal", 1...65_535) ?? 1
+        let perZoneSetting = whole("swHead", 0...65_535) ?? 0
+        // How many lights make a zone (1 unless both are given and make sense).
+        let group = perZoneSetting > 0 && lights >= perZoneSetting ? lights / perZoneSetting : 1
+        if let ratio = whole("ratioHwType", 0...255), ratio != 0 {
+            zones = 1
+        } else if let own = whole("numHeads", 0...65_535) {
+            zones = own < group ? 1 : own / group
+        } else {
+            zones = nil
+        }
+        blends = (r["hasGradient"] as? NSNumber).map { $0.doubleValue != 0 }
+        lightType = whole("lightType", 0...255)
     }
 }
 
@@ -268,15 +349,38 @@ enum ElmField: String, CaseIterable, Hashable, Sendable {
     /// Whether two values are sent alike (any two non-zero ones are for a bool).
     func same(_ a: Int, _ b: Int) -> Bool { isBool ? (a != 0) == (b != 0) : a == b }
 
-    /// Why the bulb rejects `value` (the whole scene: it doesn't play), if it does. `steps`: how
-    /// many the scene sends. These are the only values it rejects.
+    /// Why the light won't play the scene with `value`, if it won't. `steps`: how many the scene
+    /// sends. The bulb rejects the first three outright; a `support` without a colour light's
+    /// bit (1) isn't rejected, but a colour light then doesn't play the scene, and says nothing.
     func rejection(_ value: Int, steps: Int) -> String? {
         switch self {
         case .modifier where value >= 108: "The bulb rejects 108 or more: the scene won't play."
         case .direction where value > 1: "The bulb rejects more than 1: the scene won't play."
         case .initStep where value < 0 || value >= steps:
             "The bulb rejects a step the scene doesn't have (\(steps == 1 ? "only 0" : "0–\(steps - 1)")): it won't play."
+        case .support where value & 1 == 0:
+            "Without 1 in it (an even number), a colour light doesn't play the scene, and doesn't say so."
         default: nil
+        }
+    }
+
+    /// What it does, in a few words (as firmware 1.39 plays it; a multi-zone light's untested here).
+    var about: String {
+        switch self {
+        case .modifier:
+            "How the steps play. On a bulb, 4 and 5 are fixed timings, and 100 and above play as 1. On a multi-zone light: 0 or 100 a fixed layout, a step per zone; 101 scroll; 102 twinkle; 103 random colours; 104 fast comets; 105 the whole string together; 106 and 107 grow from the centre and fade, 107 with a pulse."
+        case .gradient:
+            "On a multi-zone light that blends: whether 101, 103, 106 and 107 blend neighbouring colours (true unless sent)."
+        case .gradientStatic:
+            "On a multi-zone light that blends: whether the fixed layout (0 or 100) softens the joins between zones (false unless sent)."
+        case .direction:
+            "1 reverses a multi-zone light's fixed layout (0 or 100), or the end 101 and 104 start from."
+        case .rand:
+            "Accepted, but nothing is known to use it."
+        case .support:
+            "The light types the scene is for. It must include the light's own (1 for a colour light; setPilot sends 17), or the light doesn't play it."
+        case .initStep:
+            "The step it starts on, from 0."
         }
     }
 }
@@ -307,8 +411,10 @@ enum Flashing {
 
     /// A scene whose steps differ and come round faster than 3 a second, played at `speed`
     /// (10–200; 100 plays the steps as timed, 200 twice as fast).
-    /// One that can't be judged (`CustomScene.canBeJudged`) is taken to flash at any speed.
+    /// One that can't be judged (`CustomScene.canBeJudged`) is taken to flash at any speed, and
+    /// one with a modifier known to be fast (`knownFast`) flashes.
     static func flashes(_ scene: CustomScene, speed: Int = 100) -> Bool {
+        if scene.knownFast(atSpeed: speed) { return true }
         guard scene.canBeJudged else { return true }
         return flashes(timing: scene.timing, steps: scene.steps.map {
             // A jitter out of 0–100 (not one the editors give) can't make a step longer than it's timed.
@@ -322,7 +428,7 @@ enum Flashing {
     /// the bulb's default (`ElmField.bulbDefault`; initStep any of the steps, as the app's own
     /// scenes send it: where it starts doesn't change how fast it goes), and each step's last two
     /// numbers 0. Lights may play anything else in ways that can't be told from the steps (a
-    /// strip may spread them along itself and move them, say), and nothing else is known.
+    /// multi-zone light may lay them along itself and move them, say), and nothing else is known.
     static func canJudge(elm: [String: Any]) -> Bool {
         // A step too short to read (fewer than its 10 numbers) can't be judged either.
         guard let steps = elm["steps"] as? [[NSNumber]], steps.allSatisfy({ $0.count >= 10 }) else { return false }
@@ -345,9 +451,32 @@ enum Flashing {
         return steps.allSatisfy { step in step.dropFirst(11).prefix(2).allSatisfy { $0.doubleValue == 0 } }
     }
 
+    /// A modifier a multi-zone light (firmware 1.39) plays fast whatever the steps say, at `speed`:
+    /// 104, 106 and 107 move or pulse along it several times a second or more, and 101 scrolls
+    /// that fast at a speed over 45. Known to flash, so said as such, not as "may". (A bulb plays
+    /// them as 1, but they're taken to flash there too: which light plays it isn't relied on.)
+    /// 0 and 100, a fixed layout, aren't taken as calm until that's been seen on a light.
+    static func knownFast(modifier: Int, speed: Int) -> Bool {
+        [104, 106, 107].contains(modifier) || (modifier == 101 && speed > 45)
+    }
+
+    /// The same for an inline scene's `modifier`, as sent (only a whole number is one of them).
+    static func knownFast(elm: [String: Any], speed: Int) -> Bool {
+        guard let m = (elm["modifier"] as? NSNumber)?.doubleValue, m == m.rounded(), abs(m) < 1_000 else { return false }
+        return knownFast(modifier: Int(m), speed: speed)
+    }
+
+    /// Whether how fast an inline scene changes the light, at `speed`, is known: from its steps
+    /// (`canJudge`), or as one that flashes (`knownFast`). Otherwise it may flash.
+    static func judged(elm: [String: Any], speed: Int) -> Bool {
+        canJudge(elm: elm) || knownFast(elm: elm, speed: speed)
+    }
+
     /// An inline scene as sent to the bulb (setPilot's `elm`, a light show cue's say), at `speed`.
-    /// One that can't be judged (`canJudge`) is taken to flash: the bulb may still play it.
+    /// One with a modifier known to be fast (`knownFast`) flashes; one that can't be judged
+    /// otherwise (`canJudge`) is taken to flash: the bulb may still play it.
     static func flashes(elm: [String: Any], speed: Int = 100) -> Bool {
+        if knownFast(elm: elm, speed: speed) { return true }
         guard canJudge(elm: elm), let steps = elm["steps"] as? [[NSNumber]] else { return true }
         let timing = (elm["modifier"] as? NSNumber).flatMap { CustomScene.Timing(rawValue: $0.intValue) } ?? .steps
         // Mode, the channels, kelvin and level are the look; hold and fade the time, and the
@@ -608,8 +737,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         }
 
         /// The 13 numbers setPilot sends for the step: mode, R, G, B, warm, cool, kelvin, level,
-        /// hold, fade, jitter, then one the bulb doesn't read and one a strip may take as how many
-        /// of its lights the step fills (both 0).
+        /// hold, fade, jitter, then one the bulb doesn't read and one a multi-zone light takes as
+        /// how many zones the step covers in a fixed layout (both 0).
         /// The fields the step doesn't use are sent as 0: the channels for a temperature step, the
         /// kelvin for an RGBCW one. A dark step is a colour step with every channel at 0.
         /// Hold and fade go as they are (at least 0): JSON has no limit on a number, and every Int
@@ -757,12 +886,23 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
 
     /// It uses each step's own hold and fade (not one of the bulb's fixed timings), as its
     /// modifier is sent.
-    var ownTiming: Bool { Timing(rawValue: self[raw: .modifier] ?? timing.rawValue).map { $0 == .steps } ?? true }
+    var ownTiming: Bool { Timing(rawValue: sentModifier).map { $0 == .steps } ?? true }
+
+    /// The modifier it sends: a raw one, or its timing's.
+    var sentModifier: Int { self[raw: .modifier] ?? timing.rawValue }
+
+    /// Its modifier is one a multi-zone light plays fast at `speed` (Flashing.knownFast): it
+    /// flashes, whatever its steps say.
+    func knownFast(atSpeed speed: Int) -> Bool { Flashing.knownFast(modifier: sentModifier, speed: speed) }
+
+    /// Whether how fast it changes the light, played at `speed`, is known: from its steps
+    /// (`canBeJudged`), or as one that flashes (`knownFast`). Otherwise it may flash.
+    func judged(atSpeed speed: Int) -> Bool { canBeJudged || knownFast(atSpeed: speed) }
 
     /// Whether how fast it changes the light can be judged from its steps: only when every raw
     /// value it has is what setPilot would send anyway (`plainValue`, a step's `plainElm`). Any
-    /// other may make a light play it in ways the steps don't show (a strip may spread them
-    /// along itself and move them, say), or may change its timing in ways not known.
+    /// other may make a light play it in ways the steps don't show (a multi-zone light may lay
+    /// them along itself and move them, say), or may change its timing in ways not known.
     var canBeJudged: Bool {
         ElmField.allCases.allSatisfy { field in self[raw: field].map { field.same($0, plainValue(field)) } ?? true }
             && steps.prefix(Self.maxSteps).allSatisfy(\.rawChangesNothing)

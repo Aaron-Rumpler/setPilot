@@ -42,7 +42,7 @@ struct CustomSceneEditor: View {
                             #endif
                             DispatchQueue.main.async {
                                 if let scene = model.library.customScene(sceneID) {
-                                    confirmFlashing(scene.name, flashes: model.flashes(scene, speed: 100), unknown: model.cantJudge(scene)) { model.playAsked(scene, speed: 100) }
+                                    confirmFlashing(scene.name, flashes: model.flashes(scene, speed: 100), unknown: model.cantJudge(scene, speed: 100)) { model.playAsked(scene, speed: 100) }
                                 }
                             }
                         } label: {
@@ -59,7 +59,7 @@ struct CustomSceneEditor: View {
                     VStack(alignment: .leading, spacing: 6) {
                         // As it plays: its raw values only while they're sent.
                         let played = binding.wrappedValue.played(advanced: advanced)
-                        if warnsFlashing, !played.canBeJudged {
+                        if warnsFlashing, !played.judged(atSpeed: 100) {
                             Label(Flashing.unknownWarning, systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
                         } else if warnsFlashing, Flashing.flashes(played) {
@@ -179,11 +179,20 @@ struct CustomSceneEditor: View {
                 RawValueRow(label: field.rawValue,
                             value: Binding(get: { scene.wrappedValue[raw: field] }, set: { scene.wrappedValue[raw: field] = $0 }),
                             plain: s.plainValue(field), replaces: field.setPilotSends,
-                            rejection: s[raw: field].flatMap { field.rejection($0, steps: s.sentSteps) })
+                            rejection: s[raw: field].flatMap { field.rejection($0, steps: s.sentSteps) },
+                            about: field.about)
             }
-            Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while Advanced Light Options is on. The bulb rejects only the values noted under them. A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash.")
+            Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while Advanced Light Options is on. What each does is as firmware 1.39 plays it; a multi-zone light's is untested here. At speed 0, a multi-zone light plays every scene as a fixed layout from a random step, whatever its modifier, so while this option's on setPilot sends the speed with the scene as well as after it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            Text("A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash. Modifiers 104, 106 and 107, and 101 at a speed over 45, are known to flash quickly, and are asked about as such.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if model.layout?.blends == false {
+                Text("This light doesn't blend colours, so gradient and gradientStatic do nothing on it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         } label: {
             LabeledContent("Advanced", value: s.raw == nil ? "None" : "In Use")
         }
@@ -445,7 +454,7 @@ struct StepEditor: View {
                 ForEach(0..<CustomScene.Step.numbers, id: \.self) { place in
                     RawValueRow(label: "[\(place)] \(Self.numberNames[place])",
                                 value: Binding(get: { step[raw: place] }, set: { step[raw: place] = $0 }),
-                                plain: plain[place])
+                                plain: plain[place], about: Self.numberAbout[place])
                 }
                 Text("The 13 numbers sent for this step. Tick one to send a number of your own in place of setPilot's, only while Advanced Light Options is on. The bulb rejects none of them (it keeps a temperature step's kelvin to its range). A number other than setPilot's means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash.")
                     .font(.callout)
@@ -462,7 +471,12 @@ struct StepEditor: View {
 
     /// What each of a step's 13 numbers is, as setPilot sends them (CustomScene.Step.plainElm).
     private static let numberNames = ["Mode", "Red", "Green", "Blue", "Warm", "Cool", "Kelvin", "Level", "Hold",
-                                      "Fade", "Variation", "Unused", "Pixel Span"]
+                                      "Fade", "Variation", "Unused", "Zone Span"]
+    /// What the last two do (as firmware 1.39 plays them).
+    private static let numberAbout: [Int: String] = [
+        11: "Not read by the light.",
+        12: "With modifier 0 or 100 on a multi-zone light: how many zones this step covers (0 counts as 1). Nothing else reads it.",
+    ]
 
     /// Random variation, either way, each time the step plays.
     private static func jitterName(_ percent: Int) -> String {
@@ -610,6 +624,8 @@ struct RawValueRow: View {
     let plain: Int
     var replaces = true
     var rejection: String? = nil
+    /// What it does, in a few words, under it.
+    var about: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -625,6 +641,12 @@ struct RawValueRow: View {
                 }
             }
             .help(hint)
+            if let about {
+                Text(about)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let rejection {
                 Label(rejection, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)

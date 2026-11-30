@@ -629,14 +629,14 @@ enum Scripting {
     static func playingFlashes(at speed: Int, _ model: Model) -> String? {
         guard model.mode == .scene, model.sceneId == Scenes.inlineCustom,
               let s = model.knownCustomScene else { return nil }
-        guard s.canBeJudged else { return Double(speed) > model.speed ? s.name : nil }
+        guard s.judged(atSpeed: Int(model.speed)), s.judged(atSpeed: speed) else { return Double(speed) > model.speed ? s.name : nil }
         return s.flashes(atSpeed: speed) && !s.flashes(atSpeed: Int(model.speed)) ? s.name : nil
     }
 
     /// The custom scene playing is known, but how fast it changes the light can't be judged (its
     /// raw values, as sent): a faster speed may make it flash.
     static func playingCantJudge(_ model: Model) -> Bool {
-        model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene.map { !$0.canBeJudged } == true
+        model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene.map { !$0.judged(atSpeed: Int(model.speed)) } == true
     }
 
     /// The scene playing, by name ("" for an inline one), if a speed for it can't be judged: not

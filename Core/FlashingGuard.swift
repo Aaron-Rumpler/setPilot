@@ -171,15 +171,19 @@ extension Model {
     }
 
     /// Whether how fast a custom scene changes the light can't be judged as it would play (one
-    /// with raw values of its own, while they're sent): it may flash, and is asked about as such.
-    func cantJudge(_ scene: CustomScene?) -> Bool {
-        scene.map { !$0.played().canBeJudged } ?? false
+    /// with raw values of its own, while they're sent, unless its modifier is known to be fast),
+    /// at `speed` as `flashes` takes it: it may flash, and is asked about as such.
+    func cantJudge(_ scene: CustomScene?, speed: Int? = nil) -> Bool {
+        scene.map { !$0.played().judged(atSpeed: max(speed ?? 0, flashingSpeed)) } ?? false
     }
 
     /// The same for a colour: one of the bulb's stored scenes, or a custom scene that can't be judged.
     func cantJudge(_ colour: LightColour?) -> Bool {
         guard let colour else { return false }
-        return colour.isStoredScene || cantJudge(library.customSceneOf(colour))
+        // At its own speed, if it has one (as `flashes` judges it).
+        var speed: Int?
+        if case let .custom(_, own) = colour { speed = own }
+        return colour.isStoredScene || cantJudge(library.customSceneOf(colour), speed: speed)
     }
 
     /// The speed something with no speed of its own is judged at for flashing: the bulb's (at

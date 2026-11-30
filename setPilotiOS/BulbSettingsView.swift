@@ -129,7 +129,7 @@ struct BulbSettingsView: View {
                     LabeledContent("MAC address", value: model.mac ?? "—")
                     LabeledContent("Module", value: model.module ?? "—")
                     LabeledContent("Firmware", value: model.firmware ?? "—")
-                    if advancedLight { DevicesOverrideRow(model: model) }
+                    if advancedLight, DevicesOverrideRow.shows(model) { DevicesOverrideRow(model: model, showsTitle: true) }
                     if let mac = model.chosenMAC {
                         NavigationLink {
                             SigningKeyView(model: model, mac: mac)
@@ -167,7 +167,7 @@ struct BulbSettingsView: View {
             } header: {
                 Text("Scenes")
             } footer: {
-                Text("Raw values for lights with patterns of their own (multi-zone strips, say): any of a custom scene's elm fields and step numbers (under Advanced in the scene editor), and setPilot's devices in the Device panel. They're sent only while this is on; off, everything sends what it always has. setPilot can't tell how fast a scene with a raw value of its own changes the light, so it's asked about as one that may flash.")
+                Text("For lights with patterns of their own (multi-zone strings, say): raw values for any of a custom scene's elm fields and step numbers (under Advanced in the scene editor), and, for a light with more than one separately addressable part, the parts setPilot's changes go to (in the Device panel). A custom scene's speed goes with it too. They're sent only while this is on; off, everything sends what it always has. setPilot can't tell how fast a scene with a raw value of its own changes the light, so it's asked about as one that may flash, or, with a modifier known to be fast, as one that flashes.")
             }
 
             Section {

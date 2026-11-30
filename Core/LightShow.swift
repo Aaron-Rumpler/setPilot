@@ -31,7 +31,8 @@ struct LightShow {
     /// A cue starts something whose flashing can't be judged: one of the bulb's stored scenes,
     /// another ID that isn't built in sent without an elm object (whatever the bulb keeps under
     /// it), or an elm that isn't an object, whose steps can't be read, or with a field other than
-    /// the bulb's default that a light may play in ways the steps don't show (Flashing.canJudge).
+    /// the bulb's default that a light may play in ways the steps don't show (Flashing.canJudge),
+    /// unless its modifier is known to be fast at the fastest speed (Flashing.judged).
     let cantBeJudged: Bool
     /// Every speed the show cues (as judged: Flashing.judgedSpeed). Any may change the speed of
     /// whatever the bulb was playing before the show, not only those before its first light of
@@ -55,12 +56,12 @@ struct LightShow {
                 if !Scenes.isBuiltIn(id), !(cue.pilot["elm"] is [String: Any]) { return true }
             }
             guard let elm = cue.pilot["elm"] else { return false }
-            return !((elm as? [String: Any]).map(Flashing.canJudge(elm:)) ?? false)
+            return !((elm as? [String: Any]).map { Flashing.judged(elm: $0, speed: ItemLimits.speed.upperBound) } ?? false)
         }
         speeds = cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
         inlineScenes = cues.compactMap { cue in
             if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) { return nil }
-            guard let elm = cue.pilot["elm"] as? [String: Any], Flashing.canJudge(elm: elm) else { return nil }
+            guard let elm = cue.pilot["elm"] as? [String: Any], Flashing.judged(elm: elm, speed: ItemLimits.speed.upperBound) else { return nil }
             return elm
         }
         var start = 0

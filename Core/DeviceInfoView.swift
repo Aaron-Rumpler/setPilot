@@ -119,21 +119,54 @@ extension Array where Element == String {
     }
 }
 
-/// Advanced Light Options: the Device panel's raw `devices` (Model.devicesOverride), with what it
-/// does. For this session only.
+/// Advanced Light Options: the Device panel's parts (Model.devicesOverride, setPilot's
+/// `devices`), from how the light is laid out (Model.layout): a box for each of a light's
+/// separately addressable parts, or why there's none. For this session only.
 struct DevicesOverrideRow: View {
     let model: Model
+    /// Its name above it (where no row label gives one: iPhone).
+    var showsTitle = false
+
+    /// Whether there's anything to say for the light: not for one of one part and one zone.
+    static func shows(_ model: Model) -> Bool { model.layout?.addressing != .single }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            RawValueRow(label: "devices",
-                        value: Binding(get: { model.devicesOverride }, set: { model.devicesOverride = $0 }),
-                        plain: 1, replaces: false,
-                        rejection: model.devicesOverride.flatMap(AdvancedLight.devicesRejection))
-            Text("Which of the light's heads (zones) setPilot's changes go to, as a mask: 1 the first, 2 the second, 3 both, and so on. Ticked, it goes with each setPilot from the controls, scenes, presets and light shows (not the console's) until setPilot quits or another bulb is chosen; unticked, every head changes. The bulb also rejects a mask with no head it has.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if showsTitle { Text("Parts") }
+            switch model.layout?.addressing {
+            case nil:
+                note("Not known yet: setPilot reads how many separately addressable parts the light has once it's connected.")
+            case .notReported?:
+                note("The light doesn't say how many separately addressable parts it has, so setPilot's changes go to all of it.")
+            case .parts(let parts)?:
+                ForEach(0..<parts, id: \.self) { part in
+                    Toggle("Part \(part + 1)", isOn: chosen(part)).tickBox()
+                }
+                note("This light has \(parts) separately addressable parts. Ticked, setPilot's own changes (from the controls, scenes, presets and light shows; not the console's) go only to those, until setPilot quits or another bulb is chosen; none ticked, every part changes. The controls show the first part ticked. If one part refuses a change, only the last part's answer comes back, so the refusal may not be said.")
+            case .zonesByScene(let zones)?:
+                note("This light is one part with \(zones) zones, so every change colours them all alike. Zones on this light can be coloured only by a custom scene laid along it.")
+                if model.layout?.blends == false {
+                    note("It doesn't blend colours, so a scene's gradient and gradientStatic do nothing on it.")
+                }
+            case .single?:
+                EmptyView()
+            }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Whether `part` (0 the first) is ticked.
+    private func chosen(_ part: Int) -> Binding<Bool> {
+        Binding(get: { (model.devicesOverride ?? 0) & (1 << part) != 0 }, set: { on in
+            let mask = model.devicesOverride ?? 0
+            let new = on ? mask | (1 << part) : mask & ~(1 << part)
+            model.chooseParts(new == 0 ? nil : new)
+        })
     }
 }

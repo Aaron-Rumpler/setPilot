@@ -300,9 +300,9 @@ struct SceneTracker {
     /// A speed for the scene playing (`sceneId`, at `current`) that wouldn't make it flash when
     /// it doesn't as it is, and why it was held back if it was. An inline scene that isn't known
     /// can't be judged: no faster than it is. Nor one stored on the bulb, as scripting and the
-    /// watch refuse a faster speed for one, nor a custom scene whose timing can't be judged
-    /// (CustomScene.canBeJudged) once it's playing. `starting`: the custom scene this speed goes
-    /// with, being sent with it. `withScene`: the speed goes with the scene being sent.
+    /// watch refuse a faster speed for one, nor a custom scene whose timing can't be judged at
+    /// either speed (CustomScene.judged) once it's playing. `starting`: the custom scene this
+    /// speed goes with, being sent with it. `withScene`: the speed goes with the scene being sent.
     func allowedSpeed(_ new: Double, current: Double, sceneId: Int, starting: CustomScene? = nil,
                       withScene: Bool = false) -> (speed: Double, held: Hold?) {
         if Scenes.isStoredSlot(sceneId), !withScene {
@@ -315,7 +315,7 @@ struct SceneTracker {
             return (current, .unknownScene)
         }
         // Being started with this speed, it's asked about as one that may flash; playing, no faster.
-        guard scene.canBeJudged || withScene else {
+        guard (scene.judged(atSpeed: Int(current)) && scene.judged(atSpeed: Int(new))) || withScene else {
             guard new > current else { return (new, nil) }
             return (current, .unjudged(scene))
         }

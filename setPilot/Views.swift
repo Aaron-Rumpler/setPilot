@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @AppStorage(Model.addressKey) private var address = ""
-    /// Settings › Advanced Light Options: the raw `devices` in the Device panel.
+    /// Settings › Advanced Light Options: the light's parts in the Device panel.
     @AppStorage(AdvancedLight.key) private var advancedLight = false
     let model: Model
     @State private var showingConfig = false
@@ -237,9 +237,9 @@ struct ContentView: View {
                             if let mac = model.chosenMAC { SigningKeyButton(model: model, mac: mac) }
                         }
                     }
-                    if advancedLight {
+                    if advancedLight, DevicesOverrideRow.shows(model) {
                         GridRow(alignment: .top) {
-                            Text("Heads").foregroundStyle(.secondary)
+                            Text("Parts").foregroundStyle(.secondary)
                             DevicesOverrideRow(model: model)
                                 .frame(maxWidth: 340, alignment: .leading)
                         }
