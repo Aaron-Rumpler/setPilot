@@ -1,8 +1,9 @@
 import Foundation
 
 /// iCloud sync of settings (how fades work, the adapting white, snapping, the CCT scale in use,
-/// the flashing warning and question, the light show's options and the last one played, the
-/// bulb last used (BulbNudge), the log's and console's, when presets are used) through iCloud
+/// the flashing warning and question, Advanced Light Options, the light show's options and the
+/// last one played, the bulb last used (BulbNudge), the log's and console's, when presets are
+/// used) through iCloud
 /// key-value storage, between the account's Macs, iPhones and iPads. The library, bulb names,
 /// Your Bulbs and signing keys sync item by item through CloudKit instead (CloudLibrary). Only
 /// in builds with `WIZ_ICLOUD` set (Account.xcconfig), since it needs a paid developer account;
@@ -27,7 +28,7 @@ final class CloudSync {
     /// The user-defaults keys that sync.
     static let settingKeys = [
         Model.fadeKey, Model.controlsFadeKey, Model.controlsFadeMsKey, ColourTemperature.adaptingWhiteKey,
-        Stepping.snapKey, LightShowPlayer.sendKey, LightShowPlayer.restoreKey, Flashing.warnKey, Flashing.askKey,
+        Stepping.snapKey, LightShowPlayer.sendKey, LightShowPlayer.restoreKey, Flashing.warnKey, Flashing.askKey, AdvancedLight.key,
         LastShow.mediaKey, LastShow.showKey, BulbNudge.key,
         // Which CCT scale Temperature uses (per bulb), and whether it uses one.
         Library.activeCCTScaleKey, Model.temperatureScaleKey,

@@ -513,7 +513,7 @@ enum Scripting {
         func scene(_ q: String) -> CustomScene? { find(q, in: lib.customScenes, name: { $0.name }, id: { $0.id.uuidString }) }
         // The bulb's speed is at least 100 as judged, so flashing at that is flashing at any.
         func flashes(_ s: CustomScene, speed: Int?) -> Bool {
-            onlyByName ? s.flashes(atSpeed: max(speed ?? 0, 100)) : model.flashes(s, speed: speed)
+            onlyByName ? s.played().flashes(atSpeed: max(speed ?? 0, 100)) : model.flashes(s, speed: speed)
         }
         switch command {
         case .preset(let q):
@@ -562,9 +562,30 @@ enum Scripting {
         case .set(let c): c.customScene == nil
         default: false
         }
-        // (A preset of a stored scene, which can't be judged, is storedRefusal's.)
-        let message = forPlaying ? BulbReasons.playingFlashes(name, fromWatch: fromWatch) : BulbReasons.flashes(name, fromWatch: fromWatch)
-        return ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name))
+        // (A preset of a stored scene, which can't be judged, is storedRefusal's.) A custom scene
+        // with advanced settings can't be judged either: it may flash.
+        let unknown = forPlaying ? playingCantJudge(model) : unjudgedScene(command, model)
+        let message = !forPlaying ? BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown)
+            : unknown ? BulbReasons.unjudgedSpeed(name, fromWatch: fromWatch) : BulbReasons.playingFlashes(name, fromWatch: fromWatch)
+        return ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name, unknown: unknown))
+    }
+
+    /// Whether the custom scene a command plays (by name, or a preset of it) can't be judged as
+    /// it would play (Model.cantJudge).
+    private static func unjudgedScene(_ command: ScriptCommand, _ model: Model) -> Bool {
+        let lib = model.library
+        func scene(_ q: String) -> CustomScene? { find(q, in: lib.customScenes, name: { $0.name }, id: { $0.id.uuidString }) }
+        switch command {
+        case .preset(let q):
+            guard let p = find(q, in: lib.presets, name: { $0.name }, id: { $0.id.uuidString }) else { return false }
+            return model.cantJudge(lib.customSceneOf(p.colour))
+        case .customScene(let q, _):
+            return model.cantJudge(scene(q))
+        case .set(let change):
+            return change.customScene.map { model.cantJudge(scene($0)) } ?? false
+        default:
+            return false
+        }
     }
 
     /// Why a command is refused for one of the bulb's stored scenes (Custom Mode 1–10), while "Ask
@@ -603,11 +624,19 @@ enum Scripting {
         }
     }
 
-    /// The custom scene playing, by name, if it flashes at `speed` (and didn't as it is).
+    /// The custom scene playing, by name, if it flashes at `speed` (and didn't as it is), or
+    /// may: one whose timing can't be judged (`playingCantJudge`), at any faster speed.
     static func playingFlashes(at speed: Int, _ model: Model) -> String? {
         guard model.mode == .scene, model.sceneId == Scenes.inlineCustom,
               let s = model.knownCustomScene else { return nil }
+        guard s.canBeJudged else { return Double(speed) > model.speed ? s.name : nil }
         return s.flashes(atSpeed: speed) && !s.flashes(atSpeed: Int(model.speed)) ? s.name : nil
+    }
+
+    /// The custom scene playing is known, but how fast it changes the light can't be judged (its
+    /// advanced settings, as sent): a faster speed may make it flash.
+    static func playingCantJudge(_ model: Model) -> Bool {
+        model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene.map { !$0.canBeJudged } == true
     }
 
     /// The scene playing, by name ("" for an inline one), if a speed for it can't be judged: not

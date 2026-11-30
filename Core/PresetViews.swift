@@ -47,9 +47,10 @@ struct PresetGrid: View {
                     LazyVGrid(columns: gridColumns, spacing: 8) {
                         ForEach(featuredOnly ? lib.presets.favourites : lib.presets) { preset in
                             Button {
-                                // One of the bulb's stored scenes can't be judged: always asked about.
+                                // One of the bulb's stored scenes, or a custom scene with advanced
+                                // settings, can't be judged: always asked about, as one that may flash.
                                 let scene = model.library.customSceneOf(preset.colour)
-                                confirmFlashing(preset.name, flashes: model.flashes(preset.colour), unknown: preset.colour.isStoredScene) {
+                                confirmFlashing(preset.name, flashes: model.flashes(preset.colour), unknown: model.cantJudge(preset.colour)) {
                                     // As asked about: not if it's been edited or deleted meanwhile (the Mac's
                                     // menu bar panel asks in the main window).
                                     guard let now = model.library.presets.first(where: { $0.id == preset.id }),
@@ -290,7 +291,7 @@ extension Model {
                     confirm(Scenes.name(id), flashes: Scenes.isStoredSlot(id), unknown: true) { self.setScene(id) }
                 case .custom(let id):
                     guard let s = self.library.customScene(id) else { return }
-                    confirm(s.name, flashes: self.flashes(s)) { self.playAsked(s) }
+                    confirm(s.name, flashes: self.flashes(s), unknown: self.cantJudge(s)) { self.playAsked(s) }
                 }
             }
         )

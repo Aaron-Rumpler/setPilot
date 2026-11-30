@@ -402,12 +402,13 @@ struct ConsoleComposer: View {
                 confirmFlashing(Scenes.name(id), flashes: true, unknown: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
                 return
             }
-            // An elm that isn't an object, or whose steps can't be read, can't be judged either.
+            // An elm that isn't an object, or whose steps can't be read, can't be judged either,
+            // nor one with a pattern mode or other setting a light may animate (Flashing.canJudge).
             // One that can is judged at the fastest speed (as a light show's are): once sent it's
             // no custom scene setPilot knows, so a speed sent later can't be judged against it.
             if let p = params, let elm = p["elm"] {
                 let object = elm as? [String: Any]
-                let unknown = object?["steps"] as? [[NSNumber]] == nil
+                let unknown = !(object.map(Flashing.canJudge(elm:)) ?? false)
                 if unknown || object.map({ Flashing.flashes(elm: $0, speed: 200) }) == true {
                     confirmFlashing("", flashes: true, unknown: unknown) { send(confirmed: confirmed, flashOK: true, asked: message) }
                     return
@@ -416,7 +417,7 @@ struct ConsoleComposer: View {
             let light = ["sceneId", "elm", "r", "g", "b", "c", "w", "temp"]
             if let p = params, let speed, !light.contains(where: { p[$0] != nil }) {
                 if let name = Scripting.playingFlashes(at: speed, model) {
-                    confirmFlashing(name, flashes: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing(name, flashes: true, unknown: Scripting.playingCantJudge(model)) { send(confirmed: confirmed, flashOK: true, asked: message) }
                     return
                 }
                 if let name = playingUnjudged {
@@ -458,7 +459,7 @@ struct ConsoleComposer: View {
                     return light.contains(key)
                 }
                 if !lit, let name = speeds.lazy.compactMap({ Scripting.playingFlashes(at: $0, model) }).first {
-                    confirmFlashing(name, flashes: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing(name, flashes: true, unknown: Scripting.playingCantJudge(model)) { send(confirmed: confirmed, flashOK: true, asked: message) }
                     return
                 }
                 if !lit, !speeds.isEmpty, let name = playingUnjudged {

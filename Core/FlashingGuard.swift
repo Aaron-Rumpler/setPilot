@@ -162,11 +162,24 @@ extension Preset {
 
 extension Model {
     /// Whether a custom scene flashes as it would play: at `speed`, or with none given, the
-    /// speed the bulb's on (as fast as it may go: at least as timed).
+    /// speed the bulb's on (as fast as it may go: at least as timed). As it's sent (`played`):
+    /// with Advanced Light Options off, without its advanced settings.
     func flashes(_ scene: CustomScene, speed: Int? = nil) -> Bool {
         // At least the speed the bulb's on (and as timed): a scene's own speed follows it, so it
         // plays at the bulb's until then.
-        scene.flashes(atSpeed: max(speed ?? 0, flashingSpeed))
+        scene.played().flashes(atSpeed: max(speed ?? 0, flashingSpeed))
+    }
+
+    /// Whether how fast a custom scene changes the light can't be judged as it would play (one
+    /// with advanced settings, while they're sent): it may flash, and is asked about as such.
+    func cantJudge(_ scene: CustomScene?) -> Bool {
+        scene.map { !$0.played().canBeJudged } ?? false
+    }
+
+    /// The same for a colour: one of the bulb's stored scenes, or a custom scene that can't be judged.
+    func cantJudge(_ colour: LightColour?) -> Bool {
+        guard let colour else { return false }
+        return colour.isStoredScene || cantJudge(library.customSceneOf(colour))
     }
 
     /// The speed something with no speed of its own is judged at for flashing: the bulb's (at
@@ -210,7 +223,7 @@ extension Model {
             let scene = library.customSceneOf(preset.colour)
             // Once confirmed, through the shared runner: it waits for the bulb if need be (a quick
             // action that launched the app), and the status says why if it doesn't go.
-            FlashingRequests.shared.ask(preset.name, unknown: preset.colour.isStoredScene, key: preset.id.uuidString) { [self] in
+            FlashingRequests.shared.ask(preset.name, unknown: cantJudge(preset.colour), key: preset.id.uuidString) { [self] in
                 // What was asked about: not a preset edited or deleted meanwhile.
                 guard unchanged(library.presets.first(where: { $0.id == preset.id }), asked: preset, scene: scene) else {
                     say("“\(preset.name)” was changed or deleted while being asked about; start it again")

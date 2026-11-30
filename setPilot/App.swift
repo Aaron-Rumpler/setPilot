@@ -345,6 +345,7 @@ struct SettingsView: View {
     @AppStorage(Stepping.snapKey) private var snaps = true
     @AppStorage(Flashing.warnKey) private var warnsFlashing = true
     @AppStorage(Flashing.askKey) private var asksFlashing = true
+    @AppStorage(AdvancedLight.key) private var advancedLight = false
     @State private var importingHome = false
     /// The height of all the settings, for the window's size limits.
     @State private var contentHeight: CGFloat?
@@ -381,6 +382,16 @@ struct SettingsView: View {
                 Text("Flashing")
             } footer: {
                 Text("For custom scenes and light shows that change the light more than 3 times a second, which can affect people sensitive to flashing light: a note on them, and a question before one plays. The bulb's stored scenes (Custom Mode 1–10) can't be checked, so they're asked about too.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Advanced light options", isOn: $advancedLight)
+            } header: {
+                Text("Scenes")
+            } footer: {
+                Text("More of the bulb's scene settings in the custom scene editor, for lights with patterns of their own (multi-zone strings, say): a pattern mode in place of the timing, and values a plain bulb ignores. They're sent only while this is on; off, every scene sends what it always has. setPilot can't tell how fast a pattern mode or those values change the light, so a scene using them is asked about as one that may flash.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

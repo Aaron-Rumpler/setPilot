@@ -35,7 +35,7 @@ struct OpenCustomSceneIntent: OpenIntent {
             let id = target.id.uuidString
             // Keyed, so a second tap before it's answered isn't asked (and played) twice; prefixed,
             // so it can't be taken for a preset's ID.
-            FlashingRequests.shared.ask(scene.name, key: "scene:" + id) {
+            FlashingRequests.shared.ask(scene.name, unknown: model.cantJudge(scene), key: "scene:" + id) {
                 // As asked about: not if it's been edited or deleted meanwhile.
                 guard model.library.customScene(target.id) == scene else {
                     model.say("“\(scene.name)” was changed or deleted while being asked about; start it again")

@@ -36,8 +36,8 @@ enum SharedStore {
     /// The presets a widget tap doesn't play itself while the app asks before a scene that
     /// flashes: it opens the app, which asks first. Their IDs (none with the question off).
     static let flashingPresetsKey = "shared.flashingPresets"
-    /// Those of them that play one of the bulb's stored scenes (which may flash: they can't be
-    /// judged): their IDs.
+    /// Those of them that play one of the bulb's stored scenes, or a custom scene whose advanced
+    /// settings make its timing unknown (which may flash: they can't be judged): their IDs.
     static let storedPresetsKey = "shared.storedPresets"
     /// Whether the app asked before a scene that flashes when it last listed them (true if not
     /// known): with it off, a preset is listed only as the Mac app quits.

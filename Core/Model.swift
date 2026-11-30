@@ -1611,6 +1611,8 @@ final class Model {
                 : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
         case .flashes(let scene)?:
             note = "Any faster and “\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
+        case .unjudged(let scene)?:
+            note = "setPilot can't tell how fast “\(scene.name)” changes the light (it uses advanced settings), so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         }
         speedNote = note // said by the caller: once the speed that goes is sent (sendPilot, keepNote), or now if none goes (noteHeldSpeed)
         return allowed
@@ -1695,7 +1697,7 @@ final class Model {
         case .scene:
             if sceneId == Scenes.inlineCustom {
                 // One of ours: the definition goes with it, as the bulb can't keep it.
-                guard let id = customSceneId, let scene = library.customScene(id) else { return [:] }
+                guard let id = customSceneId, let scene = library.customScene(id)?.played() else { return [:] }
                 return ["sceneId": sceneId, "elm": scene.elm]
             }
             // Rhythm and unknown IDs (as reported by the bulb) can't be set.
@@ -1742,7 +1744,7 @@ final class Model {
         startChange()
         // The app's own custom scene, as sent (colourParams took its steps from the library just
         // now): known to play once this is answered.
-        let scene = p["elm"] != nil ? customSceneId.flatMap(library.customScene) : nil
+        let scene = p["elm"] != nil ? customSceneId.flatMap(library.customScene)?.played() : nil
         sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd)
         sendSeq += 1
         pending = true
@@ -1960,7 +1962,7 @@ final class Model {
             guard Scenes.isKnown(id) else { return nil }
             p["sceneId"] = id
         case let .custom(id, _):
-            guard let scene = library.customScene(id) else { return nil }
+            guard let scene = library.customScene(id)?.played() else { return nil }
             p["sceneId"] = Scenes.inlineCustom
             p["elm"] = scene.elm
         case let .customCCT(id, k):
@@ -2059,7 +2061,7 @@ final class Model {
         }
         // With the colour, the speed is the custom scene's being sent (if one), not the one playing.
         let starting = fields.contains(.colour) && mode == .scene && sceneId == Scenes.inlineCustom
-            ? customSceneId.flatMap(library.customScene) : nil
+            ? customSceneId.flatMap(library.customScene)?.played() : nil
         if fields.contains(.speed) { speed = allowedSpeed(v.speed, starting: starting, withScene: fields.contains(.colour), confirmed: confirmed) }
         if fields.contains(.dimming) { dimming = v.dimming }
         // The watch switching to Scene mode sends the last scene, which may be one that can't be set.

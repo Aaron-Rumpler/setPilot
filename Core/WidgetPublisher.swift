@@ -39,10 +39,11 @@ final class WidgetPublisher {
             MainActor.assumeIsolated { WidgetPublisher.shared.awoke() }
         }
         #endif
-        // "Ask before playing it" turned on or off: which presets a widget opens the app for.
+        // "Ask before playing it" turned on or off: which presets a widget opens the app for. And
+        // Advanced Light Options: what a custom scene's preset sends, and whether it's judged.
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, Flashing.asks != self.publishedAsks else { return }
+                guard let self, Flashing.asks != self.publishedAsks || AdvancedLight.isOn != self.publishedAdvanced else { return }
                 self.libraryChanged()
             }
         }
@@ -226,6 +227,7 @@ final class WidgetPublisher {
 
     private var publishedLibrary: [Data?] = []
     private var publishedAsks = true
+    private var publishedAdvanced = false
     private var fadeReload: Task<Void, Never>?
     private var libraryScheduled = false
 
@@ -247,6 +249,8 @@ final class WidgetPublisher {
         guard let model else { return }
         SharedStore.save(model.library.presets, SharedStore.presetsKey)
         SharedStore.save(model.library.summaries, SharedStore.customScenesKey) // for custom scene swatches
+        // (Read before the requests are made, so they match: pilotParams takes it too.)
+        publishedAdvanced = AdvancedLight.isOn
         var params: [String: Data] = [:]
         for preset in model.library.presets {
             // Sorted keys: compared below, so unchanged must match.
@@ -265,9 +269,14 @@ final class WidgetPublisher {
         let stored = publishedAsks || storedAlways ? model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString) : []
         // At the fastest speed: the widgets' requests carry no speed, so it plays at the bulb's.
         let flashing = publishedAsks || storedAlways
-            ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []
+            ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.played(advanced: publishedAdvanced).flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []
+        // Of those, the custom scenes that can't be judged (advanced settings): "may flash", as stored ones.
+        let unjudged = model.library.presets.filter { preset in
+            flashing.contains(preset.id.uuidString)
+                && model.library.customSceneOf(preset.colour).map { !$0.played(advanced: publishedAdvanced).canBeJudged } == true
+        }.map(\.id.uuidString)
         SharedStore.defaults.set(stored + flashing, forKey: SharedStore.flashingPresetsKey)
-        SharedStore.defaults.set(stored, forKey: SharedStore.storedPresetsKey)
+        SharedStore.defaults.set(stored + unjudged, forKey: SharedStore.storedPresetsKey)
         SharedStore.defaults.set(model.fadeForControls, forKey: SharedStore.controlsTransKey)
         // Only when something they show or send has changed (most library edits, a custom scene's
         // steps say, don't).

@@ -265,7 +265,7 @@ final class PhoneRelay: NSObject {
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
                     BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen)
                 } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
-                    BulbReasons.playingFlashes(name, fromWatch: true)
+                    Scripting.playingCantJudge(model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true) : BulbReasons.playingFlashes(name, fromWatch: true)
                 } else {
                     nil
                 }
@@ -289,9 +289,10 @@ final class PhoneRelay: NSObject {
                 }
             } else if Flashing.asks, model.flashes(change.colour) {
                 let name = scene?.name ?? "" // (none: said without one)
+                let unknown = model.cantJudge(scene) // (advanced settings: it may flash)
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: true),
-                                                                 question: FlashingQuestion(name: name))))
+                                              error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: true, unknown: unknown),
+                                                                 question: FlashingQuestion(name: name, unknown: unknown))))
             }
             guard model.send(change) else {
                 return .scripted(ScriptResult(state: Scripting.state(of: model),

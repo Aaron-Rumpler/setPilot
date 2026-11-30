@@ -140,6 +140,11 @@ trademark of Signify.
   on any step, and use the bulb's slow or quick fixed timings instead of its steps' own. They're
   played inline (`setPilot` with `sceneId` 300 and an `elm` definition), so nothing stored on the
   bulb is touched; the bulb can't read definitions back, so they're kept in setPilot. They appear in the scene picker after the bulb's own.
+  **Advanced light options** (Settings, off by default) adds more of the bulb's scene settings to
+  the editor, for lights with patterns of their own (multi-zone strings, say): a pattern mode in
+  place of the timing (0–107), gradient, direction, random and the light types the scene plays on,
+  and each step's last two numbers. Each is sent only when set, and only while the option's on;
+  off, every scene sends what it always has.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
   power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls switch to a draft that
   isn't sent until you press Send (⌘Return on the Mac). Prepare a new state (any of colour,
@@ -279,7 +284,7 @@ compilation conditions, so the code that needs them is left out otherwise.
 | Switch | Default | What it gives | Needs |
 |---|---|---|---|
 | `WIZ_APP_GROUPS` | YES | The widgets and Control Center controls on iPhone and Mac, the watch complications and controls (they read the apps' data through the group), and the Mac's command-line tool (it reaches the app through the group container) | App Groups; free accounts seem to manage, but if Xcode won't sign, set NO and they're left out of the apps. On the Mac the group is Team-ID-prefixed, so the Mac widgets and the command-line tool also need a development team (an ad-hoc build has no Team ID, so no container) |
-| `WIZ_ICLOUD` | NO | iCloud sync between Mac and iPhone: presets, custom scenes, CCT scales and bulb names item by item through CloudKit (changes to different items on two devices both survive; the later change to the same item wins), signing keys and your bulbs the same way (in encrypted fields), and settings (the fades, the adapting white, snapping, the light show's options, the flashing warning, the CCT scale in use, the log and console options, preset habits, the last light show) through key-value storage. Also Handoff (the light or a Compose draft, a custom scene or CCT scale being edited, the light show with its files and position; the watch offers its controls), a setPilot folder in iCloud Drive (where the library and light show dialogs start; Open Last Show works on every device), the library shared with your household (Settings › Share Library with Household: one household at a time; its owner, and anyone they make an administrator, manage who's in it with the system's sharing screens; leaving it, or being removed, asks whether to keep a copy as your own library or start fresh, and your other devices follow, keeping only what hadn't reached it), an offer of the bulb your other devices use, a question when the device's Apple ID changes, and one on signing out (keep this device's library, or remove it; signing back in, what changed meanwhile is added). The chosen bulb and the light show delay stay on each device | A paid account, the iCloud container `iCloud.nz.aaronrumpler.setPilot` on both App IDs, and before a release the CloudKit schema deployed to production |
+| `WIZ_ICLOUD` | NO | iCloud sync between Mac and iPhone: presets, custom scenes, CCT scales and bulb names item by item through CloudKit (changes to different items on two devices both survive; the later change to the same item wins), signing keys and your bulbs the same way (in encrypted fields), and settings (the fades, the adapting white, snapping, the light show's options, the flashing warning, Advanced light options, the CCT scale in use, the log and console options, preset habits, the last light show) through key-value storage. Also Handoff (the light or a Compose draft, a custom scene or CCT scale being edited, the light show with its files and position; the watch offers its controls), a setPilot folder in iCloud Drive (where the library and light show dialogs start; Open Last Show works on every device), the library shared with your household (Settings › Share Library with Household: one household at a time; its owner, and anyone they make an administrator, manage who's in it with the system's sharing screens; leaving it, or being removed, asks whether to keep a copy as your own library or start fresh, and your other devices follow, keeping only what hadn't reached it), an offer of the bulb your other devices use, a question when the device's Apple ID changes, and one on signing out (keep this device's library, or remove it; signing back in, what changed meanwhile is added). The chosen bulb and the light show delay stay on each device | A paid account, the iCloud container `iCloud.nz.aaronrumpler.setPilot` on both App IDs, and before a release the CloudKit schema deployed to production |
 
 Not supported: storing scenes on the bulb (`setExtendedLightMode`: its 20 slots can't be read
 back, so writing one could overwrite a scene the WiZ app stored), changing the bulb's own settings
@@ -391,7 +396,9 @@ collected or tracked) and a String Catalog, ready for translation.
   which asks. Control Center's preset control, `setpilot://` links, the command line and
   AppleScript can't ask, so they leave them to the app while the question is on (refused, saying
   why). The bulb's own
-  stored scenes, whose contents setPilot can't see, are treated as ones that may flash.
+  stored scenes, whose contents setPilot can't see, are treated as ones that may flash, as are
+  custom scenes and inline scenes (the console's, a light show's) with a pattern mode or advanced
+  setting whose effect on timing isn't known.
 - Live updates need port 38900 free (e.g. not used by Home Assistant on the same Mac). A bulb chosen
   by DNS name is resolved to its IPv4 address for them.
 - R, G, B, C and W don't correspond directly to LED drive: the firmware remaps them (with a white

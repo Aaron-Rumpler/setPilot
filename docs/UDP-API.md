@@ -116,7 +116,7 @@ The other keys of `elm`:
 | `modifier` | Required, below 108 (or the scene is rejected). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing |
 | `support` | A bit mask of the light types the scene is for; it must include this bulb's (odd numbers do; 17 works) or the scene doesn't play |
 | `initStep` | The step to start on, from 0 (the default) to one less than the number of steps |
-| `direction`, `gradient`, `rand` | Accepted (`direction` must be 0 or 1) but have no effect on these scenes |
+| `direction`, `gradient`, `rand` | Accepted (`direction` must be 0 or 1) but have no effect on these scenes on this bulb; other lights may use them |
 
 Each step:
 

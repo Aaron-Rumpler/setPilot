@@ -30,7 +30,7 @@ struct CustomScenesWindow: View {
                                 NSApp.keyWindow?.makeFirstResponder(nil)
                                 DispatchQueue.main.async {
                                     if let s = lib.customScene(scene.id) {
-                                        confirmFlashing(s.name, flashes: model.flashes(s)) { model.playAsked(s) }
+                                        confirmFlashing(s.name, flashes: model.flashes(s), unknown: model.cantJudge(s)) { model.playAsked(s) }
                                     }
                                 }
                             }
