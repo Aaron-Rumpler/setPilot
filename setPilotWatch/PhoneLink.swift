@@ -257,7 +257,7 @@ final class PhoneLink: NSObject {
             let snapshot = (reply[WatchKey.snapshot] as? Data).flatMap { try? JSONDecoder().decode(LightSnapshot.self, from: $0) }
             let message = reply[WatchKey.error] as? String
             let info = (reply[WatchKey.deviceInfo] as? Data).flatMap { try? JSONDecoder().decode([DeviceInfoEntry].self, from: $0) }
-            // Refused, to be asked about first (the refusal comes too, for watches before this).
+            // Refused, to be asked about first: the question comes instead of the refusal.
             let question = (reply[WatchKey.ask] as? Data).flatMap { try? JSONDecoder().decode(WatchQuestion.self, from: $0) }
             Task { @MainActor in
                 if !quiet { self.waiting -= 1 }

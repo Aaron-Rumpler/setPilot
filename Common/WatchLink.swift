@@ -190,9 +190,8 @@ enum WatchKey {
     /// (Library.newerNote): the watch saves and edits none, as the iPhone refuses them.
     static let presetsLocked = "presetsLocked"
 
-    // Asking about flashing light. New keys rather than new commands or replies: each end ignores
-    // keys it doesn't know, so a watch from before this still gets the refusal (`error`, sent
-    // alongside), and an iPhone from before this never asks, so it's never sent a confirmation.
+    // Asking about flashing light. The watch app ships inside the iPhone app, so both ends are
+    // always the same build: a reply that asks carries the question only, not the refusal too.
 
     /// In a reply: the command plays a scene that flashes, or may, so the watch asks first
     /// (WatchQuestion), and sends it again with `confirmed` if it's to play.

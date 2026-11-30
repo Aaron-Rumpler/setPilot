@@ -576,13 +576,13 @@ extension PhoneRelay: WCSessionDelegate {
         case let .failed(snapshot, why):
             finish(message, snapshot, error: why)
         case .scripted(let result):
-            // One to ask about: the watch asks, and sends it again if it's to play (a watch from
-            // before this shows the refusal, sent too).
+            // One to ask about: the watch asks, and sends it again if it's to play. The question
+            // goes instead of the refusal.
             let question = result.error?.question.map { q in
                 WatchQuestion(name: q.name, unknown: q.unknown, id: keepQuestion(model.flatMap { askedAbout(message.command, $0) }))
             }
-            finish(message, model?.snapshot ?? LightSnapshot(), error: result.error?.message, code: result.error?.code.rawValue,
-                   question: question)
+            finish(message, model?.snapshot ?? LightSnapshot(), error: question == nil ? result.error?.message : nil,
+                   code: result.error?.code.rawValue, question: question)
         case .settle(let pause):
             Task {
                 try? await Task.sleep(for: pause)
