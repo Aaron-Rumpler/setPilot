@@ -446,7 +446,7 @@ final class LightShowPlayer {
     /// timing can't be: its raw values).
     private var playingBefore: (flashes: Bool, unknown: Bool) {
         guard let fastest = show?.speeds.max() else { return (false, false) }
-        if Scripting.playingCantJudge(model) { return (false, true) }
+        if Scripting.playingCantJudge(at: fastest, model) { return (false, true) }
         if Scripting.playingFlashes(at: fastest, model) != nil { return (true, false) }
         return (false, Scripting.playingUnjudged(model) != nil)
     }

@@ -114,10 +114,10 @@ The other keys of `elm`:
 
 | Key | Meaning |
 |---|---|
-| `modifier` | Required, below 108 (or the scene is rejected; the bulb compares it as a signed number, so a negative one passes too, and is taken as 256 more: send 0–107). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing; 100 and above play as 1. A multi-zone light uses more of them: see Multi-zone lights |
+| `modifier` | Required, below 108 (or the scene is rejected; send 0–107: a negative number isn't rejected, but doesn't mean anything useful). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing; 100 and above play as 1. A multi-zone light uses more of them: see Multi-zone lights |
 | `support` | A bit mask of the light types the scene is for. It must include the light's own type (1 for a colour light, so odd numbers do; 17 works), or the light doesn't play the scene, without saying so |
 | `initStep` | The step to start on, from 0 (the default) to one less than the number of steps |
-| `gradient`, `gradientStatic`, `direction`, `rand` | Accepted (`direction` must be 0 or 1, though a negative one passes as for `modifier`; `gradient` defaults to true, `gradientStatic` to false, the others to 0) but have no effect on this bulb. For what the first three do on a multi-zone light, see Multi-zone lights; nothing is known to use `rand` |
+| `gradient`, `gradientStatic`, `direction`, `rand` | Accepted (`direction` must be 0 or 1; `gradient` defaults to true, `gradientStatic` to false, the others to 0) but have no effect on this bulb. For what the first three do on a multi-zone light, see Multi-zone lights; nothing is known to use `rand` |
 
 Each step:
 
@@ -175,10 +175,12 @@ Nothing is stored on the bulb; it can't report the steps back, so an app has to 
 
 A light with zones is set up in one of two ways:
 
-- **Several parts** (`devTotal` above 1): each zone is a part of its own. `setPilot`'s `devices`
-  sends a change to some of them, so zones are coloured one `setPilot` per colour (one with
-  `"devices": 5` colours the first and third alike). A custom scene plays on each part on its own,
-  each part showing the steps as a whole, a colour at a time, whatever the modifier.
+- **Several parts** (`devTotal` above 1): each part is usually one zone (a dual-head fitting
+  reports two parts too, one per head). `setPilot`'s `devices` sends a change to some of them, so
+  zones are coloured one `setPilot` per colour (one with `"devices": 5` colours the first and
+  third alike). A custom scene plays on each part on its own: a part of one zone shows the steps
+  as a whole, a colour at a time, whatever the modifier, and a part with several zones plays
+  them as a light of one part with zones does.
 - **One part with zones** (`devTotal` 1, two or more zones): a colour, temperature or built-in
   scene colours every zone alike, and `devices` takes only 1. Zones can be coloured apart only by
   a custom scene laid along the light (modifier 0 or 100, below): one `setPilot` does it.
@@ -209,8 +211,8 @@ How a custom scene plays on a multi-zone light, by `modifier`:
 | 106 | grow from the centre, hold, fade out from the centre, and again |
 | 107 | as 106, with a brightness pulse after the hold |
 
-This is on a light of one part with zones; on a light of several parts, each part plays them as a
-whole, as above. 1–99 play as on a bulb (4 and 5 with their fixed timings). The other fields:
+This is on a light of one part with zones, or a part with several; a part of one zone plays them
+as a whole, as above. 1–99 play as on a bulb (4 and 5 with their fixed timings). The other fields:
 
 - `gradient` blends neighbouring colours with 101, 103, 106 and 107; `gradientStatic` softens the
   joins between zones in the fixed layout of 0 and 100. Both only on a light whose `hasGradient` is
@@ -221,18 +223,16 @@ whole, as above. 1–99 play as on a bulb (4 and 5 with their fixed timings). Th
 
 **Always send `speed` (10–200) with a custom scene for one of these.** At speed 0 every custom
 scene starts at a random step and ignores its modifier: a light of one part with zones plays it as
-the fixed layout, and each part of a light of several shows one step at a time. A speed sent later
+the fixed layout, and each part of one zone shows one step at a time. A speed sent later
 may not start it again. (`speed` is 0 or 10–200 on this firmware.)
 
-**Some modifiers flash quickly.** At speed 100 on 8 zones, 104 changes the light about 19 times a
-second, 107 about 7, 101 about 4.5 and 106 about 3. `speed` scales 104, 106 and 107 (and 102)
-by 100 ÷ `speed`: 200 twice as fast, 50 half. 101 doesn't scale that way: on a light that blends
-colours (`hasGradient` 1) it moves a zone every (210 − `speed`) × 2 ms, so about 50 times a second
-at 200 and never slower than about 2.5 at 10, staying under 3 a second only at a speed of 43 or
-less (on 8 zones that don't blend, it's three times slower). 102 twinkles about twice a second at
-speed 100 whatever the steps say (the light sets its own hold and fade, and varies them at random,
-so it can briefly be faster); 103 and 105 follow the steps' own hold and fade. For a calm result,
-use 0 or 100, or 105 with long steps.
+**Some modifiers are expected to flash quickly.** On a light of 8 zones at speed 100, 104 is
+expected to change the light about 19 times a second, 107 about 7, 101 about 4.5 and 106 about 3.
+A higher speed makes them faster and a lower one slower: 104 is about 3 times a second or more
+above speed 15, 107 above 44, 106 above 89, and 101 above 43, rising to about 50 times a second at
+200. A light with more zones may be faster. 102 twinkles about twice a second whatever
+the steps say, and can briefly be faster; 103 and 105 follow the steps' own hold and fade. For a
+calm result, use 0 or 100, or 105 with long steps.
 
 ## Live updates
 

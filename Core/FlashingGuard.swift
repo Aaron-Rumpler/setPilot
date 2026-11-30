@@ -187,8 +187,9 @@ extension Model {
     }
 
     /// The speed something with no speed of its own is judged at for flashing: the bulb's (at
-    /// least as timed); not read yet (just launched, by a quick action say), the fastest.
-    var flashingSpeed: Int { isOn == nil ? ItemLimits.speed.upperBound : max(100, Int(speed)) }
+    /// least as timed); not read yet (just launched, by a quick action say), or with the light's
+    /// parts maybe at different speeds (partSpeedsMayDiffer), the fastest.
+    var flashingSpeed: Int { isOn == nil || partSpeedsMayDiffer ? ItemLimits.speed.upperBound : max(100, Int(speed)) }
 
     /// Plays a custom scene that was asked about: only as it was then (not edited or deleted
     /// meanwhile; the Mac's menu bar panel asks in the main window, others stay usable).

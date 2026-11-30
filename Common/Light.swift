@@ -273,6 +273,16 @@ enum AdvancedLight {
         return p
     }
 
+    /// Whether changes going to `sent` (`sentParts`) go to only some of a light of `parts`
+    /// (`LightLayout.parts`): not with none chosen, or with every part ticked. A light that
+    /// hasn't said how many it has may have more than are ticked: some.
+    static func someParts(_ sent: Int?, of parts: Int?) -> Bool {
+        guard let sent else { return false }
+        guard let parts, (1...8).contains(parts) else { return true }
+        let all = (1 << parts) - 1
+        return sent & all != all
+    }
+
     /// The part the controls follow, by its number (0 the first), as getPilot takes it: the
     /// lowest in `mask` (setPilot's `devices`, bit 0 the first part), or the first with none.
     static func trackedPart(_ mask: Int?) -> Int {
@@ -304,7 +314,7 @@ struct LightLayout: Equatable, Sendable {
     /// It blends neighbouring colours (`hasGradient`): off, a scene's `gradient` and
     /// `gradientStatic` do nothing. Nil: not reported.
     var blends: Bool?
-    /// Its light type (`lightType`: 1 is a colour light; the fairy-light strings report 6).
+    /// Its light type (`lightType`: 1 is a colour light; a multi-zone colour string may report another).
     var lightType: Int?
 
     /// What the Device panel offers for it.
@@ -407,7 +417,7 @@ enum ElmField: String, CaseIterable, Hashable, Sendable {
     var about: String {
         switch self {
         case .modifier:
-            "How the steps play. On a bulb, 4 and 5 are fixed timings, and 100 and above play as 1. On a multi-zone light of one part: 0 or 100 a fixed layout, a step per zone; 101 scroll; 102 twinkle; 103 random colours; 104 fast comets; 105 the whole string together; 106 and 107 grow from the centre and fade, 107 with a pulse. On one of several parts, each part plays the steps as a whole, a colour at a time."
+            "How the steps play. On a bulb, 4 and 5 are fixed timings, and 100 and above play as 1. On a multi-zone light of one part: 0 or 100 a fixed layout, a step per zone; 101 scroll; 102 twinkle; 103 random colours; 104 fast comets; 105 the whole string together; 106 and 107 grow from the centre and fade, 107 with a pulse. On a light of several parts, each part usually has one zone and plays the steps as a whole, a colour at a time; a part with several zones plays them as a light of one part does."
         case .gradient:
             "On a multi-zone light that blends: whether 101, 103, 106 and 107 blend neighbouring colours (true unless sent)."
         case .gradientStatic:
@@ -490,17 +500,27 @@ enum Flashing {
         return steps.allSatisfy { step in step.dropFirst(11).prefix(2).allSatisfy { $0.doubleValue == 0 } }
     }
 
-    /// The fastest speed at which 101 scrolls no more than 3 times a second (a zone every 334 ms).
-    static let scrollCalmUpTo = 43
+    /// Modifiers a multi-zone light (firmware 1.39) is expected to play fast whatever the steps
+    /// say (not tested on a light), each with the fastest speed at which it's expected to change
+    /// the light less than 3 times a second, on a light of 8 zones: 101 scrolls, 104 runs comets,
+    /// 106 grows from the centre and fades, 107 the same with a pulse. Faster than that, 3 times
+    /// a second or more (on the side of flashing).
+    static let fastAbove: [Int: Int] = [101: 43, 104: 15, 106: 89, 107: 44]
 
-    /// A modifier a multi-zone light (firmware 1.39) plays fast whatever the steps say, at `speed`:
-    /// 104, 106 and 107 move or pulse along it several times a second or more, and 101 scrolls a
-    /// zone every (210 − speed) × 2 ms, more than 3 times a second at a speed over 43. Known to
-    /// flash, so said as such, not as "may". (A bulb plays them as 1, but they're taken to flash
-    /// there too: which light plays it isn't relied on.) 0 and 100, a fixed layout, aren't taken
-    /// as calm until that's been seen on a light.
+    /// `fastAbove` in words: "101 at a speed over 43, 104 over 15, …".
+    static var fastSpeeds: String {
+        var each = fastAbove.sorted { $0.key < $1.key }.map { "\($0.key) over \($0.value)" }
+        each[0] = each[0].replacingOccurrences(of: " over ", with: " at a speed over ")
+        return each.dropLast().joined(separator: ", ") + " and " + each[each.count - 1]
+    }
+
+    /// A modifier a multi-zone light is expected to play fast at `speed` (`fastAbove`): it
+    /// flashes, so it's said as such, not as "may". At or under its speed, how fast it goes can't
+    /// be judged (a light may have more zones, say), so it may flash. (A bulb plays them as 1,
+    /// but they're taken as fast there too: which light plays it isn't relied on.) 0 and 100, a
+    /// fixed layout, aren't taken as calm until that's been seen on a light.
     static func knownFast(modifier: Int, speed: Int) -> Bool {
-        [104, 106, 107].contains(modifier) || (modifier == 101 && speed > scrollCalmUpTo)
+        fastAbove[modifier].map { speed > $0 } ?? false
     }
 
     /// The same for an inline scene's `modifier`, as sent (only a whole number is one of them).
@@ -937,6 +957,16 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// Its modifier is one a multi-zone light plays fast at `speed` (Flashing.knownFast): it
     /// flashes, whatever its steps say.
     func knownFast(atSpeed speed: Int) -> Bool { Flashing.knownFast(modifier: sentModifier, speed: speed) }
+
+    /// Whether a speed raised from `current` to `new`, for it playing, is to be asked about (or
+    /// held back where it can't be): one that makes it flash when it didn't, or any faster one
+    /// for a scene that can't be judged from its steps (`canBeJudged`), as raw values may make
+    /// a light play it faster in ways not known, even with a modifier known to be fast.
+    func fasterNeedsAsking(from current: Double, to new: Double) -> Bool {
+        guard new > current else { return false } // slower can't make it flash more
+        guard canBeJudged else { return true }
+        return flashes(atSpeed: Int(new)) && !flashes(atSpeed: Int(current))
+    }
 
     /// Whether how fast it changes the light, played at `speed`, is known: from its steps
     /// (`canBeJudged`), or as one that flashes (`knownFast`). Otherwise it may flash.

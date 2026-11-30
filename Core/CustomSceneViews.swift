@@ -185,7 +185,7 @@ struct CustomSceneEditor: View {
             Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while \(AdvancedLight.settingName) is on. What each does is as firmware 1.39 plays it; a multi-zone light's is untested here. At speed 0, a multi-zone light plays every scene from a random step, whatever its modifier (one of a single part as a fixed layout; each of several parts a step at a time), so while this option's on setPilot sends the speed with the scene as well as after it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Text("A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash. Modifiers 104, 106 and 107, and 101 at a speed over \(Flashing.scrollCalmUpTo), are known to flash quickly, and are asked about as such.")
+            Text("A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash, and a faster speed for it playing is held back. With modifier \(Flashing.fastSpeeds), a multi-zone light is expected to change about 3 times a second or more (not tested here), so the scene is asked about as one that flashes quickly.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if model.layout?.blends == false {
@@ -645,7 +645,7 @@ struct RawValueRow: View {
                 .tickBox()
                 .accessibilityLabel(spoken ?? label)
                 if value != nil {
-                    RawNumberField(label: "\(spoken ?? label) value", value: Binding(get: { value ?? plain }, set: { value = $0 }))
+                    RawNumberField(label: "Value of \(spoken ?? label)", value: Binding(get: { value ?? plain }, set: { value = $0 }))
                         .frame(maxWidth: 120)
                 }
             }

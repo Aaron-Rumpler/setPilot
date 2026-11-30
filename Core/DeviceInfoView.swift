@@ -128,9 +128,10 @@ struct DevicesOverrideRow: View {
     var showsTitle = false
 
     /// Whether there's anything to say for the light: not for one of one part and one zone, nor
-    /// while it's being read (each connection reads it again), only once reading it has failed.
+    /// while it's being read (each connection reads it again), only once reading it has failed,
+    /// or while parts are ticked, which changes still go to.
     static func shows(_ model: Model) -> Bool {
-        guard let layout = model.layout else { return model.infoErrors["getModelConfig"] != nil }
+        guard let layout = model.layout else { return model.infoErrors["getModelConfig"] != nil || model.devicesOverride != nil }
         return layout.addressing != .single
     }
 
@@ -139,7 +140,12 @@ struct DevicesOverrideRow: View {
             if showsTitle { Text("Parts").accessibilityAddTraits(.isHeader) }
             switch model.layout?.addressing {
             case nil:
-                note("setPilot couldn't read how the light is laid out (getModelConfig), so its changes go to all of it. Opening Device Info reads it again.")
+                if let chosen = model.devicesOverride {
+                    note(unread(chosen))
+                    Button("Send to Every Part") { model.chooseParts(nil) }
+                } else {
+                    note("setPilot couldn't read how the light is laid out (getModelConfig), so its changes go to all of it. Opening Device Info reads it again.")
+                }
             case .notReported?:
                 note("The light doesn't say how many separately addressable parts it has, so setPilot's changes go to all of it.")
             case .parts(let parts)?:
@@ -156,6 +162,16 @@ struct DevicesOverrideRow: View {
                 EmptyView()
             }
         }
+    }
+
+    /// While the layout isn't known, with parts still ticked (`chosen`, a mask) from before.
+    private func unread(_ chosen: Int) -> String {
+        let failed = model.infoErrors["getModelConfig"] != nil
+        let n = chosen.nonzeroBitCount
+        let parts = n == 1 ? "the part" : "the \(n) parts"
+        return failed
+            ? "setPilot couldn't read how the light is laid out (getModelConfig), so its changes still go to \(parts) ticked before. Opening Device Info reads it again."
+            : "setPilot is reading how the light is laid out; until then, its changes still go to \(parts) ticked before."
     }
 
     private func note(_ text: String) -> some View {

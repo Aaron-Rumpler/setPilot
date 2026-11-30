@@ -298,18 +298,19 @@ struct SceneTracker {
         case storedScene
         /// The inline scene isn't known.
         case unknownScene
-        /// Any faster and this scene flashes.
+        /// Any faster and this scene flashes (or, with raw values of its own, any faster at all:
+        /// at the speed asked for, it's known to flash).
         case flashes(CustomScene)
-        /// How fast this scene changes the light can't be judged (its raw values): no
-        /// faster than it is.
+        /// How fast this scene changes the light, at the speed asked for, can't be judged (its
+        /// raw values): no faster than it is.
         case unjudged(CustomScene)
     }
 
     /// A speed for the scene playing (`sceneId`, at `current`) that wouldn't make it flash when
     /// it doesn't as it is, and why it was held back if it was. An inline scene that isn't known
     /// can't be judged: no faster than it is. Nor one stored on the bulb, as scripting and the
-    /// watch refuse a faster speed for one, nor a custom scene whose timing can't be judged at
-    /// either speed (CustomScene.judged) once it's playing. `starting`: the custom scene this
+    /// watch refuse a faster speed for one, nor a custom scene whose timing can't be judged from
+    /// its steps (CustomScene.canBeJudged) once it's playing, whatever its modifier. `starting`: the custom scene this
     /// speed goes with, being sent with it. `withScene`: the speed goes with the scene being sent.
     func allowedSpeed(_ new: Double, current: Double, sceneId: Int, starting: CustomScene? = nil,
                       withScene: Bool = false) -> (speed: Double, held: Hold?) {
@@ -322,12 +323,15 @@ struct SceneTracker {
             guard new > current else { return (new, nil) }
             return (current, .unknownScene)
         }
-        // Being started with this speed, it's asked about as one that may flash; playing, no faster.
-        guard (scene.judged(atSpeed: Int(current)) && scene.judged(atSpeed: Int(new))) || withScene else {
-            guard new > current else { return (new, nil) }
-            return (current, .unjudged(scene))
+        guard new > current else { return (new, nil) } // slower can't make it flash more
+        // Raw values of its own: playing, no faster than it is, even with a modifier known to be
+        // fast (it may play faster in ways not known). Said as flashing where it's known to at
+        // the new speed, else as one that may. Being started with this speed, it's asked about.
+        guard scene.canBeJudged else {
+            guard !withScene else { return (new, nil) }
+            return (current, scene.knownFast(atSpeed: Int(new)) ? .flashes(scene) : .unjudged(scene))
         }
-        guard scene.flashes(atSpeed: Int(new)), !scene.flashes(atSpeed: Int(current)) else { return (new, nil) }
+        guard scene.fasterNeedsAsking(from: current, to: new) else { return (new, nil) }
         let fastest = stride(from: Int(new), through: Int(current), by: -1).first { !scene.flashes(atSpeed: $0) } ?? Int(current)
         return (Double(fastest), .flashes(scene))
     }

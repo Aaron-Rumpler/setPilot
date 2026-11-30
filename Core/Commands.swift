@@ -300,7 +300,7 @@ enum Scripting {
     private static func speedSendable(_ model: Model, speed: Int) throws {
         if model.sceneId == Scenes.inlineCustom {
             guard !Flashing.asks || model.knownCustomScene != nil || Double(speed) <= model.speed else {
-                throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed(liveOff: model.pushesUnseen))
+                throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed(liveOff: model.pushesUnseen, someParts: model.someParts))
             }
         } else if !Scenes.isKnown(model.sceneId) {
             throw bad("This scene can't be sent (Rhythm, say), so neither can its speed.")
@@ -564,10 +564,19 @@ enum Scripting {
         }
         // (A preset of a stored scene, which can't be judged, is storedRefusal's.) A custom scene
         // with raw values of its own can't be judged either: it may flash.
-        let unknown = forPlaying ? playingCantJudge(model) : unjudgedScene(command, model)
+        let unknown = forPlaying ? playingCantJudge(at: playingSpeed(command) ?? Int(model.speed), model) : unjudgedScene(command, model)
         let message = !forPlaying ? BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown)
             : unknown ? BulbReasons.unjudgedSpeed(name, fromWatch: fromWatch) : BulbReasons.playingFlashes(name, fromWatch: fromWatch)
         return ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name, unknown: unknown))
+    }
+
+    /// The speed a command asks for the scene playing (a speed alone, or with brightness or power).
+    private static func playingSpeed(_ command: ScriptCommand) -> Int? {
+        switch command {
+        case .speed(let speed): speed
+        case .set(let c): c.speed
+        default: nil
+        }
     }
 
     /// Whether the custom scene a command plays (by name, or a preset of it) can't be judged as
@@ -625,18 +634,18 @@ enum Scripting {
     }
 
     /// The custom scene playing, by name, if it flashes at `speed` (and didn't as it is), or
-    /// may: one whose timing can't be judged (`playingCantJudge`), at any faster speed.
+    /// may: one with raw values of its own, at any faster speed (CustomScene.fasterNeedsAsking).
     static func playingFlashes(at speed: Int, _ model: Model) -> String? {
         guard model.mode == .scene, model.sceneId == Scenes.inlineCustom,
               let s = model.knownCustomScene else { return nil }
-        guard s.judged(atSpeed: Int(model.speed)), s.judged(atSpeed: speed) else { return Double(speed) > model.speed ? s.name : nil }
-        return s.flashes(atSpeed: speed) && !s.flashes(atSpeed: Int(model.speed)) ? s.name : nil
+        return s.fasterNeedsAsking(from: model.speed, to: Double(speed)) ? s.name : nil
     }
 
-    /// The custom scene playing is known, but how fast it changes the light can't be judged (its
-    /// raw values, as sent): a faster speed may make it flash.
-    static func playingCantJudge(_ model: Model) -> Bool {
-        model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene.map { !$0.judged(atSpeed: Int(model.speed)) } == true
+    /// The custom scene playing is known, but how fast it changes the light at `speed` can't be
+    /// judged (its raw values, as sent, unless its modifier is known to be fast at that speed):
+    /// it may flash.
+    static func playingCantJudge(at speed: Int, _ model: Model) -> Bool {
+        model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene.map { !$0.judged(atSpeed: speed) } == true
     }
 
     /// The scene playing, by name ("" for an inline one), if a speed for it can't be judged: not

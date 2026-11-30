@@ -103,7 +103,7 @@ enum BulbAPI {
                summary: "Effects and sync modes: pulse (pulse, duration, pulseCount, stepOff, preview), autobrightness (no sensor on this bulb), ambienceSync, musicSync, sportsSync. Shared keys: devices (a mask of a light's parts; only its lowest 8 bits count), type, state.",
                advancedTemplate: #"{"devices": 1}"#),
         Method(name: "setExtendedLightMode", kind: .write,
-               summary: "Stores a scene in a permanent slot: id 1–20 (slot), elmId (the sceneId it plays as, ≥ 256), elm {modifier, support 17, steps of 13 numbers}, or delete: true. Firmware 1.39 also needs confTs (a number) to store one, and does nothing if elmId and confTs are both what the slot has already: change confTs to store it again.",
+               summary: "Stores a scene in a permanent slot: id 1–20 (slot), elmId (the sceneId it plays as, ≥ 256), elm {modifier, support 17, steps of 13 numbers}, or delete: true. Firmware 1.39 is reported to need confTs (a number) as well to store one, and to do nothing if elmId and confTs are both what the slot has already: change confTs to store it again (untested here; the template has confTs only while advanced light options are on).",
                template: #"{"id": 20, "elmId": 266, "elm": {"modifier": 1, "support": 17, "steps": [[0, 255, 60, 0, 0, 0, 0, 100, 2000, 2000, 0, 0, 0], [0, 0, 40, 255, 0, 0, 0, 100, 2000, 2000, 0, 0, 0]]}}"#,
                advancedTemplate: #"{"id": 20, "elmId": 266, "confTs": 1, "elm": {"modifier": 1, "support": 17, "steps": [[0, 255, 60, 0, 0, 0, 0, 100, 2000, 2000, 0, 0, 0], [0, 0, 40, 255, 0, 0, 0, 100, 2000, 2000, 0, 0, 0]]}}"#,
                caution: "Writes one of the bulb's stored scene slots, which may hold one of the WiZ app's custom scenes."),

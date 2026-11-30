@@ -5,7 +5,8 @@ import XCTest
 /// what it always has; the bulb's own rejections are said; and a scene with a raw value other
 /// than what setPilot would send is judged as one that may flash, wherever it's played (a custom
 /// scene, an elm from the console or a light show, a speed for the one playing), unless its
-/// modifier is known to be fast, when it flashes. A light's layout (its parts and zones) is read
+/// modifier is expected to be fast at the speed it plays, when it flashes. A faster speed for one
+/// playing is held back either way. A light's layout (its parts and zones) is read
 /// from getModelConfig, and the controls follow one part: the lowest chosen.
 final class AdvancedLightTests: XCTestCase {
     /// Two steps that look different, each 5 s: never flashes as judged.
@@ -139,7 +140,7 @@ final class AdvancedLightTests: XCTestCase {
 
     func testOnlyWhatTheBulbRejectsIsSaid() {
         XCTAssertNil(ElmField.modifier.rejection(107, steps: 2))
-        XCTAssertNil(ElmField.modifier.rejection(-1, steps: 2), "taken as a byte")
+        XCTAssertNil(ElmField.modifier.rejection(-1, steps: 2), "not rejected")
         XCTAssertNotNil(ElmField.modifier.rejection(108, steps: 2))
         XCTAssertNil(ElmField.direction.rejection(1, steps: 2))
         XCTAssertNil(ElmField.direction.rejection(-4, steps: 2))
@@ -321,48 +322,55 @@ final class AdvancedLightTests: XCTestCase {
     // MARK: Modifiers known to be fast
 
     func testKnownFastModifiersFlash() throws {
-        // 104, 106 and 107 at any speed; 101 over 43 (a zone every (210 − speed) × 2 ms: 334 ms at
-        // 43, 332 at 44). Others aren't known fast (0 and 100 included).
-        for m in [104, 106, 107] {
-            for speed in [10, 45, 100, 200] { XCTAssertTrue(Flashing.knownFast(modifier: m, speed: speed), "\(m) \(speed)") }
+        // Each over its speed (3 times a second or more on 8 zones): 101 over 43 (a zone every
+        // 334 ms at 43, 332 at 44), 104 over 15, 106 over 89, 107 over 44. Others aren't known
+        // fast (0 and 100 included).
+        for (m, calm) in [(101, 43), (104, 15), (106, 89), (107, 44)] {
+            XCTAssertFalse(Flashing.knownFast(modifier: m, speed: calm), "\(m) \(calm)")
+            XCTAssertTrue(Flashing.knownFast(modifier: m, speed: calm + 1), "\(m) \(calm + 1)")
+            XCTAssertTrue(Flashing.knownFast(modifier: m, speed: 200), "\(m)")
+            XCTAssertFalse(Flashing.knownFast(modifier: m, speed: 10), "\(m)")
         }
-        XCTAssertFalse(Flashing.knownFast(modifier: 101, speed: 43))
-        XCTAssertTrue(Flashing.knownFast(modifier: 101, speed: 44))
-        XCTAssertGreaterThanOrEqual((210 - Flashing.scrollCalmUpTo) * 2, 334)
-        XCTAssertLessThan((210 - Flashing.scrollCalmUpTo - 1) * 2, 334)
+        // The rates they come from, at the first speed called fast: at least 3 a second.
+        XCTAssertLessThanOrEqual((210 - 44) * 2 * 3, 1000)
+        XCTAssertGreaterThan((210 - 43) * 2 * 3, 1000)
+        for (tick, calm) in [(52.5, 15), (300.0, 89), (150.0, 44)] { // ms per change at speed 100
+            XCTAssertLessThanOrEqual(tick * 100 / Double(calm + 1) * 3, 1000, "\(tick)")
+            XCTAssertGreaterThan(tick * 100 / Double(calm - 1) * 3, 1000, "\(tick)")
+        }
         for m in [0, 1, 4, 5, 100, 102, 103, 105, 108] { XCTAssertFalse(Flashing.knownFast(modifier: m, speed: 200), "\(m)") }
+        XCTAssertEqual(Flashing.fastSpeeds, "101 at a speed over 43, 104 over 15, 106 over 89 and 107 over 44")
 
-        // A custom scene with one of them, sent: judged, and flashes, whatever its steps (slow
-        // here) and its other raw values. So it's said as "flashes", not "may".
-        for m in [104, 106, 107] {
+        // A custom scene with one of them, sent: judged, and flashes, over its speed, whatever its
+        // steps (slow here) and its other raw values, so it's said as "flashes", not "may". At or
+        // under it, it may flash: asked about at any speed, as one or the other.
+        for (m, calm) in [(101, 43), (104, 15), (106, 89), (107, 44)] {
             var s = slow()
             s[raw: .modifier] = m
             s[raw: .rand] = 9
             XCTAssertFalse(s.canBeJudged, "not from its steps")
-            XCTAssertTrue(s.judged(atSpeed: 10))
-            XCTAssertTrue(s.flashes(atSpeed: 10))
+            XCTAssertTrue(s.judged(atSpeed: calm + 1))
+            XCTAssertFalse(s.judged(atSpeed: calm), "may flash")
+            for speed in ItemLimits.speed { XCTAssertTrue(s.flashes(atSpeed: speed), "\(m) \(speed)") }
             XCTAssertTrue(s.flashes)
             // Not sent with the option off: as before.
             XCTAssertFalse(s.played(advanced: false).flashes(atSpeed: 200))
         }
-        var scroll = slow()
-        scroll[raw: .modifier] = 101
-        XCTAssertFalse(scroll.judged(atSpeed: 43), "may flash")
-        XCTAssertTrue(scroll.flashes(atSpeed: 43))
-        XCTAssertTrue(scroll.judged(atSpeed: 100))
-        XCTAssertTrue(scroll.flashes(atSpeed: 100))
         var fixed = slow()
         fixed[raw: .modifier] = 100
         XCTAssertFalse(fixed.judged(atSpeed: 100), "a fixed layout, not yet confirmed calm: may flash")
         XCTAssertTrue(fixed.flashes(atSpeed: 100))
+        var scroll = slow()
+        scroll[raw: .modifier] = 101
 
         // An inline elm the same way, as a whole number only.
         func elm(_ modifier: Any) throws -> [String: Any] {
             try parsed(["modifier": modifier, "support": 17, "steps": [step(red: true), step(red: false)]])
         }
         for m in [104, 106, 107] {
-            XCTAssertTrue(Flashing.judged(elm: try elm(m), speed: 10))
-            XCTAssertTrue(Flashing.flashes(elm: try elm(m), speed: 10))
+            XCTAssertTrue(Flashing.judged(elm: try elm(m), speed: 100))
+            XCTAssertFalse(Flashing.judged(elm: try elm(m), speed: 10))
+            for speed in [10, 100] { XCTAssertTrue(Flashing.flashes(elm: try elm(m), speed: speed)) }
             XCTAssertFalse(Flashing.canJudge(elm: try elm(m)))
         }
         XCTAssertFalse(Flashing.judged(elm: try elm(101), speed: 40))
@@ -374,40 +382,67 @@ final class AdvancedLightTests: XCTestCase {
         // The app's scene and its elm alike.
         for scene in [slow(), scroll, fixed, advanced()] {
             let e = try parsed(scene.played(advanced: true).elm)
-            for speed in [30, 100] {
+            for speed in [10, 30, 100] {
                 XCTAssertEqual(Flashing.judged(elm: e, speed: speed), scene.judged(atSpeed: speed))
                 XCTAssertEqual(Flashing.flashes(elm: e, speed: speed), scene.flashes(atSpeed: speed))
             }
         }
     }
 
-    func testFasterSpeedForAPlayingKnownFastScene() {
+    func testFasterSpeedForAPlayingKnownFastSceneIsHeld() {
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        let end = start.addingTimeInterval(BulbTiming.replyWindow)
-        func playing(_ scene: CustomScene) -> SceneTracker {
-            var t = SceneTracker()
-            t.changeStarted(previousAnswered: true, previousTries: 1, end: end, at: start)
-            t.pilotSent(ticket: 1, scene: scene, end: end)
-            t.pilotWentOut(at: start)
-            t.pilotAnswered(ticket: 1, first: true, chosen: scene.id, at: start.addingTimeInterval(0.1))
-            t.readBack(ticket: 1, asSent: true, at: start.addingTimeInterval(0.5))
-            return t
+        func scene(_ modifier: Int) -> CustomScene {
+            var s = slow()
+            s[raw: .modifier] = modifier
+            return s
         }
-        // Flashing already (and asked about as such when it started): a faster speed goes, as for
-        // any scene that flashes.
-        var comets = slow()
-        comets[raw: .modifier] = 104
-        var tracker = playing(comets)
-        XCTAssertNil(tracker.allowedSpeed(150, current: 100, sceneId: Scenes.inlineCustom).held)
-        // 101 at 40 can't be judged: no faster than it is. Over 43 both ways, it flashes already.
-        var scroll = slow()
-        scroll[raw: .modifier] = 101
-        tracker = playing(scroll)
-        let (speed, held) = tracker.allowedSpeed(60, current: 40, sceneId: Scenes.inlineCustom)
-        XCTAssertEqual(speed, 40)
-        XCTAssertEqual(held, .unjudged(scroll))
-        XCTAssertNil(tracker.allowedSpeed(150, current: 60, sceneId: Scenes.inlineCustom).held)
-        XCTAssertEqual(tracker.allowedSpeed(30, current: 60, sceneId: Scenes.inlineCustom).speed, 30)
+        // Never faster unasked than on main, where any raw modifier can't be judged: held where it
+        // is, said as flashing where it's known to at the new speed, else as one that may.
+        let centre = scene(106)
+        var tracker = knowing(centre, at: start)
+        XCTAssertEqual(tracker.known, centre)
+        var (speed, held) = tracker.allowedSpeed(200, current: 50, sceneId: Scenes.inlineCustom)
+        XCTAssertEqual(speed, 50)
+        XCTAssertEqual(held, .flashes(centre))
+        // Flashing at both (about 3.3 and 6.7 a second): still held.
+        (speed, held) = tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom)
+        XCTAssertEqual(speed, 100)
+        XCTAssertEqual(held, .flashes(centre))
+        // Under its speed at both: may flash.
+        XCTAssertEqual(tracker.allowedSpeed(80, current: 50, sceneId: Scenes.inlineCustom).held, .unjudged(centre))
+        XCTAssertTrue(centre.fasterNeedsAsking(from: 50, to: 200))
+        XCTAssertTrue(centre.fasterNeedsAsking(from: 100, to: 200))
+        XCTAssertFalse(centre.fasterNeedsAsking(from: 100, to: 50), "slower goes")
+
+        let scroll = scene(101)
+        tracker = knowing(scroll, at: start)
+        (speed, held) = tracker.allowedSpeed(100, current: 30, sceneId: Scenes.inlineCustom)
+        XCTAssertEqual(speed, 30)
+        XCTAssertEqual(held, .flashes(scroll))
+        XCTAssertEqual(tracker.allowedSpeed(40, current: 30, sceneId: Scenes.inlineCustom).held, .unjudged(scroll))
+        XCTAssertTrue(scroll.fasterNeedsAsking(from: 30, to: 100))
+        XCTAssertEqual(tracker.allowedSpeed(20, current: 60, sceneId: Scenes.inlineCustom).speed, 20)
+
+        let comets = scene(104)
+        tracker = knowing(comets, at: start)
+        for current in [10.0, 15, 16, 100, 199] {
+            XCTAssertEqual(tracker.allowedSpeed(current + 1, current: current, sceneId: Scenes.inlineCustom).speed, current, "\(current)")
+            XCTAssertTrue(comets.fasterNeedsAsking(from: current, to: current + 1))
+        }
+        XCTAssertNil(tracker.allowedSpeed(100, current: 100, sceneId: Scenes.inlineCustom).held)
+        // Started with its speed, it's asked about where it's started: goes.
+        XCTAssertNil(tracker.allowedSpeed(200, current: 50, sceneId: Scenes.inlineCustom, starting: centre, withScene: true).held)
+
+        // A scene judged from its steps, as before: faster goes once it flashes already, and is
+        // held at the fastest it doesn't otherwise.
+        var quick = slow()
+        quick.steps = quick.steps.map { var s = $0; s.hold = 200; s.fade = 200; return s } // 400 ms: 2.5 a second at 100
+        XCTAssertTrue(quick.canBeJudged)
+        tracker = knowing(quick, at: start)
+        (speed, held) = tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom)
+        XCTAssertEqual(held, .flashes(quick))
+        XCTAssertEqual(speed, 120)
+        XCTAssertNil(tracker.allowedSpeed(200, current: 150, sceneId: Scenes.inlineCustom).held)
     }
 
     // MARK: Parts and zones
@@ -567,6 +602,35 @@ final class AdvancedLightTests: XCTestCase {
         // Sent to every part again: known once answered.
         tracker = knowing(scene, at: later)
         XCTAssertEqual(tracker.known, scene)
+    }
+
+    func testEveryPartTickedIsTheWholeLight() {
+        XCTAssertFalse(AdvancedLight.someParts(nil, of: 4))
+        XCTAssertFalse(AdvancedLight.someParts(15, of: 4), "every part ticked")
+        XCTAssertTrue(AdvancedLight.someParts(7, of: 4))
+        XCTAssertTrue(AdvancedLight.someParts(8, of: 4))
+        XCTAssertTrue(AdvancedLight.someParts(1, of: nil), "how many it has isn't known")
+        XCTAssertFalse(AdvancedLight.someParts(1, of: 1))
+        // A scene sent with every part ticked is known once answered, as one sent with none.
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let scene = slow()
+        var tracker = SceneTracker()
+        let end = start.addingTimeInterval(BulbTiming.replyWindow)
+        tracker.changeStarted(previousAnswered: true, previousTries: 1, end: end, at: start)
+        tracker.pilotSent(ticket: 1, scene: scene, end: end, someParts: AdvancedLight.someParts(15, of: 4))
+        tracker.pilotWentOut(at: start)
+        tracker.pilotAnswered(ticket: 1, first: true, chosen: scene.id, at: start.addingTimeInterval(0.1))
+        tracker.readBack(ticket: 1, asSent: true, at: start.addingTimeInterval(0.5))
+        XCTAssertEqual(tracker.known, scene)
+    }
+
+    func testUnknownSceneSpeedWithPartsTicked() {
+        let reason = BulbReasons.unknownSceneSpeed(someParts: true)
+        XCTAssertTrue(reason.contains("start it again with that speed"), reason)
+        XCTAssertTrue(reason.contains("no part ticked"), reason)
+        XCTAssertFalse(reason.contains("Start the scene again to play it faster"), reason)
+        XCTAssertFalse(BulbReasons.statusLine(reason).contains("."), reason)
+        XCTAssertTrue(BulbReasons.unknownSceneSpeed(fromWatch: true, someParts: true).contains("on your iPhone"))
     }
 
     func testSpeedReasonAsAStatusLine() {

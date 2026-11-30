@@ -263,9 +263,9 @@ final class PhoneRelay: NSObject {
                 let refusal: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
-                    BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen)
+                    BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen, someParts: model.someParts)
                 } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
-                    Scripting.playingCantJudge(model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true) : BulbReasons.playingFlashes(name, fromWatch: true)
+                    Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true) : BulbReasons.playingFlashes(name, fromWatch: true)
                 } else {
                     nil
                 }

@@ -145,7 +145,12 @@ enum BulbReasons {
     /// since it opened, or something else may have replaced it): it can't be judged. Slower goes.
     /// `liveOff`: no live updates (off, or none got through), so a read can't show another
     /// device's scene and starting it again doesn't make it known: started with that speed instead.
-    static func unknownSceneSpeed(fromWatch: Bool = false, liveOff: Bool = false) -> String {
+    /// `someParts`: setPilot's changes go to only some of the light's parts (Advanced Light
+    /// Options), so no scene it starts is known: started with that speed, or with every part.
+    static func unknownSceneSpeed(fromWatch: Bool = false, liveOff: Bool = false, someParts: Bool = false) -> String {
+        if someParts {
+            return "setPilot can't tell which custom scene each of the light's parts is playing (its changes go to only some of them), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first, or start it with no part ticked (or turn off \(askSetting) in \(settings(fromWatch)))."
+        }
         if liveOff {
             return "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
         }
