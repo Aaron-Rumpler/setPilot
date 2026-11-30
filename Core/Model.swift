@@ -562,6 +562,10 @@ final class Model {
         NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadSyncedSettings() }
         }
+        // Advanced Light Options turned on or off (in Settings, or synced): the parts follow it.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.advancedLightChanged() }
+        }
         Log.app.info("setPilot \(BuildInfo.summary, privacy: .public) started")
         library.onScalesChanged = { [weak self] in self?.checkScaleInUse() }
         CloudSync.shared.start()
@@ -1409,7 +1413,8 @@ final class Model {
         sceneId = Scenes.all[0].id
         customSceneId = nil
         if flashes, let custom {
-            return "“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes, or a preset of it, to be asked first)"
+            // One that can't be judged (its raw values) only may.
+            return "“\(custom.name)” \(cantJudge(custom) ? "may flash" : "flashes") quickly, so it wasn't started again (start it from Custom Scenes, or a preset of it, to be asked first)"
         }
         if flashes { return "“\(stored)” is stored on the bulb and may flash quickly, so it wasn't started again (choose it to be asked first)" }
         return nil
@@ -1441,6 +1446,7 @@ final class Model {
             lights = ["setPilot", "syncBroadcastPilot", "\\u"].contains(where: { text.contains($0) })
         }
         if lights { sceneTracker.consoleSetsLight() }
+        if let method, let object { noteConsoleRead(method, onePart: (object["params"] as? [String: Any])?["devices"] != nil) }
         consoleReply = nil
         consoleFailure = nil
         // A change of its own: whatever was waiting on the last one isn't told this one's answer.
@@ -1469,6 +1475,18 @@ final class Model {
                 sync(quiet: true) // the console has the reply; a refusal stays in the status
             }
         }
+    }
+
+    /// Until when a getModelConfig or getUserConfig answer may be the console's read of one of the
+    /// light's parts (with `devices`): not the light's layout or limits, which come from a read
+    /// of the whole light (setPilot's own, without `devices`).
+    @ObservationIgnored private var consolePartReadUntil = Date.distantPast
+
+    /// The console sends `method`: if it's a read of one part's configuration (`onePart`: with
+    /// `devices`), answers to such reads aren't taken for the light's own for a while.
+    private func noteConsoleRead(_ method: String, onePart: Bool) {
+        guard onePart, method == "getModelConfig" || method == "getUserConfig" else { return }
+        consolePartReadUntil = Date.now.addingTimeInterval(BulbTiming.answerTimeout + 1)
     }
 
     /// Reads everything the bulb will tell over UDP (device info), a little apart so the bulb
@@ -1500,6 +1518,7 @@ final class Model {
         // cue), whatever the answer. Lost doesn't mean not taken, and with "state": false it
         // isn't known whether the bulb took it.
         if (method == "setPilot" || method == "syncBroadcastPilot"), Self.setsLight(params) { sceneTracker.consoleSetsLight() }
+        noteConsoleRead(method, onePart: params?["devices"] != nil)
         // Without params, the key stays out (unless "state": false had to be added).
         func sent(_ p: [String: Any]) -> [String: Any]? { params != nil || !p.isEmpty ? p : nil }
         consoleWaiting = method
@@ -1615,6 +1634,8 @@ final class Model {
             return allowed
         case .storedScene?:
             note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting) in setPilot's Settings"
+        case .unknownScene? where someParts:
+            note = "setPilot can't tell which custom scene each of the light's parts is playing (its changes go to only some of them), so it isn't made faster from here: start the scene again with no part ticked to play it faster"
         case .unknownScene?:
             note = pushesUnseen
                 ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
@@ -1715,28 +1736,45 @@ final class Model {
         }
     }
 
-    /// One of setPilot's own setPilots (not the console's, which go as typed) with the Device
-    /// panel's parts as `devices`, while Advanced Light Options is on, unless it has one already.
-    /// Added only as it's sent: the read-back (of the part the controls follow, `pilotRead`)
-    /// doesn't report it, so doesn't expect it.
+    /// The parts setPilot's own changes go to (`devices`): the Device panel's, while Advanced
+    /// Light Options is on; nil, every part, otherwise.
+    private var sentParts: Int? { AdvancedLight.sentParts(devicesOverride) }
+
+    /// setPilot's own changes go to only some of the light's parts: what each plays isn't known
+    /// as one scene from them (SceneTracker.pilotSent).
+    private var someParts: Bool { sentParts != nil }
+
+    /// One of setPilot's own setPilots (not the console's, which go as typed) with the parts it
+    /// goes to (`sentParts`) as `devices`, unless it has one already. Added only as it's sent:
+    /// the read-back (of the part the controls follow, `pilotRead`) doesn't report it, so doesn't
+    /// expect it.
     private func addressed(_ params: [String: Any]) -> [String: Any] {
-        guard let devices = devicesOverride, AdvancedLight.isOn, params["devices"] == nil else { return params }
-        var p = params
-        p["devices"] = devices
-        return p
+        AdvancedLight.addressed(params, parts: sentParts)
     }
 
     /// The part the controls follow, by its number (0 the first): the lowest of the Device
     /// panel's parts while Advanced Light Options is on, else the first, which is what getPilot
     /// reads without `devices`.
-    var trackedPart: Int { AdvancedLight.isOn ? AdvancedLight.trackedPart(devicesOverride) : 0 }
+    var trackedPart: Int { AdvancedLight.trackedPart(sentParts) }
 
     /// getPilot's params for the controls' reads (read-backs, syncs, Device Info): the part they
     /// follow, by its number (getPilot takes a number, not a mask, and answers with its mask),
     /// while parts are chosen and Advanced Light Options is on; none otherwise, as always.
-    private var pilotRead: [String: Any] {
-        guard AdvancedLight.isOn, devicesOverride != nil else { return [:] }
-        return ["devices": trackedPart]
+    private var pilotRead: [String: Any] { AdvancedLight.pilotRead(parts: sentParts) }
+
+    /// Advanced Light Options as last seen (`advancedLightChanged`).
+    @ObservationIgnored private var advancedWasOn = AdvancedLight.isOn
+
+    /// Advanced Light Options turned on or off. Off, the parts chosen are forgotten, so they
+    /// aren't used again unseen if it's turned back on, and the controls, which followed the
+    /// first of them, follow the first part again: read quietly if that's another.
+    private func advancedLightChanged() {
+        let on = AdvancedLight.isOn
+        guard on != advancedWasOn else { return }
+        advancedWasOn = on
+        guard !on, let parts = devicesOverride else { return }
+        devicesOverride = nil
+        if AdvancedLight.trackedPart(parts) != 0, link == .connected { sync(quiet: true) }
     }
 
     /// Sets the Device panel's parts (`devicesOverride`), kept to those the light has. If the
@@ -1749,14 +1787,11 @@ final class Model {
 
     /// While Advanced Light Options is on, a custom scene's setPilot carries a speed too (one
     /// being sent still follows on its own, as firmware 1.38 takes speed only that way): a
-    /// multi-zone light left at speed 0 plays any scene as a fixed layout from a random step,
+    /// multi-zone light left at speed 0 plays any scene in a way of its own from a random step,
     /// whatever its modifier, and may not start it again for a speed sent after. The speed sent
     /// with it, or else the one the controls show, kept to 10–200 (so never 0).
     private func withSceneSpeed(_ params: [String: Any], _ speed: Int?) -> [String: Any] {
-        guard AdvancedLight.isOn, params["elm"] != nil, params["speed"] == nil else { return params }
-        var p = params
-        p["speed"] = ItemLimits.speed.clamp(speed ?? Int(self.speed))
-        return p
+        AdvancedLight.withSceneSpeed(params, speed: speed ?? Int(self.speed))
     }
 
     /// Sends one setPilot (and `speed` after it, on its own: the firmware drops speed sent with
@@ -1799,7 +1834,7 @@ final class Model {
         // The app's own custom scene, as sent (colourParams took its steps from the library just
         // now): known to play once this is answered.
         let scene = p["elm"] != nil ? customSceneId.flatMap(library.customScene)?.played() : nil
-        sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd)
+        sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd, someParts: someParts)
         sendSeq += 1
         pending = true
         if !p.isEmpty { bulb.send("setPilot", addressed(withSceneSpeed(p, speed)), retry: retry, tag: ticket, until: changeEnd) }
@@ -2069,7 +2104,7 @@ final class Model {
         lastPilot = ["dimming": Int(dimming)]
         lastState = isOn
         startChange()
-        sceneTracker.pilotSent(ticket: ticket, fade: fadeTaken(by: p), end: changeEnd) // the push at its fade's end is its own
+        sceneTracker.pilotSent(ticket: ticket, fade: fadeTaken(by: p), end: changeEnd, someParts: someParts) // the push at its fade's end is its own
         sendSeq += 1
         pending = true
         pilotSwitches = false
@@ -2096,8 +2131,9 @@ final class Model {
         // A colour or scene of its own: not the custom scene played before.
         let lights = pilot.keys.contains(where: { Self.lightKeys.contains($0) })
         if lights { customSceneId = nil }
-        // Its push isn't another device's change, and its answer isn't an own scene's.
-        sceneTracker.lightShowCue(setsLight: lights, fade: fadeTaken(by: pilot), at: .now)
+        // Its push isn't another device's change, and its answer isn't an own scene's. To only
+        // some of the light's parts, they may play different things from now.
+        sceneTracker.lightShowCue(setsLight: lights || someParts, fade: fadeTaken(by: pilot), at: .now)
         mismatch = nil
         pilotSwitches = false
         bulb.send("setPilot", sent, retry: false)
@@ -2687,6 +2723,13 @@ final class Model {
         case "getPilot":
             pilotReads += 1
             lastPilotRead = .now
+            // About another of the light's parts than the controls follow (the console's read of
+            // one, or one sent before the part they follow changed): not theirs to show, and not
+            // a read-back. Taken as a push: that part may play something else.
+            guard AdvancedLight.push(result, isFor: trackedPart) else {
+                if !pending { sceneTracker.push(result, controls: trackedControls, at: .now) }
+                return
+            }
             if !pending { pilotSwitches = false } // how it is, read: nothing to put back
             if let seq = verifyingSeq {
                 // A newer setPilot went out after this check started; its own check will follow.
@@ -2707,13 +2750,15 @@ final class Model {
                 if !quiet || !pending { applyPilot(result) }
                 if !quiet { status = "Synced" }
             }
-        case "getModelConfig":
-            applyLimits(result)
+        case "getModelConfig", "getUserConfig":
+            // One part's, which the console asked for, isn't the light's as a whole: not its layout,
+            // nor its limits while Advanced Light Options is on (off, they're taken as always).
+            let onePart = Date.now <= consolePartReadUntil
+            if !onePart || !AdvancedLight.isOn { applyLimits(result) }
+            guard method == "getModelConfig", !onePart else { return }
             // The parts chosen kept to those it has (none, with one part).
             layout = LightLayout(modelConfig: result)
             if devicesOverride != nil { chooseParts(devicesOverride) }
-        case "getUserConfig":
-            applyLimits(result)
         case "getSystemConfig", "getPower":
             if let m = result["mac"] as? String { mac = m }
             if let m = result["moduleName"] as? String { module = m }
@@ -2760,12 +2805,12 @@ final class Model {
         liveStatus = "Live updates on — last push \(time)"
         live = true
         pushSeen = true
-        // A light with several parts sends one for each: only the part the controls follow is theirs.
-        guard AdvancedLight.push(params, isFor: trackedPart) else { return }
         // While a change is unconfirmed, pushes may describe the old state; the read-back settles it.
         if !pending {
+            // Every push, whichever part it's about: another part's change may be another device's.
             sceneTracker.push(params, controls: trackedControls, at: .now)
-            applyPilot(params)
+            // A light with several parts sends one for each: only the part the controls follow is theirs.
+            if AdvancedLight.push(params, isFor: trackedPart) { applyPilot(params) }
         }
     }
 

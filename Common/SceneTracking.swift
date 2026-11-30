@@ -98,9 +98,15 @@ struct SceneTracker {
     /// takes one. `scene`: the app's own custom scene, as sent: known to play once this is
     /// answered (with "state": false too: taken, it plays once the bulb's switched on). Sent
     /// changed from the copy known to play: not known until it's answered.
-    mutating func pilotSent(ticket: Int, scene: CustomScene? = nil, fade: Int? = nil, end: Date) {
+    /// `someParts`: it goes to only some of a light's parts (setPilot's `devices`), so the parts
+    /// may play different things from now: no scene is known for the light (not this one either)
+    /// until one is sent to all of it and answered. A light's parts aren't read one by one, so
+    /// one scene for all of it is the only kind that can be known.
+    mutating func pilotSent(ticket: Int, scene: CustomScene? = nil, fade: Int? = nil, end: Date, someParts: Bool = false) {
         expectEcho(fade: fade, from: end)
-        if let scene {
+        if someParts {
+            unjudge()
+        } else if let scene {
             if known != scene { known = nil }
             awaiting = (ticket, scene)
         }
@@ -204,7 +210,9 @@ struct SceneTracker {
         return true
     }
 
-    /// A push from the bulb (syncPilot): it says the light changed.
+    /// A push from the bulb (syncPilot): it says the light changed. Every push, whichever of a
+    /// light's parts it's about (the controls follow only one), and getPilot's answer about a
+    /// part they don't follow (the console's, say): that part may play something else.
     mutating func push(_ p: [String: Any], controls: Controls, at now: Date) {
         changedElsewhere(p, push: true, controls, at: now)
     }

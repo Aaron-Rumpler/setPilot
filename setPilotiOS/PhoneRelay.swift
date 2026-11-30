@@ -310,7 +310,7 @@ final class PhoneRelay: NSObject {
             let skipped: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                 "“\(Scenes.name(model.sceneId))” is stored on the bulb and may flash quickly, so it wasn't started again (choose it in Scenes to be asked first, or start it in setPilot on your iPhone)"
             } else if let custom, Flashing.asks, model.flashes(custom) {
-                "“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes to be asked first, or in setPilot on your iPhone)"
+                "“\(custom.name)” \(model.cantJudge(custom) ? "may flash" : "flashes") quickly, so it wasn't started again (start it from Custom Scenes to be asked first, or in setPilot on your iPhone)"
             } else {
                 nil
             }

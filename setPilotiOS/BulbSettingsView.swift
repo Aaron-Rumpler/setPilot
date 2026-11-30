@@ -167,7 +167,7 @@ struct BulbSettingsView: View {
             } header: {
                 Text("Scenes")
             } footer: {
-                Text("For lights with patterns of their own (multi-zone strings, say): raw values for any of a custom scene's elm fields and step numbers (under Advanced in the scene editor), and, for a light with more than one separately addressable part, the parts setPilot's changes go to (in the Device panel). A custom scene's speed goes with it too. They're sent only while this is on; off, everything sends what it always has. setPilot can't tell how fast a scene with a raw value of its own changes the light, so it's asked about as one that may flash, or, with a modifier known to be fast, as one that flashes.")
+                Text("For lights with patterns of their own (multi-zone strings, say): raw values for any of a custom scene's own settings and each step's numbers (under Advanced in the scene editor), and, for a light with more than one separately addressable part, the parts setPilot's changes go to (under Device, above). A custom scene's speed is also sent with it (not from widgets or Control Center, which send no speed). They're sent only while this is on; off, everything sends what it always has. setPilot can't tell how fast a scene with a raw value of its own changes the light, so it's asked about as one that may flash, or, with a modifier known to be fast, as one that flashes.")
             }
 
             Section {

@@ -910,8 +910,9 @@ extension Model {
         // now: the speed is sent after the scene, which plays at the bulb's speed until then.
         if v.mode == .scene, v.sceneId == Scenes.inlineCustom, Flashing.asks,
            let scene = saved.customScene.flatMap(library.customScene), flashes(scene, speed: max(Int(v.speed), flashingSpeed)) {
+            let unjudged = cantJudge(scene, speed: max(Int(v.speed), flashingSpeed)) // (raw values: it only may)
             apply(v, fields: [.dimming])
-            return "“\(scene.name)” flashes quickly, so it wasn't started again: only the brightness and power were put back"
+            return "“\(scene.name)” \(unjudged ? "may flash" : "flashes") quickly, so it wasn't started again: only the brightness and power were put back"
         }
         // One of the bulb's stored scenes can't be judged, so it's asked about wherever it's
         // started: not started again unasked either.

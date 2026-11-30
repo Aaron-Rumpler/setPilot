@@ -144,19 +144,23 @@ trademark of Signify.
   (multi-zone strings, say). The editor gets a tick box for each of a scene's `elm` fields
   (`modifier`, `gradient`, `gradientStatic`, `direction`, `rand`, `support`, `initStep`) and each
   of a step's 13 numbers: ticked, a number of your own is sent in place of setPilot's (or, for a
-  field setPilot leaves out, as well), with a line on what each does. On a multi-zone light
-  (firmware 1.39; untested here), modifier 0 or 100 lays the steps along it as a fixed layout,
+  field setPilot leaves out, as well), with a line on what each does. On a multi-zone light of
+  one part (firmware 1.39; untested here), modifier 0 or 100 lays the steps along it as a fixed layout,
   101 scrolls, 102 twinkles, 103 shows random colours, 104 runs fast comets, 105 plays the whole
-  string together, and 106 and 107 grow from the centre and fade, 107 with a pulse. `gradient`
+  string together, and 106 and 107 grow from the centre and fade, 107 with a pulse; on one of
+  several parts, each part plays the steps as a whole. `gradient`
   blends the moving ones' colours and `gradientStatic` softens the fixed layout's joins (only on a
   light that blends), `direction` 1 reverses them, `rand` does nothing known, and a step's last
   number is how many zones it covers, only with 0 or 100. `support` must include the light's
-  type (1 for a colour light), or the scene doesn't play. A custom scene's speed goes with it too:
-  at speed 0 such a light plays every scene as a fixed layout. The Device panel says how the light
+  type (1 for a colour light), or the scene doesn't play. A custom scene's speed is also sent with
+  it (not from widgets or Control Center, which send no speed): at speed 0 such a light plays every
+  scene from a random step, whatever its modifier. The Device panel says how the light
   is laid out: for one with several separately addressable parts, a box for each, kept until
   setPilot quits, sends setPilot's own changes to only those parts, and the controls follow the
-  first one ticked; one of a single part has its zones coloured apart only by a custom scene laid
-  along it. They're sent only while the option's on; off, everything sends what it always has.
+  first one ticked (once a change goes to only some parts, a faster speed for a custom scene is
+  held back until one is started on all of them); one of a single part is reported to colour its
+  zones apart only with a custom scene laid along it. They're sent only while the option's on;
+  off, everything sends what it always has.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
   power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls switch to a draft that
   isn't sent until you press Send (⌘Return on the Mac). Prepare a new state (any of colour,
@@ -411,8 +415,9 @@ collected or tracked) and a String Catalog, ready for translation.
   stored scenes, whose contents setPilot can't see, are treated as ones that may flash, as are
   custom scenes with a number of their own other than what setPilot would send, and inline scenes
   (the console's, a light show's) with an `elm` field other than the bulb's default. Modifiers
-  104, 106 and 107, and 101 at a speed over 45, which a multi-zone light plays several times a
-  second whatever the steps say, are treated as ones that flash.
+  104, 106 and 107 (which a multi-zone light plays several times a second at speed 100, whatever
+  the steps say) are treated as ones that flash at any speed, and 101 (a scroll) at a speed over
+  43, where it passes 3 times a second.
 - Live updates need port 38900 free (e.g. not used by Home Assistant on the same Mac). A bulb chosen
   by DNS name is resolved to its IPv4 address for them.
 - R, G, B, C and W don't correspond directly to LED drive: the firmware remaps them (with a white

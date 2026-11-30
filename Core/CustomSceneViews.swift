@@ -182,10 +182,10 @@ struct CustomSceneEditor: View {
                             rejection: s[raw: field].flatMap { field.rejection($0, steps: s.sentSteps) },
                             about: field.about)
             }
-            Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while Advanced Light Options is on. What each does is as firmware 1.39 plays it; a multi-zone light's is untested here. At speed 0, a multi-zone light plays every scene as a fixed layout from a random step, whatever its modifier, so while this option's on setPilot sends the speed with the scene as well as after it.")
+            Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while \(AdvancedLight.settingName) is on. What each does is as firmware 1.39 plays it; a multi-zone light's is untested here. At speed 0, a multi-zone light plays every scene from a random step, whatever its modifier (one of a single part as a fixed layout; each of several parts a step at a time), so while this option's on setPilot sends the speed with the scene as well as after it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Text("A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash. Modifiers 104, 106 and 107, and 101 at a speed over 45, are known to flash quickly, and are asked about as such.")
+            Text("A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash. Modifiers 104, 106 and 107, and 101 at a speed over \(Flashing.scrollCalmUpTo), are known to flash quickly, and are asked about as such.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if model.layout?.blends == false {
@@ -205,9 +205,12 @@ struct CustomSceneEditor: View {
         if let modifier = played[raw: .modifier], modifier != scene.timing.rawValue {
             return "A modifier of \(modifier) is sent in place of this timing (under Advanced): how the light uses the steps' times with it is up to the light."
         }
-        return scene.timing == .steps
+        let timing = scene.timing == .steps
             ? "Each step holds and fades for as long as it says."
             : "The bulb uses these times for every step instead of their own."
+        // Hidden while the option's off: said, so they aren't forgotten.
+        guard !advanced, scene.usesAdvanced else { return timing }
+        return timing + " This scene has raw values of its own, which aren't sent while \(AdvancedLight.settingName) is off."
     }
 
     /// Whether the scene uses each step's own hold and fade, as it plays.
@@ -454,9 +457,10 @@ struct StepEditor: View {
                 ForEach(0..<CustomScene.Step.numbers, id: \.self) { place in
                     RawValueRow(label: "[\(place)] \(Self.numberNames[place])",
                                 value: Binding(get: { step[raw: place] }, set: { step[raw: place] = $0 }),
-                                plain: plain[place], about: Self.numberAbout[place])
+                                plain: plain[place], about: Self.numberAbout[place],
+                                spoken: "\(Self.numberNames[place]), number \(place)")
                 }
-                Text("The 13 numbers sent for this step. Tick one to send a number of your own in place of setPilot's, only while Advanced Light Options is on. The bulb rejects none of them (it keeps a temperature step's kelvin to its range). A number other than setPilot's means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash.")
+                Text("The 13 numbers sent for this step. Tick one to send a number of your own in place of setPilot's, only while \(AdvancedLight.settingName) is on. The bulb rejects none of them (it keeps a temperature step's kelvin to its range). A number other than setPilot's means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } label: {
@@ -472,8 +476,10 @@ struct StepEditor: View {
     /// What each of a step's 13 numbers is, as setPilot sends them (CustomScene.Step.plainElm).
     private static let numberNames = ["Mode", "Red", "Green", "Blue", "Warm", "Cool", "Kelvin", "Level", "Hold",
                                       "Fade", "Variation", "Unused", "Zone Span"]
-    /// What the last two do (as firmware 1.39 plays them).
+    /// What the less obvious ones do (as firmware 1.39 plays them).
     private static let numberAbout: [Int: String] = [
+        0: "0 for a colour step, anything else for a temperature step.",
+        10: "Packed bits: how often the step's hold and fade vary at random, and by how much each may (see docs/UDP-API.md).",
         11: "Not read by the light.",
         12: "With modifier 0 or 100 on a multi-zone light: how many zones this step covers (0 counts as 1). Nothing else reads it.",
     ]
@@ -626,17 +632,20 @@ struct RawValueRow: View {
     var rejection: String? = nil
     /// What it does, in a few words, under it.
     var about: String? = nil
+    /// Its name for VoiceOver, where `label` doesn't read well ("[3] Blue").
+    var spoken: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
+                // (The box fills the row up to the number, so the whole of it can be tapped.)
                 Toggle(isOn: Binding(get: { value != nil }, set: { value = $0 ? (value ?? plain) : Int?.none })) {
                     Text(label).fontDesign(.monospaced)
                 }
                 .tickBox()
-                Spacer()
+                .accessibilityLabel(spoken ?? label)
                 if value != nil {
-                    RawNumberField(label: label, value: Binding(get: { value ?? plain }, set: { value = $0 }))
+                    RawNumberField(label: "\(spoken ?? label) value", value: Binding(get: { value ?? plain }, set: { value = $0 }))
                         .frame(maxWidth: 120)
                 }
             }
@@ -676,6 +685,13 @@ struct TickBoxStyle: ToggleStyle {
                     .accessibilityHidden(true)
                 configuration.label.foregroundStyle(.primary)
             }
+            // The whole width it's given can be tapped, not only the box and its label; on
+            // iPhone, at least a finger's height.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(iOS)
+            .frame(minHeight: 44)
+            #endif
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isToggle)

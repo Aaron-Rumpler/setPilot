@@ -235,6 +235,44 @@ enum AdvancedLight {
     static let key = "advancedLightOptions"
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
 
+    /// The setting, as Settings labels it.
+    #if os(macOS)
+    static let settingName = "Advanced light options"
+    #else
+    static let settingName = "Advanced Light Options"
+    #endif
+
+    /// The parts setPilot's own changes go to, as setPilot's `devices`: those `chosen` in the
+    /// Device panel while the option's `on`; otherwise nil, every part (`devices` left out).
+    static func sentParts(_ chosen: Int?, on: Bool = AdvancedLight.isOn) -> Int? { on ? chosen : nil }
+
+    /// One of setPilot's own setPilots (not the console's, which go as typed) going to `parts`
+    /// (`sentParts`) as `devices`, unless it has one already. Nil parts: as it is.
+    static func addressed(_ params: [String: Any], parts: Int?) -> [String: Any] {
+        guard let parts, params["devices"] == nil else { return params }
+        var p = params
+        p["devices"] = parts
+        return p
+    }
+
+    /// getPilot's params for the controls' reads while setPilot's changes go to `parts`
+    /// (`sentParts`): the part they follow (`trackedPart`), by its number, as getPilot takes it
+    /// (it answers with that part's mask). None otherwise, as always.
+    static func pilotRead(parts: Int?) -> [String: Any] {
+        guard let parts else { return [:] }
+        return ["devices": trackedPart(parts)]
+    }
+
+    /// While the option's `on`, a custom scene's setPilot (one with an `elm`) carries a speed too
+    /// (unless it has one): a multi-zone light left at speed 0 plays any scene in a way of its
+    /// own, from a random step, whatever its modifier. `speed` kept to 10–200, so never 0.
+    static func withSceneSpeed(_ params: [String: Any], speed: Int, on: Bool = AdvancedLight.isOn) -> [String: Any] {
+        guard on, params["elm"] != nil, params["speed"] == nil else { return params }
+        var p = params
+        p["speed"] = ItemLimits.speed.clamp(speed)
+        return p
+    }
+
     /// The part the controls follow, by its number (0 the first), as getPilot takes it: the
     /// lowest in `mask` (setPilot's `devices`, bit 0 the first part), or the first with none.
     static func trackedPart(_ mask: Int?) -> Int {
@@ -242,10 +280,11 @@ enum AdvancedLight {
         return mask.trailingZeroBitCount
     }
 
-    /// Whether a push (syncPilot) is about part `part`. A light with several parts sends one for
-    /// each, with that part's bit as its `devices`; one without it is about the light as a whole.
+    /// Whether a push (syncPilot), or getPilot's answer, is about part `part`. A light with
+    /// several parts sends a push for each, with that part's bit as its `devices`, and getPilot
+    /// answers with it when asked for a part; one without it is about the first part.
     static func push(_ params: [String: Any], isFor part: Int) -> Bool {
-        guard let devices = params["devices"] else { return true }
+        guard let devices = params["devices"] else { return part == 0 }
         return (devices as? NSNumber)?.doubleValue == Double(1 << part)
     }
 }
@@ -265,7 +304,7 @@ struct LightLayout: Equatable, Sendable {
     /// It blends neighbouring colours (`hasGradient`): off, a scene's `gradient` and
     /// `gradientStatic` do nothing. Nil: not reported.
     var blends: Bool?
-    /// Its light type (`lightType`: 1 is a colour light, 6 one with a warm white too).
+    /// Its light type (`lightType`: 1 is a colour light; the fairy-light strings report 6).
     var lightType: Int?
 
     /// What the Device panel offers for it.
@@ -368,7 +407,7 @@ enum ElmField: String, CaseIterable, Hashable, Sendable {
     var about: String {
         switch self {
         case .modifier:
-            "How the steps play. On a bulb, 4 and 5 are fixed timings, and 100 and above play as 1. On a multi-zone light: 0 or 100 a fixed layout, a step per zone; 101 scroll; 102 twinkle; 103 random colours; 104 fast comets; 105 the whole string together; 106 and 107 grow from the centre and fade, 107 with a pulse."
+            "How the steps play. On a bulb, 4 and 5 are fixed timings, and 100 and above play as 1. On a multi-zone light of one part: 0 or 100 a fixed layout, a step per zone; 101 scroll; 102 twinkle; 103 random colours; 104 fast comets; 105 the whole string together; 106 and 107 grow from the centre and fade, 107 with a pulse. On one of several parts, each part plays the steps as a whole, a colour at a time."
         case .gradient:
             "On a multi-zone light that blends: whether 101, 103, 106 and 107 blend neighbouring colours (true unless sent)."
         case .gradientStatic:
@@ -451,13 +490,17 @@ enum Flashing {
         return steps.allSatisfy { step in step.dropFirst(11).prefix(2).allSatisfy { $0.doubleValue == 0 } }
     }
 
+    /// The fastest speed at which 101 scrolls no more than 3 times a second (a zone every 334 ms).
+    static let scrollCalmUpTo = 43
+
     /// A modifier a multi-zone light (firmware 1.39) plays fast whatever the steps say, at `speed`:
-    /// 104, 106 and 107 move or pulse along it several times a second or more, and 101 scrolls
-    /// that fast at a speed over 45. Known to flash, so said as such, not as "may". (A bulb plays
-    /// them as 1, but they're taken to flash there too: which light plays it isn't relied on.)
-    /// 0 and 100, a fixed layout, aren't taken as calm until that's been seen on a light.
+    /// 104, 106 and 107 move or pulse along it several times a second or more, and 101 scrolls a
+    /// zone every (210 − speed) × 2 ms, more than 3 times a second at a speed over 43. Known to
+    /// flash, so said as such, not as "may". (A bulb plays them as 1, but they're taken to flash
+    /// there too: which light plays it isn't relied on.) 0 and 100, a fixed layout, aren't taken
+    /// as calm until that's been seen on a light.
     static func knownFast(modifier: Int, speed: Int) -> Bool {
-        [104, 106, 107].contains(modifier) || (modifier == 101 && speed > 45)
+        [104, 106, 107].contains(modifier) || (modifier == 101 && speed > scrollCalmUpTo)
     }
 
     /// The same for an inline scene's `modifier`, as sent (only a whole number is one of them).
@@ -903,8 +946,12 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// value it has is what setPilot would send anyway (`plainValue`, a step's `plainElm`). Any
     /// other may make a light play it in ways the steps don't show (a multi-zone light may lay
     /// them along itself and move them, say), or may change its timing in ways not known.
+    /// A raw initStep may be any step that's sent, as an inline scene's is (Flashing.canJudge):
+    /// where it starts doesn't change how fast it goes.
     var canBeJudged: Bool {
-        ElmField.allCases.allSatisfy { field in self[raw: field].map { field.same($0, plainValue(field)) } ?? true }
+        ElmField.allCases.allSatisfy { field in
+            self[raw: field].map { field == .initStep ? (0..<sentSteps).contains($0) : field.same($0, plainValue(field)) } ?? true
+        }
             && steps.prefix(Self.maxSteps).allSatisfy(\.rawChangesNothing)
     }
 

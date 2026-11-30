@@ -127,24 +127,28 @@ struct DevicesOverrideRow: View {
     /// Its name above it (where no row label gives one: iPhone).
     var showsTitle = false
 
-    /// Whether there's anything to say for the light: not for one of one part and one zone.
-    static func shows(_ model: Model) -> Bool { model.layout?.addressing != .single }
+    /// Whether there's anything to say for the light: not for one of one part and one zone, nor
+    /// while it's being read (each connection reads it again), only once reading it has failed.
+    static func shows(_ model: Model) -> Bool {
+        guard let layout = model.layout else { return model.infoErrors["getModelConfig"] != nil }
+        return layout.addressing != .single
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if showsTitle { Text("Parts") }
+            if showsTitle { Text("Parts").accessibilityAddTraits(.isHeader) }
             switch model.layout?.addressing {
             case nil:
-                note("Not known yet: setPilot reads how many separately addressable parts the light has once it's connected.")
+                note("setPilot couldn't read how the light is laid out (getModelConfig), so its changes go to all of it. Opening Device Info reads it again.")
             case .notReported?:
                 note("The light doesn't say how many separately addressable parts it has, so setPilot's changes go to all of it.")
             case .parts(let parts)?:
                 ForEach(0..<parts, id: \.self) { part in
                     Toggle("Part \(part + 1)", isOn: chosen(part)).tickBox()
                 }
-                note("This light has \(parts) separately addressable parts. Ticked, setPilot's own changes (from the controls, scenes, presets and light shows; not the console's) go only to those, until setPilot quits or another bulb is chosen; none ticked, every part changes. The controls show the first part ticked. If one part refuses a change, only the last part's answer comes back, so the refusal may not be said.")
+                note("This light has \(parts) separately addressable parts. Ticked, setPilot's own changes (from the controls, scenes, presets, light shows and the watch; not the console's, nor those of widgets and Control Center, which go to every part) go only to those, until setPilot quits, another bulb is chosen or \(AdvancedLight.settingName) is turned off; none ticked, every part changes. The controls show the first part ticked. Once a change goes to only some parts, setPilot can't tell which custom scene each one plays, so it holds back a faster speed until a scene is started on all of them. If one part refuses a change, only the last part's answer comes back, so the refusal may not be said.")
             case .zonesByScene(let zones)?:
-                note("This light is one part with \(zones) zones, so every change colours them all alike. Zones on this light can be coloured only by a custom scene laid along it.")
+                note("This light is one part with \(zones) zones. As firmware 1.39 is reported to behave (untested here), every change colours them all alike, and only a custom scene laid along the light colours them apart.")
                 if model.layout?.blends == false {
                     note("It doesn't blend colours, so a scene's gradient and gradientStatic do nothing on it.")
                 }
