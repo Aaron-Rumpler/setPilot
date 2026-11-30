@@ -563,7 +563,7 @@ enum Scripting {
         default: false
         }
         // (A preset of a stored scene, which can't be judged, is storedRefusal's.) A custom scene
-        // with advanced settings can't be judged either: it may flash.
+        // with raw values of its own can't be judged either: it may flash.
         let unknown = forPlaying ? playingCantJudge(model) : unjudgedScene(command, model)
         let message = !forPlaying ? BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown)
             : unknown ? BulbReasons.unjudgedSpeed(name, fromWatch: fromWatch) : BulbReasons.playingFlashes(name, fromWatch: fromWatch)
@@ -634,7 +634,7 @@ enum Scripting {
     }
 
     /// The custom scene playing is known, but how fast it changes the light can't be judged (its
-    /// advanced settings, as sent): a faster speed may make it flash.
+    /// raw values, as sent): a faster speed may make it flash.
     static func playingCantJudge(_ model: Model) -> Bool {
         model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene.map { !$0.canBeJudged } == true
     }

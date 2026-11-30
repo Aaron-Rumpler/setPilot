@@ -155,7 +155,7 @@ enum BulbReasons {
     /// A faster speed for a custom scene playing whose timing can't be judged (its advanced
     /// settings), where it can't be asked about (while the question is on), as playingFlashes.
     static func unjudgedSpeed(_ name: String, fromWatch: Bool = false) -> String {
-        "setPilot can't tell how fast “\(name)” changes the light (it uses advanced settings), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
+        "setPilot can't tell how fast “\(name)” changes the light (it sends raw values of its own), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
     /// A speed that makes the custom scene playing flash, where it can't be asked about (while

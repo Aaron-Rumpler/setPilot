@@ -30,8 +30,8 @@ struct LightShow {
 
     /// A cue starts something whose flashing can't be judged: one of the bulb's stored scenes,
     /// another ID that isn't built in sent without an elm object (whatever the bulb keeps under
-    /// it), or an elm that isn't an object, whose steps can't be read, or with a pattern mode or
-    /// other setting a light may animate (Flashing.canJudge).
+    /// it), or an elm that isn't an object, whose steps can't be read, or with a field other than
+    /// the bulb's default that a light may play in ways the steps don't show (Flashing.canJudge).
     let cantBeJudged: Bool
     /// Every speed the show cues (as judged: Flashing.judgedSpeed). Any may change the speed of
     /// whatever the bulb was playing before the show, not only those before its first light of
@@ -442,7 +442,7 @@ final class LightShowPlayer {
     /// A speed the show cues may change the scene the bulb was playing (see LightShow.speeds):
     /// whether that flashes at the fastest of them (as the console judges a speed), or can't be
     /// judged (a stored scene, an inline one setPilot doesn't know, or a custom scene whose
-    /// timing can't be: its advanced settings).
+    /// timing can't be: its raw values).
     private var playingBefore: (flashes: Bool, unknown: Bool) {
         guard let fastest = show?.speeds.max() else { return (false, false) }
         if Scripting.playingCantJudge(model) { return (false, true) }

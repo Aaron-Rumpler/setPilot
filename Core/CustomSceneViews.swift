@@ -18,8 +18,7 @@ struct CustomSceneEditor: View {
     @State private var showsStep = false
     #endif
     @AppStorage(Flashing.warnKey) private var warnsFlashing = true
-    /// Settings › Advanced Light Options: the pattern mode and the advanced settings are shown
-    /// (and sent) only while it's on.
+    /// Settings › Advanced Light Options: the raw values are shown (and sent) only while it's on.
     @AppStorage(AdvancedLight.key) private var advanced = false
     @State private var showsAdvanced = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,7 +57,7 @@ struct CustomSceneEditor: View {
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        // As it plays: its advanced settings only while they're sent.
+                        // As it plays: its raw values only while they're sent.
                         let played = binding.wrappedValue.played(advanced: advanced)
                         if warnsFlashing, !played.canBeJudged {
                             Label(Flashing.unknownWarning, systemImage: "exclamationmark.triangle.fill")
@@ -75,12 +74,8 @@ struct CustomSceneEditor: View {
                     }
                 }
                 Section {
-                    Picker("Timing", selection: timingChoice(binding)) {
-                        ForEach(CustomScene.Timing.allCases, id: \.self) { Text($0.name).tag($0.rawValue) }
-                        if advanced { Text("Pattern Mode").tag(Self.patternMode) }
-                    }
-                    if advanced, binding.wrappedValue.modifier != nil {
-                        NumberRow(label: "Pattern Mode", value: patternModeValue(binding), range: CustomScene.modifiers)
+                    Picker("Timing", selection: binding.timing) {
+                        ForEach(CustomScene.Timing.allCases, id: \.self) { Text($0.name).tag($0) }
                     }
                     Picker("Start At", selection: startStep(binding)) {
                         ForEach(binding.wrappedValue.steps.indices, id: \.self) { Text("Step \($0 + 1)").tag($0) }
@@ -175,69 +170,35 @@ struct CustomSceneEditor: View {
         }
     }
 
-    /// The Timing picker's tag for a pattern mode of the scene's own (`CustomScene.modifier`).
-    private static let patternMode = -1
-
-    /// The Timing picker: one of the bulb's timings, or with Advanced Light Options on, a pattern
-    /// mode (starting on the timing's). With it off, a pattern mode set before is kept, unsent.
-    private func timingChoice(_ scene: Binding<CustomScene>) -> Binding<Int> {
-        Binding(
-            get: { advanced && scene.wrappedValue.modifier != nil ? Self.patternMode : scene.wrappedValue.timing.rawValue },
-            set: { choice in
-                if let timing = CustomScene.Timing(rawValue: choice) {
-                    scene.wrappedValue.timing = timing
-                    if advanced { scene.wrappedValue.modifier = nil }
-                } else if scene.wrappedValue.modifier == nil {
-                    scene.wrappedValue.modifier = scene.wrappedValue.timing.rawValue
-                }
-            }
-        )
-    }
-
-    /// The pattern mode, while one's set.
-    private func patternModeValue(_ scene: Binding<CustomScene>) -> Binding<Int> {
-        Binding(
-            get: { scene.wrappedValue.sentModifier },
-            set: { scene.wrappedValue.modifier = CustomScene.modifiers.clamp($0) }
-        )
-    }
-
-    /// The scene's other advanced settings (with Advanced Light Options on), tucked away unless
-    /// it uses them.
+    /// elm's own fields (with Advanced Light Options on), tucked away unless the scene has a raw
+    /// value for one: a box each, ticked to send a raw value.
     private func advancedSettings(_ scene: Binding<CustomScene>) -> some View {
         let s = scene.wrappedValue
-        let inUse = s.gradient != nil || s.direction != nil || s.rand != nil || s.support != nil
         return DisclosureGroup(isExpanded: $showsAdvanced) {
-            Picker("Gradient", selection: scene.gradient) {
-                Text("Not Sent").tag(Int?.none)
-                Text("On (1)").tag(Int?.some(1))
-                Text("Off (0)").tag(Int?.some(0))
+            ForEach(ElmField.allCases, id: \.self) { field in
+                RawValueRow(label: field.rawValue,
+                            value: Binding(get: { scene.wrappedValue[raw: field] }, set: { scene.wrappedValue[raw: field] = $0 }),
+                            plain: s.plainValue(field), replaces: field.setPilotSends,
+                            rejection: s[raw: field].flatMap { field.rejection($0, steps: s.sentSteps) })
             }
-            Picker("Direction", selection: scene.direction) {
-                Text("Not Sent").tag(Int?.none)
-                Text("Forwards (0)").tag(Int?.some(0))
-                Text("Backwards (1)").tag(Int?.some(1))
-            }
-            OptionalNumberRow(label: "Random", value: scene.rand, range: ItemLimits.channel)
-            OptionalNumberRow(label: "Light Types", value: scene.support, range: CustomScene.supportMasks,
-                              prompt: String(CustomScene.defaultSupport))
-            Text("Each is sent only when set. A plain bulb ignores Gradient, Direction and Random, but other lights, such as multi-zone strings, may use them: setPilot can't tell how fast a scene with them set to anything but the bulb's default (On, Forwards, 0) changes the light, so it asks about it as one that may flash. Light Types is a mask of the kinds of light that play the scene (17 when empty, which covers the plain bulb).")
+            Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while Advanced Light Options is on. The bulb rejects only the values noted under them. A value other than setPilot's (or the bulb's default, for one it leaves out) means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } label: {
-            LabeledContent("Advanced", value: inUse ? "In Use" : "None")
+            LabeledContent("Advanced", value: s.raw == nil ? "None" : "In Use")
         }
-        .onAppear { showsAdvanced = inUse }
+        .onAppear { showsAdvanced = s.raw != nil }
     }
 
     /// Under Playback: how the steps are timed (as it plays).
     private func playbackNote(_ scene: CustomScene) -> String {
         let played = scene.played(advanced: advanced)
-        return switch played.sentTiming {
-        case .steps?: "Each step holds and fades for as long as it says."
-        case .some: "The bulb uses these times for every step instead of their own."
-        case nil: "Pattern mode \(played.sentModifier), one of the bulb's 0–107: how it uses the steps' times is up to the light, so setPilot can't tell how fast it changes the light, and asks about it as one that may flash."
+        if let modifier = played[raw: .modifier], modifier != scene.timing.rawValue {
+            return "A modifier of \(modifier) is sent in place of this timing (under Advanced): how the light uses the steps' times with it is up to the light."
         }
+        return scene.timing == .steps
+            ? "Each step holds and fades for as long as it says."
+            : "The bulb uses these times for every step instead of their own."
     }
 
     /// Whether the scene uses each step's own hold and fade, as it plays.
@@ -417,7 +378,7 @@ struct StepEditor: View {
     var levelRange = ItemLimits.percent
     /// The scene uses each step's hold and fade (not one of the bulb's fixed timings).
     var ownTiming = true
-    /// Advanced Light Options is on: the step's last two numbers are shown.
+    /// Advanced Light Options is on: the step's raw values are shown.
     var advanced = false
 
     var body: some View {
@@ -480,22 +441,28 @@ struct StepEditor: View {
         .onAppear { showsVariation = step.jitters }
         if advanced {
             DisclosureGroup(isExpanded: $showsAdvanced) {
-                OptionalNumberRow(label: "Number 11", value: $step.extra1, range: ItemLimits.channel, prompt: "0")
-                OptionalNumberRow(label: "Number 12", value: $step.extra2, range: ItemLimits.channel, prompt: "0")
-                Text("The step's last two numbers, sent as 0 when empty. A plain bulb ignores them, but other lights may use them: setPilot can't tell how fast a scene with either above 0 changes the light, so it asks about it as one that may flash.")
+                let plain = step.plainElm
+                ForEach(0..<CustomScene.Step.numbers, id: \.self) { place in
+                    RawValueRow(label: "[\(place)] \(Self.numberNames[place])",
+                                value: Binding(get: { step[raw: place] }, set: { step[raw: place] = $0 }),
+                                plain: plain[place])
+                }
+                Text("The 13 numbers sent for this step. Tick one to send a number of your own in place of setPilot's, only while Advanced Light Options is on. The bulb rejects none of them (it keeps a temperature step's kelvin to its range). A number other than setPilot's means setPilot can't tell how fast the scene changes the light, so it's asked about as one that may flash.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } label: {
-                LabeledContent("Advanced", value: usesAdvanced ? "In Use" : "None")
+                LabeledContent("Advanced", value: step.raw == nil ? "None" : "In Use")
             }
-            .onAppear { showsAdvanced = usesAdvanced }
+            .onAppear { showsAdvanced = step.raw != nil }
         }
     }
 
     @State private var showsVariation = false
     @State private var showsAdvanced = false
 
-    private var usesAdvanced: Bool { step.extra1 != nil || step.extra2 != nil }
+    /// What each of a step's 13 numbers is, as setPilot sends them (CustomScene.Step.plainElm).
+    private static let numberNames = ["Mode", "Red", "Green", "Blue", "Warm", "Cool", "Kelvin", "Level", "Hold",
+                                      "Fade", "Variation", "Unused", "Pixel Span"]
 
     /// Random variation, either way, each time the step plays.
     private static func jitterName(_ percent: Int) -> String {
@@ -633,34 +600,105 @@ struct MillisecondsRow: View {
     }
 }
 
-/// A whole number from 0 to `range`'s end, typed (as MillisecondsRow).
-struct NumberRow: View {
+/// Advanced Light Options: one raw number, with a box ticked to send it (nil: unticked, so
+/// what's sent without it goes). Ticking it starts it on `plain`, what setPilot sends without it.
+/// `rejection`: why the bulb rejects the value, if it does. `replaces`: whether setPilot sends
+/// one of its own (a raw value goes in its place) or leaves it out (a raw value goes as well).
+struct RawValueRow: View {
     let label: String
-    @Binding var value: Int
-    let range: ClosedRange<Int>
-    @ScaledMetric private var labelWidth: CGFloat = 100
+    @Binding var value: Int?
+    let plain: Int
+    var replaces = true
+    var rejection: String? = nil
 
     var body: some View {
-        HStack {
-            Text(label).frame(minWidth: labelWidth, alignment: .leading)
-            MillisecondsField(label: label, value: $value, maximum: range.upperBound)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Toggle(isOn: Binding(get: { value != nil }, set: { value = $0 ? (value ?? plain) : Int?.none })) {
+                    Text(label).fontDesign(.monospaced)
+                }
+                .tickBox()
+                Spacer()
+                if value != nil {
+                    RawNumberField(label: label, value: Binding(get: { value ?? plain }, set: { value = $0 }))
+                        .frame(maxWidth: 120)
+                }
+            }
+            .help(hint)
+            if let rejection {
+                Label(rejection, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
         }
+    }
+
+    private var hint: String {
+        replaces ? "Ticked, this is sent in place of setPilot's \(plain)" : "Ticked, this is sent too (setPilot leaves it out)"
     }
 }
 
-/// The same for a setting that can be left unset (nil: not sent), shown with `prompt` when empty.
-struct OptionalNumberRow: View {
-    let label: String
-    @Binding var value: Int?
-    let range: ClosedRange<Int>
-    var prompt = "Not Sent"
-    @ScaledMetric private var labelWidth: CGFloat = 100
+extension View {
+    /// A Toggle as a tick box beside its label, on the Mac and iPhone alike (iOS has no checkbox
+    /// style, and a Mac form puts a checkbox's label apart from it).
+    func tickBox() -> some View { toggleStyle(TickBoxStyle()) }
+}
+
+struct TickBoxStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(configuration.isOn ? Color.accentColor : .secondary)
+                    .imageScale(.large)
+                    .accessibilityHidden(true)
+                configuration.label.foregroundStyle(.primary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
+
+/// A whole number as typed, negative too (a raw value: the bulb's limits are said beside it,
+/// not imposed), taken as it's typed, as MillisecondsField does. Left empty (or only "-"),
+/// the value stays and is shown again once it's left.
+struct RawNumberField: View {
+    var label = "Number"
+    @Binding var value: Int
+    @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        HStack {
-            Text(label).frame(minWidth: labelWidth, alignment: .leading)
-            OptionalNumberField(label: label, value: $value, maximum: range.upperBound, prompt: prompt)
-        }
+        TextField(label, text: $text)
+            .focused($focused)
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            .fontDesign(.monospaced)
+            #if os(iOS)
+            .keyboardType(.numbersAndPunctuation) // (with a minus sign, and Return to put it away)
+            #endif
+            .onAppear { text = String(value) }
+            .onChange(of: text) { _, new in
+                let negative = new.hasPrefix("-")
+                let digits = new.filter { $0.isASCII && $0.isNumber } // what Int() can read
+                let cleaned = (negative ? "-" : "") + digits
+                if cleaned != new { text = cleaned; return }
+                guard !digits.isEmpty else { return } // being typed
+                // Saturating, as MillisecondsField: a long number pasted is at the limit.
+                let size = digits.reduce(0) { (n: Int, d: Character) -> Int in
+                    let (tens, over) = n.multipliedReportingOverflow(by: 10)
+                    let (sum, past) = tens.addingReportingOverflow(d.wholeNumberValue ?? 0)
+                    return over || past ? .max : sum
+                }
+                let n = negative ? -size : size
+                if n != value { value = n }
+                if String(n) != cleaned { text = String(n) }
+            }
+            .onChange(of: focused) { _, now in if !now, Int(text) != value { text = String(value) } }
+            // Changed elsewhere: show it, unless it's what's typed.
+            .onChange(of: value) { _, new in if Int(text) != new { text = String(new) } }
     }
 }
 

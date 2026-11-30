@@ -292,7 +292,7 @@ struct SceneTracker {
         case unknownScene
         /// Any faster and this scene flashes.
         case flashes(CustomScene)
-        /// How fast this scene changes the light can't be judged (its advanced settings): no
+        /// How fast this scene changes the light can't be judged (its raw values): no
         /// faster than it is.
         case unjudged(CustomScene)
     }

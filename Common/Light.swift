@@ -226,12 +226,59 @@ struct LightChange: Codable, Hashable, Sendable {
     var fade: Int? = nil
 }
 
-/// Settings › Advanced Light Options (off by default): more of the bulb's scene settings in the
-/// custom scene editor, for lights with patterns of their own (multi-zone strings, say). They're
-/// sent only while it's on (CustomScene.played): off, every scene sends what it always has.
+/// Settings › Advanced Light Options (off by default): a raw value for any of elm's numbers in
+/// the custom scene editor, and for setPilot's `devices` in the Device panel, for lights with
+/// patterns of their own (multi-zone strips, say). They're sent only while it's on
+/// (CustomScene.played, Model.devicesOverride): off, everything sends what it always has.
 enum AdvancedLight {
     static let key = "advancedLightOptions"
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+
+    /// Why the bulb rejects `devices` (a mask of the light's heads, bit 0 the first), if it does.
+    /// A mask whose heads the light doesn't have is rejected too, which can't be told from here.
+    static func devicesRejection(_ value: Int) -> String? {
+        (1...255).contains(value) ? nil : "The bulb rejects 0, or more than 255: it refuses every change sent with it."
+    }
+}
+
+/// elm's own fields (besides its steps), each of which Advanced Light Options can send a raw
+/// value for (CustomScene.raw).
+enum ElmField: String, CaseIterable, Hashable, Sendable {
+    case modifier, gradient, gradientStatic, direction, rand, support, initStep
+
+    /// Sent as JSON true or false (0 false, anything else true); the others as numbers.
+    var isBool: Bool { self == .gradient || self == .gradientStatic }
+
+    /// setPilot sends it already (a raw value goes in place of its own); the others it leaves out.
+    var setPilotSends: Bool { self == .modifier || self == .support || self == .initStep }
+
+    /// The bulb's value when it's left out (nil for modifier, which must be sent).
+    var bulbDefault: Int? {
+        switch self {
+        case .modifier: nil
+        case .gradient: 1
+        case .support: 17
+        case .gradientStatic, .direction, .rand, .initStep: 0
+        }
+    }
+
+    /// `value` as it's sent.
+    func json(_ value: Int) -> Any { isBool ? value != 0 : value }
+
+    /// Whether two values are sent alike (any two non-zero ones are for a bool).
+    func same(_ a: Int, _ b: Int) -> Bool { isBool ? (a != 0) == (b != 0) : a == b }
+
+    /// Why the bulb rejects `value` (the whole scene: it doesn't play), if it does. `steps`: how
+    /// many the scene sends. These are the only values it rejects.
+    func rejection(_ value: Int, steps: Int) -> String? {
+        switch self {
+        case .modifier where value >= 108: "The bulb rejects 108 or more: the scene won't play."
+        case .direction where value > 1: "The bulb rejects more than 1: the scene won't play."
+        case .initStep where value < 0 || value >= steps:
+            "The bulb rejects a step the scene doesn't have (\(steps == 1 ? "only 0" : "0–\(steps - 1)")): it won't play."
+        default: nil
+        }
+    }
 }
 
 /// Fast-flashing light, which can affect people with photosensitive epilepsy: setPilot warns when a
@@ -262,8 +309,8 @@ enum Flashing {
     /// (10–200; 100 plays the steps as timed, 200 twice as fast).
     /// One that can't be judged (`CustomScene.canBeJudged`) is taken to flash at any speed.
     static func flashes(_ scene: CustomScene, speed: Int = 100) -> Bool {
-        guard scene.canBeJudged, let timing = scene.sentTiming else { return true }
-        return flashes(timing: timing, steps: scene.steps.map {
+        guard scene.canBeJudged else { return true }
+        return flashes(timing: scene.timing, steps: scene.steps.map {
             // A jitter out of 0–100 (not one the editors give) can't make a step longer than it's timed.
             StepTime(look: $0.look, hold: Double($0.hold), fade: Double($0.fade), holdJitter: ItemLimits.percent.clamp($0.holdJitter),
                      fadeJitter: ItemLimits.percent.clamp($0.fadeJitter))
@@ -271,26 +318,32 @@ enum Flashing {
     }
 
     /// Whether an inline scene's timing can be judged (setPilot's `elm`, a light show cue's say).
-    /// Not one whose steps can't be read, nor one with a pattern mode other than the timings the
-    /// editor offers, a gradient, direction or rand other than the bulb's default, a step whose
-    /// last two numbers aren't 0, or a key setPilot doesn't know: lights may animate those in
-    /// ways that can't be told from the steps (multi-zone strings, say).
+    /// Only with a modifier that's one of the editor's timings, each other field left out or at
+    /// the bulb's default (`ElmField.bulbDefault`; initStep any of the steps, as the app's own
+    /// scenes send it: where it starts doesn't change how fast it goes), and each step's last two
+    /// numbers 0. Lights may play anything else in ways that can't be told from the steps (a
+    /// strip may spread them along itself and move them, say), and nothing else is known.
     static func canJudge(elm: [String: Any]) -> Bool {
         // A step too short to read (fewer than its 10 numbers) can't be judged either.
         guard let steps = elm["steps"] as? [[NSNumber]], steps.allSatisfy({ $0.count >= 10 }) else { return false }
-        guard elm.keys.allSatisfy(judgedKeys.contains) else { return false }
-        // As a number exactly (4.5 isn't the Slow timing), or left out (the editor always sends one).
-        func allows(_ key: String, _ allowed: [Double]) -> Bool {
-            guard let value = elm[key] else { return true }
-            return (value as? NSNumber).map { allowed.contains($0.doubleValue) } ?? false
+        guard elm.keys.allSatisfy({ $0 == "steps" || ElmField(rawValue: $0) != nil }) else { return false }
+        // As a number exactly (4.5 isn't the Slow timing), or left out (the editor always sends a modifier).
+        func allows(_ field: ElmField, _ allowed: (Double) -> Bool) -> Bool {
+            guard let value = elm[field.rawValue] else { return true }
+            return (value as? NSNumber).map { allowed($0.doubleValue) } ?? false
         }
-        guard allows("modifier", CustomScene.Timing.allCases.map { Double($0.rawValue) }),
-              allows("gradient", [1]), allows("direction", [0]), allows("rand", [0]) else { return false }
+        let timings = CustomScene.Timing.allCases.map { Double($0.rawValue) }
+        for field in ElmField.allCases {
+            let kept: Bool
+            switch field {
+            case .modifier: kept = allows(field) { timings.contains($0) }
+            case .initStep: kept = allows(field) { $0 >= 0 && $0 < Double(steps.count) && $0 == $0.rounded() }
+            default: kept = allows(field) { $0 == Double(field.bulbDefault ?? 0) }
+            }
+            if !kept { return false }
+        }
         return steps.allSatisfy { step in step.dropFirst(11).prefix(2).allSatisfy { $0.doubleValue == 0 } }
     }
-
-    /// The elm keys whose effect on timing is known (with the values `canJudge` takes).
-    private static let judgedKeys: Set = ["modifier", "support", "initStep", "steps", "gradient", "direction", "rand"]
 
     /// An inline scene as sent to the bulb (setPilot's `elm`, a light show cue's say), at `speed`.
     /// One that can't be judged (`canJudge`) is taken to flash: the bulb may still play it.
@@ -460,21 +513,13 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// The step the bulb starts on (elm's initStep), from 0.
     var startStep = 0
     var timing = Timing.steps
-    /// Advanced Light Options (AdvancedLight): sent only while it's on (`played`), each only when
-    /// set, so a scene without them sends what it always has. nil is "not set".
-    /// The bulb's pattern mode (elm's `modifier`, 0–107) in place of the timing's.
-    var modifier: Int? = nil
-    /// elm's `gradient` and `direction` (each 0 or 1; the bulb's default 1 and 0), and `rand` (0–255).
-    var gradient: Int? = nil
-    var direction: Int? = nil
-    var rand: Int? = nil
-    /// elm's `support`: which kinds of light play the scene, a bit mask (0–65535); 17 when not set.
-    var support: Int? = nil
+    /// Advanced Light Options (AdvancedLight): raw values for elm's own fields, by name
+    /// (`ElmField`): each goes in place of what setPilot sends for it, or for one it leaves out,
+    /// as well. Sent only while that option's on (`played`). nil when there are none, so a scene
+    /// without them stores as it always has. Set through `self[raw:]`.
+    var raw: [String: Int]? = nil
 
     static let maxSteps = 12
-    static let modifiers = 0...107
-    static let flags = 0...1
-    static let supportMasks = 0...65_535
     static let defaultSupport = 17
 
     /// elm's `modifier`: on firmware 1.38.0 only 4 and 5 differ from 1, replacing every step's
@@ -515,10 +560,13 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         var holdJitter = 0
         var fadeJitter = 0
         var jitterChance = 100
-        /// Advanced Light Options: the step's last two numbers (elm's 11 and 12, 0–255), which have
-        /// no known effect on a plain bulb. Sent as 0 when not set (nil).
-        var extra1: Int? = nil
-        var extra2: Int? = nil
+        /// Advanced Light Options: raw values for the step's 13 numbers, by place (0–12), each sent
+        /// in place of setPilot's own (`plainElm`) while that option's on. nil when there are none.
+        /// Set through `self[raw:]`.
+        var raw: [Int: Int]? = nil
+
+        /// How many numbers a step has.
+        static let numbers = 13
 
         static let holdJitters = [0, 10, 25, 75, 100]
         static let fadeJitters = [0, 10, 25, 50, 75, 100]
@@ -552,20 +600,44 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             return useTemp ? .temp(temp) : .rgbcw(r: r, g: g, b: b, c: c, w: w)
         }
 
-        /// Firmware 1.38.0's 13-number step: mode, R, G, B, warm, cool, kelvin, level, hold, fade,
-        /// jitter, then two with no known effect (`extra1` and `extra2`, 0 unless set).
+        /// The step as sent: `plainElm`, with any raw values (`raw`) in their places.
+        var elm: [Int] {
+            var numbers = plainElm
+            for (place, value) in raw ?? [:] where numbers.indices.contains(place) { numbers[place] = value }
+            return numbers
+        }
+
+        /// The 13 numbers setPilot sends for the step: mode, R, G, B, warm, cool, kelvin, level,
+        /// hold, fade, jitter, then one the bulb doesn't read and one a strip may take as how many
+        /// of its lights the step fills (both 0).
         /// The fields the step doesn't use are sent as 0: the channels for a temperature step, the
         /// kelvin for an RGBCW one. A dark step is a colour step with every channel at 0.
         /// Hold and fade go as they are (at least 0): JSON has no limit on a number, and every Int
         /// is written exactly, so nothing needs clamping to send them. Which values the firmware
         /// takes isn't known (it may wrap or cap a very long time itself).
-        var elm: [Int] {
+        var plainElm: [Int] {
             let temperature = useTemp && !dark
             let channels = temperature || dark ? [0, 0, 0, 0, 0] : [r, g, b, w, c]
             let level = dark ? 100 : ItemLimits.percent.clamp(self.level)
-            let extras: [Int] = [extra1, extra2].map { ItemLimits.channel.clamp($0 ?? 0) }
             let timed: [Int] = [temperature ? temp : 0, level, max(hold, 0), max(fade, 0), jitterByte]
-            return [temperature ? 1 : 0] + channels + timed + extras
+            return [temperature ? 1 : 0] + channels + timed + [0, 0]
+        }
+
+        /// A raw value for the number at `place` (0–12; nil: none, so setPilot's own goes).
+        subscript(raw place: Int) -> Int? {
+            get { raw?[place] }
+            set {
+                guard (0..<Self.numbers).contains(place) else { return }
+                var all = raw ?? [:]
+                all[place] = newValue
+                raw = all.isEmpty ? nil : all
+            }
+        }
+
+        /// Every raw value it has is what setPilot sends anyway.
+        var rawChangesNothing: Bool {
+            let plain = plainElm
+            return (raw ?? [:]).allSatisfy { !plain.indices.contains($0.key) || plain[$0.key] == $0.value }
         }
 
         init(useTemp: Bool = false, r: Int = 255, g: Int = 0, b: Int = 0, c: Int = 0, w: Int = 0, temp: Int = 2700,
@@ -597,8 +669,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             self.holdJitter = Self.holdJitters.contains(holdJitter) ? holdJitter : 0
             self.fadeJitter = Self.fadeJitters.contains(fadeJitter) ? fadeJitter : 0
             self.jitterChance = Self.jitterChances.contains(jitterChance) ? jitterChance : 100
-            extra1 = try c.decodeIfPresent(Int.self, forKey: .extra1).map(ch.clamp)
-            extra2 = try c.decodeIfPresent(Int.self, forKey: .extra2).map(ch.clamp)
+            // Raw values as they are (the bulb's limits are said beside them, not imposed), at the 13 places.
+            let raw = try c.decodeIfPresent([Int: Int].self, forKey: .raw)?.filter { (0..<Self.numbers).contains($0.key) }
+            self.raw = raw?.isEmpty == false ? raw : nil
         }
     }
 
@@ -614,11 +687,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         steps = try c.decode([Step].self, forKey: .steps)
         startStep = (0...max(steps.count - 1, 0)).clamp(try c.decode(Int.self, forKey: .startStep))
         timing = try c.decode(Timing.self, forKey: .timing)
-        modifier = try c.decodeIfPresent(Int.self, forKey: .modifier).map(Self.modifiers.clamp)
-        gradient = try c.decodeIfPresent(Int.self, forKey: .gradient).map(Self.flags.clamp)
-        direction = try c.decodeIfPresent(Int.self, forKey: .direction).map(Self.flags.clamp)
-        rand = try c.decodeIfPresent(Int.self, forKey: .rand).map(ItemLimits.channel.clamp)
-        support = try c.decodeIfPresent(Int.self, forKey: .support).map(Self.supportMasks.clamp)
+        // Raw values as they are, for the fields elm has.
+        let raw = try c.decodeIfPresent([String: Int].self, forKey: .raw)?.filter { ElmField(rawValue: $0.key) != nil }
+        self.raw = raw?.isEmpty == false ? raw : nil
     }
 
     static func new(name: String) -> CustomScene {
@@ -628,62 +699,73 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         ])
     }
 
-    /// The `elm` object for `setPilot`, with every setting the scene has (a library scene goes
-    /// through `played` first, which leaves out the advanced ones while that option's off).
-    /// `modifier` is the timing, or the pattern mode set in its place; `support` 17 enables the
-    /// scene on this light type (bit 0 must be set, or it never plays) unless another's set;
-    /// `initStep` must be one of the steps. The other advanced settings go only when set.
+    /// The `elm` object for `setPilot`, with any raw values the scene has (a library scene goes
+    /// through `played` first, which leaves them out while Advanced Light Options is off).
+    /// `modifier` is the timing; `support` 17 is the bulb's own default; `initStep` must be one
+    /// of the steps. A raw value goes in place of any of these, and the other fields go only
+    /// with one.
     var elm: [String: Any] {
         let sent = steps.prefix(Self.maxSteps).map(\.elm)
-        var elm: [String: Any] = ["modifier": sentModifier, "support": support ?? Self.defaultSupport, "steps": sent]
-        let start = min(max(startStep, 0), max(sent.count - 1, 0))
-        if start > 0 { elm["initStep"] = start }
-        if let gradient { elm["gradient"] = gradient }
-        if let direction { elm["direction"] = direction }
-        if let rand { elm["rand"] = rand }
+        var elm: [String: Any] = ["modifier": timing.rawValue, "support": Self.defaultSupport, "steps": sent]
+        if sentStart > 0 { elm["initStep"] = sentStart }
+        for field in ElmField.allCases {
+            if let value = self[raw: field] { elm[field.rawValue] = field.json(value) }
+        }
         return elm
     }
 
-    /// The scene as it plays: without the Advanced Light Options settings while that's off (they
+    /// How many steps go (the first 12).
+    var sentSteps: Int { min(steps.count, Self.maxSteps) }
+
+    /// The step it starts on, as sent: one of those that go.
+    var sentStart: Int { min(max(startStep, 0), max(sentSteps - 1, 0)) }
+
+    /// A raw value for one of elm's fields (nil: none, so setPilot's own goes, or none at all).
+    subscript(raw field: ElmField) -> Int? {
+        get { raw?[field.rawValue] }
+        set {
+            var all = raw ?? [:]
+            all[field.rawValue] = newValue
+            raw = all.isEmpty ? nil : all
+        }
+    }
+
+    /// What setPilot sends for `field` without a raw value, or for one it leaves out, the bulb's
+    /// default (what plays all the same).
+    func plainValue(_ field: ElmField) -> Int {
+        switch field {
+        case .modifier: timing.rawValue
+        case .support: Self.defaultSupport
+        case .initStep: sentStart
+        default: field.bulbDefault ?? 0
+        }
+    }
+
+    /// The scene as it plays: without its raw values while Advanced Light Options is off (they
     /// aren't sent, so it plays and is judged as it always has). Everything that sends or judges
     /// one of the library's scenes takes it through this.
     func played(advanced: Bool = AdvancedLight.isOn) -> CustomScene {
         guard !advanced, usesAdvanced else { return self }
         var plain = self
-        plain.modifier = nil
-        plain.gradient = nil
-        plain.direction = nil
-        plain.rand = nil
-        plain.support = nil
-        for i in plain.steps.indices {
-            plain.steps[i].extra1 = nil
-            plain.steps[i].extra2 = nil
-        }
+        plain.raw = nil
+        for i in plain.steps.indices { plain.steps[i].raw = nil }
         return plain
     }
 
-    /// It has an Advanced Light Options setting.
-    var usesAdvanced: Bool {
-        modifier != nil || gradient != nil || direction != nil || rand != nil || support != nil
-            || steps.contains { $0.extra1 != nil || $0.extra2 != nil }
-    }
+    /// It has a raw value somewhere.
+    var usesAdvanced: Bool { raw != nil || steps.contains { $0.raw != nil } }
 
-    /// elm's `modifier` as sent.
-    var sentModifier: Int { modifier ?? timing.rawValue }
+    /// It uses each step's own hold and fade (not one of the bulb's fixed timings), as its
+    /// modifier is sent.
+    var ownTiming: Bool { Timing(rawValue: self[raw: .modifier] ?? timing.rawValue).map { $0 == .steps } ?? true }
 
-    /// The timing the bulb plays it with, if it's one of the editor's (nil: a pattern mode of its own).
-    var sentTiming: Timing? { Timing(rawValue: sentModifier) }
-
-    /// It uses each step's own hold and fade (not one of the bulb's fixed timings).
-    var ownTiming: Bool { sentTiming.map { $0 == .steps } ?? true }
-
-    /// Whether how fast it changes the light can be judged from its steps: not with a pattern
-    /// mode of its own, a gradient, direction or rand other than the bulb's default, or a step's
-    /// last two numbers other than 0 (as `Flashing.canJudge(elm:)` has it), as a light may
-    /// animate those in ways the steps don't show.
+    /// Whether how fast it changes the light can be judged from its steps: only when every raw
+    /// value it has is what setPilot would send anyway (`plainValue`, a step's `plainElm`). Any
+    /// other may make a light play it in ways the steps don't show (a strip may spread them
+    /// along itself and move them, say), or may change its timing in ways not known.
     var canBeJudged: Bool {
-        sentTiming != nil && (gradient ?? 1) == 1 && (direction ?? 0) == 0 && (rand ?? 0) == 0
-            && steps.prefix(Self.maxSteps).allSatisfy { ($0.extra1 ?? 0) == 0 && ($0.extra2 ?? 0) == 0 }
+        ElmField.allCases.allSatisfy { field in self[raw: field].map { field.same($0, plainValue(field)) } ?? true }
+            && steps.prefix(Self.maxSteps).allSatisfy(\.rawChangesNothing)
     }
 
     var swatch: RGB? { (steps.first { !$0.dark } ?? steps.first)?.colour.swatch }

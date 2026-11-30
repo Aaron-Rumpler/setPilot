@@ -99,6 +99,10 @@ final class Model {
     var module: String?
     var firmware: String?
     var rssi: Int?
+    /// The Device panel's raw `devices` (Advanced Light Options): a mask of the light's heads,
+    /// bit 0 the first, sent with each setPilot of setPilot's own (not the console's) while that
+    /// option's on (`addressed`). For this session and this bulb only: nil when unticked.
+    var devicesOverride: Int?
     var info: [String: String] = [:] // method -> pretty-printed result (or why there isn't one)
     /// Device info reads that failed: method -> what went wrong, in a few words.
     var infoErrors: [String: String] = [:]
@@ -852,6 +856,7 @@ final class Model {
         let sameBulb = mac.map { $0.lowercased() == chosenMAC } ?? (a == UserDefaults.standard.string(forKey: Self.addressKey))
         if !sameBulb {
             clearUndo() // undoing is for this bulb's changes
+            devicesOverride = nil // another bulb's heads
             // The custom scene the last bulb played isn't this one's, whatever its inline scene is.
             customSceneId = nil
         }
@@ -1612,7 +1617,7 @@ final class Model {
         case .flashes(let scene)?:
             note = "Any faster and “\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         case .unjudged(let scene)?:
-            note = "setPilot can't tell how fast “\(scene.name)” changes the light (it uses advanced settings), so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
+            note = "setPilot can't tell how fast “\(scene.name)” changes the light (it sends raw values of its own), so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
         }
         speedNote = note // said by the caller: once the speed that goes is sent (sendPilot, keepNote), or now if none goes (noteHeldSpeed)
         return allowed
@@ -1705,6 +1710,16 @@ final class Model {
         }
     }
 
+    /// One of setPilot's own setPilots (not the console's, which go as typed) with the Device
+    /// panel's raw `devices`, while Advanced Light Options is on, unless it has one already.
+    /// Added only as it's sent: getPilot doesn't report it, so the read-back doesn't expect it.
+    private func addressed(_ params: [String: Any]) -> [String: Any] {
+        guard let devices = devicesOverride, AdvancedLight.isOn, params["devices"] == nil else { return params }
+        var p = params
+        p["devices"] = devices
+        return p
+    }
+
     /// Sends one setPilot (and `speed` after it, on its own: the firmware drops speed sent with
     /// anything else), then reads the bulb back. `power`: true sends `"state": true`, false
     /// `"state": false`; nil keeps it as it is (a bulb that's off gets `"state": false`, since
@@ -1733,7 +1748,7 @@ final class Model {
         if speed != nil { speedOwed = speedParams == nil }
         guard !p.isEmpty || speedParams != nil || power != nil else { return }
         // What goes out first: the setPilot, else speed on its own.
-        let shown: [String: Any] = p.isEmpty ? speedParams ?? [:] : p
+        let shown: [String: Any] = addressed(p.isEmpty ? speedParams ?? [:] : p)
         lastMethod = "setPilot"
         if let data = try? JSONSerialization.data(withJSONObject: shown, options: .sortedKeys) {
             lastSent = String(decoding: data, as: UTF8.self)
@@ -1748,7 +1763,7 @@ final class Model {
         sceneTracker.pilotSent(ticket: ticket, scene: scene, fade: fadeTaken(by: p), end: changeEnd)
         sendSeq += 1
         pending = true
-        if !p.isEmpty { bulb.send("setPilot", p, retry: retry, tag: ticket, until: changeEnd) }
+        if !p.isEmpty { bulb.send("setPilot", addressed(p), retry: retry, tag: ticket, until: changeEnd) }
         // A new colour replaces the scene a delayed speed was for.
         if p.keys.contains(where: { $0 != "state" && $0 != "trans" && $0 != "dimming" }) {
             delayedSpeed?.cancel()
@@ -1762,7 +1777,7 @@ final class Model {
             // A speed alone goes at once; with anything (a switch on, say), after that's answered,
             // so the two don't share retries (a reply to either ends both).
             if p.isEmpty {
-                bulb.send("setPilot", speedParams, retry: retry, tag: ticket, until: changeEnd)
+                bulb.send("setPilot", addressed(speedParams), retry: retry, tag: ticket, until: changeEnd)
             } else {
                 // After the scene has started (and so retries of the two don't overlap). Not if
                 // another bulb has been chosen meanwhile.
@@ -1800,7 +1815,7 @@ final class Model {
                     speedAwaited = true // the next setPilot reply is its
                     speedEarlyReply = nil
                     // Tried only within the change's time: none lands after it's been read back.
-                    bulb.send("setPilot", speedParams, retry: retry, tag: change, until: end)
+                    bulb.send("setPilot", addressed(speedParams), retry: retry, tag: change, until: end)
                     delayedSpeed = nil // sent: the read-back waits for its answer
                 }
             }
@@ -2007,6 +2022,7 @@ final class Model {
         var p: [String: Any] = ["dimming": Int(dimming)]
         if let fade = fadeForControls { p["trans"] = fade }
         if isOn == false { p["state"] = false }
+        p = addressed(p) // (not read back: getPilot doesn't report it)
         if let data = try? JSONSerialization.data(withJSONObject: p, options: .sortedKeys) {
             lastSent = String(decoding: data, as: UTF8.self)
         }
@@ -2025,7 +2041,8 @@ final class Model {
     /// A light show cue: sent once as it is (a late resend would be out of time), and shown as the
     /// last command. The controls follow from the bulb's live updates.
     func sendLightCue(_ pilot: [String: Any]) {
-        if let data = try? JSONSerialization.data(withJSONObject: pilot, options: .sortedKeys) {
+        let sent = addressed(pilot)
+        if let data = try? JSONSerialization.data(withJSONObject: sent, options: .sortedKeys) {
             lastSent = String(decoding: data, as: UTF8.self)
         }
         lastMethod = "setPilot"
@@ -2044,7 +2061,7 @@ final class Model {
         sceneTracker.lightShowCue(setsLight: lights, fade: fadeTaken(by: pilot), at: .now)
         mismatch = nil
         pilotSwitches = false
-        bulb.send("setPilot", pilot, retry: false)
+        bulb.send("setPilot", sent, retry: false)
     }
 
     /// Sets the fields named from the given values, and sends them (from the watch). The rest

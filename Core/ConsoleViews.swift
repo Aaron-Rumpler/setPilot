@@ -403,7 +403,8 @@ struct ConsoleComposer: View {
                 return
             }
             // An elm that isn't an object, or whose steps can't be read, can't be judged either,
-            // nor one with a pattern mode or other setting a light may animate (Flashing.canJudge).
+            // nor one with a field other than the bulb's default, which a light may play in ways
+            // the steps don't show (Flashing.canJudge).
             // One that can is judged at the fastest speed (as a light show's are): once sent it's
             // no custom scene setPilot knows, so a speed sent later can't be judged against it.
             if let p = params, let elm = p["elm"] {

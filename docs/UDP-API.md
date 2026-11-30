@@ -76,6 +76,7 @@ It reports what was last set, so it can't show how the bulb remaps a colour inte
 | `state` | `false` keeps or switches the bulb off; `true` switches it on |
 | `trans` | fade time for this change, in ms |
 | `ratio` | the split between the two heads of a dual-head fitting (per pywizlight; untested here) |
+| `devices` | which heads of a multi-head light the change goes to, as a mask (1 the first, 2 the second, 3 both); left out, all of them. 0, more than 255, or a mask with no head the light has is rejected (untested here) |
 
 A colour, a temperature and a scene are alternatives: send one of them.
 
@@ -113,10 +114,10 @@ The other keys of `elm`:
 
 | Key | Meaning |
 |---|---|
-| `modifier` | Required, below 108 (or the scene is rejected). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing |
+| `modifier` | Required, below 108 (or the scene is rejected). On this bulb only two values change anything: **4** replaces every step's hold and fade with 1500 ms each, and **5** with 400 and 500 ms. Every other value, 1 included, keeps each step's own timing. Strip lights keep 100 and above (this bulb plays them as 1), and with 0, or any of 100–107 but 105, spread the steps along the strip and move them (100 is a chase); the rest play each step on the whole strip at once, as a bulb does (untested here) |
 | `support` | A bit mask of the light types the scene is for; it must include this bulb's (odd numbers do; 17 works) or the scene doesn't play |
 | `initStep` | The step to start on, from 0 (the default) to one less than the number of steps |
-| `direction`, `gradient`, `rand` | Accepted (`direction` must be 0 or 1) but have no effect on these scenes on this bulb; other lights may use them |
+| `gradient`, `gradientStatic`, `direction`, `rand` | Accepted (`direction` must be 0 or 1; `gradient` defaults to true, `gradientStatic` to false, the others to 0) but have no effect on these scenes on this bulb. On a strip whose steps are spread along it, `gradient` is how softly neighbouring colours blend, `direction` which end leads, and `gradientStatic` whether the pattern turns in place or shifts along (untested here) |
 
 Each step:
 
@@ -129,7 +130,8 @@ Each step:
 | 8 | hold, ms |
 | 9 | fade into the next step, ms |
 | 10 | timing jitter (see below); 0 for none |
-| 11, 12 | passed through by the bulb, with no known effect on these scenes; send 0 |
+| 11 | not read by the bulb; send 0 |
+| 12 | on a strip whose steps are spread along it, how many of its lights the step fills (0 is 1); no effect on this bulb; send 0 |
 
 **Level isn't a brightness control for most colours.** It scales the step's channels, but the bulb
 then scales many colours back up to full strength: mixes such as red with warm white, magenta, or

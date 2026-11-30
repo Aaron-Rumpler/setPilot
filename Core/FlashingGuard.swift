@@ -163,7 +163,7 @@ extension Preset {
 extension Model {
     /// Whether a custom scene flashes as it would play: at `speed`, or with none given, the
     /// speed the bulb's on (as fast as it may go: at least as timed). As it's sent (`played`):
-    /// with Advanced Light Options off, without its advanced settings.
+    /// with Advanced Light Options off, without its raw values.
     func flashes(_ scene: CustomScene, speed: Int? = nil) -> Bool {
         // At least the speed the bulb's on (and as timed): a scene's own speed follows it, so it
         // plays at the bulb's until then.
@@ -171,7 +171,7 @@ extension Model {
     }
 
     /// Whether how fast a custom scene changes the light can't be judged as it would play (one
-    /// with advanced settings, while they're sent): it may flash, and is asked about as such.
+    /// with raw values of its own, while they're sent): it may flash, and is asked about as such.
     func cantJudge(_ scene: CustomScene?) -> Bool {
         scene.map { !$0.played().canBeJudged } ?? false
     }

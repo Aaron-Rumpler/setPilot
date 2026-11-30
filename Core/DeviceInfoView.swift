@@ -118,3 +118,22 @@ extension Array where Element == String {
         filter { errors[$0] == nil } + filter { errors[$0] != nil }
     }
 }
+
+/// Advanced Light Options: the Device panel's raw `devices` (Model.devicesOverride), with what it
+/// does. For this session only.
+struct DevicesOverrideRow: View {
+    let model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            RawValueRow(label: "devices",
+                        value: Binding(get: { model.devicesOverride }, set: { model.devicesOverride = $0 }),
+                        plain: 1, replaces: false,
+                        rejection: model.devicesOverride.flatMap(AdvancedLight.devicesRejection))
+            Text("Which of the light's heads (zones) setPilot's changes go to, as a mask: 1 the first, 2 the second, 3 both, and so on. Ticked, it goes with each setPilot from the controls, scenes, presets and light shows (not the console's) until setPilot quits or another bulb is chosen; unticked, every head changes. The bulb also rejects a mask with no head it has.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

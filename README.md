@@ -140,11 +140,13 @@ trademark of Signify.
   on any step, and use the bulb's slow or quick fixed timings instead of its steps' own. They're
   played inline (`setPilot` with `sceneId` 300 and an `elm` definition), so nothing stored on the
   bulb is touched; the bulb can't read definitions back, so they're kept in setPilot. They appear in the scene picker after the bulb's own.
-  **Advanced light options** (Settings, off by default) adds more of the bulb's scene settings to
-  the editor, for lights with patterns of their own (multi-zone strings, say): a pattern mode in
-  place of the timing (0–107), gradient, direction, random and the light types the scene plays on,
-  and each step's last two numbers. Each is sent only when set, and only while the option's on;
-  off, every scene sends what it always has.
+  **Advanced light options** (Settings, off by default) is for lights with patterns of their own
+  (multi-zone strips, say). The editor gets a tick box for each of a scene's `elm` fields
+  (`modifier`, `gradient`, `gradientStatic`, `direction`, `rand`, `support`, `initStep`) and each
+  of a step's 13 numbers: ticked, a number of your own is sent in place of setPilot's (or, for a
+  field setPilot leaves out, as well). The Device panel gets one for `devices`, kept until
+  setPilot quits, which sends setPilot's own changes to some of a light's heads. They're sent only
+  while the option's on; off, everything sends what it always has.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
   power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls switch to a draft that
   isn't sent until you press Send (⌘Return on the Mac). Prepare a new state (any of colour,
@@ -397,8 +399,8 @@ collected or tracked) and a String Catalog, ready for translation.
   AppleScript can't ask, so they leave them to the app while the question is on (refused, saying
   why). The bulb's own
   stored scenes, whose contents setPilot can't see, are treated as ones that may flash, as are
-  custom scenes and inline scenes (the console's, a light show's) with a pattern mode or advanced
-  setting whose effect on timing isn't known.
+  custom scenes with a number of their own other than what setPilot would send, and inline scenes
+  (the console's, a light show's) with an `elm` field other than the bulb's default.
 - Live updates need port 38900 free (e.g. not used by Home Assistant on the same Mac). A bulb chosen
   by DNS name is resolved to its IPv4 address for them.
 - R, G, B, C and W don't correspond directly to LED drive: the firmware remaps them (with a white
