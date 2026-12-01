@@ -48,15 +48,7 @@ struct SetPilotApp: App {
             .handlesExternalEvents(matching: [])
             .commands {
                 LightCommands(model: model)
-                CommandGroup(replacing: .appInfo) {
-                    Button("About setPilot") {
-                        // The build number's place shows the commit instead.
-                        var options: [NSApplication.AboutPanelOptionKey: Any] = [:]
-                        if let commit = BuildInfo.commit { options[.version] = commit }
-                        NSApp.orderFrontStandardAboutPanel(options: options)
-                        NSApp.activate()
-                    }
-                }
+                CommandGroup(replacing: .appInfo) { AboutButton() }
             }
         MenuBarExtra {
             MenuBarPanel(model: model).flashingGuard(elsewhere: true)
@@ -84,6 +76,16 @@ struct SetPilotApp: App {
             .handlesExternalEvents(matching: []) // setpilot:// links go to the app delegate
             .defaultSize(width: 960, height: 680)
             .keyboardShortcut("l", modifiers: [.command, .option])
+        // Fixed width, any height from its minimum; only ever one, not minimised or full screen.
+        Window("About setPilot", id: AboutWindow.id) { AboutWindow() }
+            .handlesExternalEvents(matching: []) // setpilot:// links go to the app delegate
+            .windowResizability(.contentSize)
+            .defaultSize(width: AboutWindow.width, height: AboutWindow.defaultHeight)
+            .defaultPosition(.center)
+            .windowFullScreenBehavior(.disabled)
+            .windowMinimizeBehavior(.disabled)
+            .restorationBehavior(.disabled)
+            .commandsRemoved() // (opened from the app menu, not the Window menu)
         Settings { SettingsView(model: model) }
             .windowResizability(.contentSize)
     }

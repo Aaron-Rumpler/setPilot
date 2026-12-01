@@ -351,7 +351,7 @@ file added to a folder is picked up without editing the project:
 | `UITests/` | UI tests of the Mac app (target "setPilotUITests", in the "setPilot" scheme) |
 
 Each app records the commit it was built from (from `git describe`, with `-dirty` for uncommitted
-changes) and shows it in Settings and the About panel (on the watch, on the Bulb screen).
+changes) and shows it in Settings and the About window (on the watch, on the Bulb screen).
 
 To run on your iPhone and watch, choose the "setPilot iOS" scheme, pick your (free or paid) team for
 both the iOS and Watch targets under Signing & Capabilities, and run.
