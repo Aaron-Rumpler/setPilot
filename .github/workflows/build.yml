@@ -45,10 +45,16 @@ jobs:
           security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" > /dev/null
           rm "$RUNNER_TEMP/signing.p12"
-          identity=$(security find-identity -v "$kc" | awk 'NR==1 && $2 ~ /^[0-9A-F]{40}$/ {print $2}')
-          if [ -z "$identity" ]; then
-            identity=$(security find-identity "$kc" | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
-          fi
+          # codesign looks for the identity in the search list, so the keychain goes on it.
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          # A self-signed certificate isn't trusted for code signing until it's told to be: trusted
+          # here on the runner only (it changes nothing about how the app is checked elsewhere).
+          security find-certificate -a -p "$kc" > "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign \
+            -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          rm "$RUNNER_TEMP/signing.pem"
+          security find-identity -p codesigning "$kc"
+          identity=$(security find-identity -v -p codesigning "$kc" | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
           test -n "$identity"
           tools/resign-mac.sh build/Release/setPilot.app "$identity" "$kc"
           security delete-keychain "$kc"
