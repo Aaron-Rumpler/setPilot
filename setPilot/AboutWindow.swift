@@ -71,6 +71,9 @@ struct AboutWindow: View {
         // The standard panel's look: no title, the title bar the window's own colour.
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        // As the standard panel: never full screen or minimised.
+        .windowFullScreenBehavior(.disabled)
+        .windowMinimizeBehavior(.disabled)
     }
 }
 

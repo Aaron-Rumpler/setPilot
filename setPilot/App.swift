@@ -82,8 +82,6 @@ struct SetPilotApp: App {
             .windowResizability(.contentSize)
             .defaultSize(width: AboutWindow.width, height: AboutWindow.defaultHeight)
             .defaultPosition(.center)
-            .windowFullScreenBehavior(.disabled)
-            .windowMinimizeBehavior(.disabled)
             .restorationBehavior(.disabled)
             .commandsRemoved() // (opened from the app menu, not the Window menu)
         Settings { SettingsView(model: model) }
