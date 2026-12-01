@@ -137,7 +137,9 @@ trademark of Signify.
 - **Custom scenes** (Window › Custom Scenes, or Edit Scenes… next to the scene picker): up to 12
   steps, each with a colour (RGBCW, a temperature, or dark), a level, how long it holds and how
   long it fades into the next, and optionally a random variation of those times. A scene can start
-  on any step, and use the bulb's slow or quick fixed timings instead of its steps' own. They're
+  on any step, and use the bulb's slow or quick fixed timings instead of its steps' own. Drag a
+  step to move it, or right-click it (touch and hold on iPhone) to duplicate, insert, move or delete
+  steps. They're
   played inline (`setPilot` with `sceneId` 300 and an `elm` definition), so nothing stored on the
   bulb is touched; the bulb can't read definitions back, so they're kept in setPilot. They appear in the scene picker after the bulb's own.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
