@@ -1,4 +1,6 @@
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #endif
@@ -10,6 +12,8 @@ struct CustomSceneEditor: View {
     let sceneID: UUID
     /// The step being edited (the first, until one is chosen).
     @State private var selected: UUID?
+    /// The step a dragged step is over, which it would take the place of.
+    @State private var dropTarget: UUID?
     /// The step inspector: open from the start beside the scene on the Mac; on iPhone (a sheet)
     /// when a step is tapped.
     #if os(macOS)
@@ -235,49 +239,88 @@ struct CustomSceneEditor: View {
         )
     }
 
-    /// Every step as a chip (its colour, number and times); click one to edit it.
+    /// Every step as a chip (its colour, number and times); click one to edit it, drag one onto
+    /// another to move it there, or right-click (on iPhone, touch and hold) one for its actions.
+    /// Add stays in view at the end, outside the scrolling chips.
     private func stepStrip(_ scene: Binding<CustomScene>) -> some View {
         let steps = scene.wrappedValue.steps
         let current = selectedIndex(scene.wrappedValue)
         let start = min(max(scene.wrappedValue.startStep, 0), max(steps.count - 1, 0))
-        return ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: true) {
-                HStack(spacing: 8) {
-                    ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-                        Button {
-                            selected = step.id
-                            showsStep = true
-                        } label: {
-                            StepChip(step: step, number: i + 1, isStart: i == start, isSelected: i == current,
-                                     ownTiming: ownTiming(scene.wrappedValue))
+        return HStack(spacing: 8) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: true) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+                            reorderable(scene, id: step.id) {
+                                Button {
+                                    selected = step.id
+                                    showsStep = true
+                                } label: {
+                                    StepChip(step: step, number: i + 1, isStart: i == start, isSelected: i == current,
+                                             ownTiming: ownTiming(scene.wrappedValue))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .contextMenu { stepActions(scene, id: step.id).disabled(locked) }
+                            .id(step.id)
+                            .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")")
+                            .accessibilityValue(step.spokenSummary(ownTiming: ownTiming(scene.wrappedValue)))
+                            .accessibilityHint("Shows the step's settings")
+                            .accessibilityAddTraits(i == current ? .isSelected : [])
+                            // For VoiceOver: moving a step without dragging it.
+                            .accessibilityActions {
+                                if !locked {
+                                    if i > 0 { Button("Move Left") { moveStep(scene, step.id, by: -1) } }
+                                    if i < steps.count - 1 { Button("Move Right") { moveStep(scene, step.id, by: 1) } }
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .id(step.id)
-                        .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")")
-                        .accessibilityValue(step.spokenSummary(ownTiming: ownTiming(scene.wrappedValue)))
-                        .accessibilityHint("Shows the step's settings")
-                        .accessibilityAddTraits(i == current ? .isSelected : [])
                     }
-                    Button {
-                        addStep(scene)
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.title3)
-                            .frame(width: 44, height: 64)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(steps.count >= CustomScene.maxSteps || locked)
-                    .help("Add a step after the chosen one (a copy of it)")
-                    .accessibilityLabel("Add step")
+                    .padding(.vertical, 4)
                 }
-                .padding(.vertical, 4)
+                .onChange(of: selected) { _, id in
+                    guard let id else { return }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id) }
+                }
             }
-            .onChange(of: selected) { _, id in
-                guard let id else { return }
-                withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id) }
+            Button {
+                addStep(scene)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title3)
+                    .frame(width: 44, height: 64)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(steps.count >= CustomScene.maxSteps || locked)
+            .help("Add a step after the chosen one (a copy of it)")
+            .accessibilityLabel("Add step")
+        }
+    }
+
+    /// A chip that can be dragged onto another, to take that one's place; outlined while one is
+    /// over it. Not while locked.
+    @ViewBuilder private func reorderable<Chip: View>(_ scene: Binding<CustomScene>, id: UUID,
+                                                      @ViewBuilder chip: () -> Chip) -> some View {
+        if locked {
+            chip()
+        } else {
+            chip()
+                .overlay {
+                    if dropTarget == id {
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                    }
+                }
+                .draggable(StepDrag(id: id))
+                .dropDestination(for: StepDrag.self) { items, _ in
+                    guard let dragged = items.first,
+                          let to = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return false }
+                    return moveStep(scene, dragged.id, to: to)
+                } isTargeted: { over in
+                    if over { dropTarget = id } else if dropTarget == id { dropTarget = nil }
+                }
         }
     }
 
@@ -291,14 +334,72 @@ struct CustomSceneEditor: View {
 
     /// A copy of the chosen step, after it, and chosen.
     private func addStep(_ scene: Binding<CustomScene>) {
-        guard scene.wrappedValue.steps.count < CustomScene.maxSteps else { return }
-        let i = selectedIndex(scene.wrappedValue) ?? scene.wrappedValue.steps.count - 1
-        var copy = scene.wrappedValue.steps.indices.contains(i) ? scene.wrappedValue.steps[i] : CustomScene.Step()
+        if let i = selectedIndex(scene.wrappedValue) {
+            duplicateStep(scene, scene.wrappedValue.steps[i].id)
+        } else {
+            insert(scene, CustomScene.Step(), at: 0)
+        }
+    }
+
+    /// A copy of the step, after it, and chosen.
+    private func duplicateStep(_ scene: Binding<CustomScene>, _ id: UUID) {
+        guard let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
+        var copy = scene.wrappedValue.steps[i]
         copy.id = UUID()
-        let at = min(i + 1, scene.wrappedValue.steps.count)
-        scene.wrappedValue.steps.insert(copy, at: at)
-        if scene.wrappedValue.startStep >= at, at < scene.wrappedValue.steps.count - 1 { scene.wrappedValue.startStep += 1 }
-        selected = copy.id
+        insert(scene, copy, at: i + 1)
+    }
+
+    /// A new step just before or after the step, chosen.
+    private func insertStep(_ scene: Binding<CustomScene>, beside id: UUID, after: Bool) {
+        guard let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
+        insert(scene, CustomScene.Step(), at: after ? i + 1 : i)
+    }
+
+    /// Puts `step` in at `index` and chooses it, the start step staying with its step. Up to the
+    /// most steps, checked here as the steps can change while a menu is open (iCloud).
+    private func insert(_ scene: Binding<CustomScene>, _ step: CustomScene.Step, at index: Int) {
+        var s = scene.wrappedValue
+        guard s.steps.count < CustomScene.maxSteps else { return }
+        let at = min(max(index, 0), s.steps.count)
+        let start = min(max(s.startStep, 0), max(s.steps.count - 1, 0))
+        s.steps.insert(step, at: at)
+        s.startStep = start >= at && at < s.steps.count - 1 ? start + 1 : start
+        scene.wrappedValue = s
+        selected = step.id
+    }
+
+    /// Deletes the step, never the last one. If it was the chosen one, the step now in its place
+    /// is chosen.
+    private func deleteStep(_ scene: Binding<CustomScene>, _ id: UUID) {
+        var s = scene.wrappedValue
+        guard s.steps.count > 1, let i = s.steps.firstIndex(where: { $0.id == id }) else { return }
+        let chosen = selectedIndex(s).map { s.steps[$0].id }
+        let start = min(max(s.startStep, 0), s.steps.count - 1)
+        s.steps.remove(at: i)
+        s.startStep = min(start > i ? start - 1 : start, s.steps.count - 1)
+        scene.wrappedValue = s
+        selected = chosen == id ? s.steps[min(i, s.steps.count - 1)].id : chosen
+    }
+
+    /// Moves the step to place `to`, the start and the chosen step staying with their steps.
+    /// Whether it moved.
+    @discardableResult
+    private func moveStep(_ scene: Binding<CustomScene>, _ id: UUID, to: Int) -> Bool {
+        var s = scene.wrappedValue
+        guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to), to != i else { return false }
+        let start = s.steps[min(max(s.startStep, 0), s.steps.count - 1)].id
+        let chosen = selectedIndex(s).map { s.steps[$0].id }
+        s.steps.insert(s.steps.remove(at: i), at: to)
+        s.startStep = s.steps.firstIndex { $0.id == start } ?? 0
+        scene.wrappedValue = s
+        selected = chosen
+        return true
+    }
+
+    /// Moves the step one place left (-1) or right (1).
+    private func moveStep(_ scene: Binding<CustomScene>, _ id: UUID, by offset: Int) {
+        guard let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
+        moveStep(scene, id, to: i + offset)
     }
 
     /// The start step, kept to one of the steps.
@@ -329,55 +430,38 @@ struct CustomSceneEditor: View {
         )
     }
 
-    /// The step's actions. Each looks the step up again by `id` when chosen, as the steps can
-    /// change while the menu is open (iCloud).
+    /// The chosen step's actions, as a menu.
     private func stepMenu(_ scene: Binding<CustomScene>, index: Int, id: UUID) -> some View {
-        let i = index
-        return Menu {
-            Button("Duplicate") {
-                // Checked again here: the steps can change while the menu is open.
-                guard scene.wrappedValue.steps.count < CustomScene.maxSteps,
-                      let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
-                var copy = scene.wrappedValue.steps[i]
-                copy.id = UUID()
-                scene.wrappedValue.steps.insert(copy, at: i + 1)
-                if scene.wrappedValue.startStep > i { scene.wrappedValue.startStep += 1 }
-                selected = copy.id
-            }
-            .disabled(scene.wrappedValue.steps.count >= CustomScene.maxSteps)
-            Button("Start Here") {
-                if let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) { scene.wrappedValue.startStep = i }
-            }
-            .disabled(scene.wrappedValue.startStep == i)
-            Button("Move Left") { move(scene, id, by: -1) }.disabled(i == 0)
-            Button("Move Right") { move(scene, id, by: 1) }
-                .disabled(i >= scene.wrappedValue.steps.count - 1)
-            Button("Delete", role: .destructive) {
-                guard scene.wrappedValue.steps.count > 1,
-                      let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
-                scene.wrappedValue.steps.remove(at: i)
-                if scene.wrappedValue.startStep > i { scene.wrappedValue.startStep -= 1 }
-                scene.wrappedValue.startStep = min(scene.wrappedValue.startStep, scene.wrappedValue.steps.count - 1)
-                selected = scene.wrappedValue.steps[min(i, scene.wrappedValue.steps.count - 1)].id
-            }
-            .disabled(scene.wrappedValue.steps.count <= 1)
+        Menu {
+            stepActions(scene, id: id)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .fixedSize()
-        .accessibilityLabel("Step \(i + 1) actions")
+        .accessibilityLabel("Step \(index + 1) actions")
     }
 
-    /// Swaps a step with the one before (-1) or after (1), the start step going with its step.
-    private func move(_ scene: Binding<CustomScene>, _ id: UUID, by offset: Int) {
-        guard let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
-        let j = i + offset
-        guard scene.wrappedValue.steps.indices.contains(j) else { return }
-        scene.wrappedValue.steps.swapAt(i, j)
-        let start = scene.wrappedValue.startStep
-        if start == i { scene.wrappedValue.startStep = j } else if start == j { scene.wrappedValue.startStep = i }
+    /// A step's actions, in the chosen step's menu and each chip's context menu. Each looks the
+    /// step up again by `id` when chosen, as the steps can change while the menu is open (iCloud).
+    @ViewBuilder private func stepActions(_ scene: Binding<CustomScene>, id: UUID) -> some View {
+        let steps = scene.wrappedValue.steps
+        let i = steps.firstIndex { $0.id == id } ?? 0
+        let full = steps.count >= CustomScene.maxSteps
+        Button("Duplicate") { duplicateStep(scene, id) }.disabled(full)
+        Button("Insert Step Before") { insertStep(scene, beside: id, after: false) }.disabled(full)
+        Button("Insert Step After") { insertStep(scene, beside: id, after: true) }.disabled(full)
+        Divider()
+        Button("Make Start Step") {
+            if let j = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) { startStep(scene).wrappedValue = j }
+        }
+        .disabled(i == startStep(scene).wrappedValue)
+        Divider()
+        Button("Move Left") { moveStep(scene, id, by: -1) }.disabled(i == 0)
+        Button("Move Right") { moveStep(scene, id, by: 1) }.disabled(i >= steps.count - 1)
+        Divider()
+        Button("Delete", role: .destructive) { deleteStep(scene, id) }.disabled(steps.count <= 1)
     }
 }
 
@@ -489,6 +573,18 @@ struct StepEditor: View {
     /// Random variation, either way, each time the step plays.
     private static func jitterName(_ percent: Int) -> String {
         percent == 0 ? "None" : "Up to ±\(percent)%"
+    }
+}
+
+/// A step dragged in the scene editor's strip, by its ID. A type of setPilot's own, so it's only
+/// dropped on another step (not as text in another app).
+struct StepDrag: Codable, Sendable, Transferable {
+    let id: UUID
+
+    static let contentType = UTType(exportedAs: "nz.aaronrumpler.setpilot.step", conformingTo: .data)
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: contentType)
     }
 }
 

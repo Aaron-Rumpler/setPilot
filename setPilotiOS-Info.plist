@@ -62,6 +62,16 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>nz.aaronrumpler.setpilot.step</string>
+			<key>UTTypeDescription</key>
+			<string>setPilot Scene Step</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>

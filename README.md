@@ -137,7 +137,9 @@ trademark of Signify.
 - **Custom scenes** (Window › Custom Scenes, or Edit Scenes… next to the scene picker): up to 12
   steps, each with a colour (RGBCW, a temperature, or dark), a level, how long it holds and how
   long it fades into the next, and optionally a random variation of those times. A scene can start
-  on any step, and use the bulb's slow or quick fixed timings instead of its steps' own. They're
+  on any step, and use the bulb's slow or quick fixed timings instead of its steps' own. Drag a
+  step to move it, or right-click it (touch and hold on iPhone) to duplicate, insert, move or delete
+  steps. They're
   played inline (`setPilot` with `sceneId` 300 and an `elm` definition), so nothing stored on the
   bulb is touched; the bulb can't read definitions back, so they're kept in setPilot. They appear in the scene picker after the bulb's own.
   **Advanced light options** (Settings, off by default) is for lights with patterns of their own
@@ -383,7 +385,7 @@ file added to a folder is picked up without editing the project:
 | `UITests/` | UI tests of the Mac app (target "setPilotUITests", in the "setPilot" scheme) |
 
 Each app records the commit it was built from (from `git describe`, with `-dirty` for uncommitted
-changes) and shows it in Settings and the About panel (on the watch, on the Bulb screen).
+changes) and shows it in Settings and the About window (on the watch, on the Bulb screen).
 
 To run on your iPhone and watch, choose the "setPilot iOS" scheme, pick your (free or paid) team for
 both the iOS and Watch targets under Signing & Capabilities, and run.
