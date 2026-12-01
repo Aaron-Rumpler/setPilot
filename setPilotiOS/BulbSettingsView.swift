@@ -167,7 +167,7 @@ struct BulbSettingsView: View {
             } header: {
                 Text("Scenes")
             } footer: {
-                Text("For lights with patterns of their own (multi-zone strings, say): raw values for a custom scene's settings and each step's numbers, under Advanced in the scene editor, and a choice of parts for a light that has several, under Device, above. A custom scene's speed is also sent with it. Off, everything sends what it always has. A scene with a raw value of its own is asked about as one that may flash, or as one that flashes where its modifier is expected to be fast.")
+                Text("For lights with patterns of their own (multi-zone strings, say): raw values for a custom scene's settings and each step's numbers, under Advanced in the scene editor, and a choice of parts for a light that has several, under Device, above. A custom scene's speed is also sent with it. Off, everything sends what it always has, but on a light with several parts that may be playing different scenes or speeds, a speed that may be faster for one of them is held back either way, while \(BulbReasons.askSetting) is on. A scene with a raw value of its own is asked about as one that may flash, or as one that flashes where its modifier is expected to be fast.")
             }
 
             Section {

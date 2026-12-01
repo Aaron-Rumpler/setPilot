@@ -264,12 +264,15 @@ final class PhoneRelay: NSObject {
             if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene, values.speed > model.speedFloor {
                 let refusal: String? = if model.partsDiffer == .scenes, Flashing.asks {
                     BulbReasons.partsSpeed(fromWatch: true)
+                } else if Flashing.asks, model.partsSlower(values.speed), Scenes.isStoredSlot(model.sceneId) || model.sceneId == Scenes.inlineCustom && model.knownCustomScene?.canBeJudged != true {
+                    BulbReasons.partsSpeed(fromWatch: true, speeds: true) // no faster than shown: for the parts' sake
                 } else if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
                     BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen, someParts: model.someParts)
                 } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
-                    Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true)
+                    model.partsSlower(values.speed) ? BulbReasons.playingFlashes(name, fromWatch: true, slower: true)
+                        : Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true)
                         : BulbReasons.playingFlashes(name, fromWatch: true, already: Scripting.playingAlreadyFlashes(model))
                 } else {
                     nil

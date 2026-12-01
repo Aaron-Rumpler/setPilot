@@ -299,14 +299,16 @@ enum Scripting {
     /// can't make it flash more), as in the app; refused as flashing is, not as bad arguments.
     /// With the light's parts maybe playing different scenes, any speed but the slowest is refused
     /// (it may be faster for one of them); maybe at different speeds, any is judged as raised from
-    /// the slowest (Model.speedFloor).
+    /// the slowest (Model.speedFloor), and one no faster than the controls show is refused only
+    /// for the parts' sake (Model.partsSlower).
     private static func speedSendable(_ model: Model, speed: Int) throws {
         if Flashing.asks, model.partsDiffer == .scenes, speed > ItemLimits.speed.lowerBound {
             throw ScriptError(code: .refused, message: BulbReasons.partsSpeed())
         }
         if model.sceneId == Scenes.inlineCustom {
             guard !Flashing.asks || model.knownCustomScene != nil || Double(speed) <= model.speedFloor else {
-                throw ScriptError(code: .refused, message: BulbReasons.unknownSceneSpeed(liveOff: model.pushesUnseen, someParts: model.someParts))
+                throw ScriptError(code: .refused, message: model.partsSlower(Double(speed)) ? BulbReasons.partsSpeed(speeds: true)
+                                    : BulbReasons.unknownSceneSpeed(liveOff: model.pushesUnseen, someParts: model.someParts))
             }
         } else if !Scenes.isKnown(model.sceneId) {
             throw bad("This scene can't be sent (Rhythm, say), so neither can its speed.")
@@ -570,8 +572,13 @@ enum Scripting {
         }
         // (A preset of a stored scene, which can't be judged, is storedRefusal's.) A custom scene
         // with raw values of its own can't be judged either: it may flash.
-        let unknown = forPlaying ? playingCantJudge(at: playingSpeed(command) ?? Int(model.speed), model) : unjudgedScene(command, model)
+        let speed = playingSpeed(command) ?? Int(model.speed)
+        let unknown = forPlaying ? playingCantJudge(at: speed, model) : unjudgedScene(command, model)
+        // No faster than the controls show, with the parts maybe at slower speeds: for their sake.
+        let slower = forPlaying && model.partsSlower(Double(speed))
         let message = !forPlaying ? BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown)
+            : slower && model.knownCustomScene?.canBeJudged != true ? BulbReasons.partsSpeed(fromWatch: fromWatch, speeds: true)
+            : slower ? BulbReasons.playingFlashes(name, fromWatch: fromWatch, slower: true)
             : unknown ? BulbReasons.unjudgedSpeed(name, fromWatch: fromWatch)
             : BulbReasons.playingFlashes(name, fromWatch: fromWatch, already: playingAlreadyFlashes(model))
         return ScriptError(code: .refused, message: message, question: FlashingQuestion(name: name, unknown: unknown))
@@ -625,7 +632,8 @@ enum Scripting {
                 return ScriptError(code: .refused, message: BulbReasons.partsSpeed(fromWatch: fromWatch))
             }
             guard Scenes.isStoredSlot(model.sceneId), Double(speed) > model.speedFloor else { return nil }
-            return ScriptError(code: .refused, message: BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: fromWatch))
+            return ScriptError(code: .refused, message: model.partsSlower(Double(speed)) ? BulbReasons.partsSpeed(fromWatch: fromWatch, speeds: true)
+                                : BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: fromWatch))
         }
         switch command {
         case .preset(let q):

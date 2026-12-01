@@ -650,9 +650,18 @@ final class AdvancedLightTests: XCTestCase {
         XCTAssertTrue(AdvancedLight.somePartsIn(["pilots": [["devices": 4, "sceneId": 4]]], of: 4), "nested")
     }
 
+    /// A light known to have several parts, whose parts have just been made alike (setPilot's own
+    /// change to the whole light, read back as sent).
+    private func agreed() -> PartsAgreement {
+        var parts = PartsAgreement(severalParts: true)
+        parts.readBack(light: true, speed: true)
+        return parts
+    }
+
     func testAnotherPartsDifferentSpeedOrSceneIsSeen() {
         // The controls follow part 0 (100); another device sets part 2 to 200: speeds differ.
-        var parts = PartsAgreement()
+        var parts = agreed()
+        XCTAssertEqual(parts.difference, .alike)
         parts.heard(["sceneId": Scenes.inlineCustom, "speed": 100], part: 0, parts: 8)
         XCTAssertEqual(parts.difference, .alike)
         parts.heard(["devices": 4, "sceneId": Scenes.inlineCustom, "speed": 200], part: 2, parts: 8)
@@ -664,7 +673,7 @@ final class AdvancedLightTests: XCTestCase {
         parts.heard(["devices": 8, "sceneId": Scenes.inlineCustom, "speed": 100], part: 3, parts: 8)
         XCTAssertEqual(parts.difference, .scenes)
         // A colour (no scene) against a scene differs; a part that gives no speed doesn't.
-        var colour = PartsAgreement()
+        var colour = agreed()
         colour.heard(["sceneId": 4, "speed": 100], part: 0, parts: 2)
         colour.heard(["devices": 2, "sceneId": 4], part: 1, parts: nil)
         XCTAssertEqual(colour.difference, .alike)
@@ -673,7 +682,7 @@ final class AdvancedLightTests: XCTestCase {
         // Rhythm is a scene of its own.
         XCTAssertEqual(PartsAgreement.Said(["schdPsetId": 3, "sceneId": 4]).scene, Scenes.rhythm)
         // An update about a part that can't be told: may differ.
-        var odd = PartsAgreement()
+        var odd = agreed()
         odd.heard(["devices": 3, "sceneId": 4], part: AdvancedLight.part(of: ["devices": 3]), parts: 8)
         XCTAssertEqual(odd.difference, .scenes)
     }
@@ -681,7 +690,6 @@ final class AdvancedLightTests: XCTestCase {
     func testPartsMayDifferUntilKnownToAgree() {
         // Kept from before (another launch, another bulb chosen and back): a new connection keeps it.
         var parts = PartsAgreement(kept: .scenes)
-        parts.connecting()
         XCTAssertEqual(parts.difference, .scenes)
         // Some parts heard alike isn't every part.
         for part in 0..<3 { parts.heard(["devices": 1 << part, "sceneId": 4, "speed": 100], part: part, parts: 4) }
@@ -690,9 +698,9 @@ final class AdvancedLightTests: XCTestCase {
         parts.heard(["devices": 8, "sceneId": 4, "speed": 100], part: 3, parts: 4)
         XCTAssertEqual(parts.difference, .alike)
         // Not when how many parts it has isn't known.
-        var unknown = PartsAgreement(kept: .speeds)
-        for part in 0..<8 { unknown.heard(["sceneId": 4, "speed": 100], part: part, parts: nil) }
-        XCTAssertEqual(unknown.difference, .speeds)
+        var unknown = PartsAgreement(kept: .speeds, severalParts: true)
+        for part in 0..<8 { unknown.heard(["devices": 1 << part, "sceneId": 4, "speed": 100], part: part, parts: nil) }
+        XCTAssertEqual(unknown.difference, .scenes)
 
         // A scene, colour or speed to only some parts: they may differ. To every part: what they
         // said before is forgotten, but what's kept isn't cleared until it's read back.
@@ -719,22 +727,116 @@ final class AdvancedLightTests: XCTestCase {
         parts.readBack(light: true, speed: true)
         XCTAssertEqual(parts.difference, .alike)
         // Kept from before is kept, at least.
-        parts.keep(atLeast: .speeds)
+        parts.keep(PartsAgreement(kept: .speeds))
         XCTAssertEqual(parts.kept, .speeds)
-        parts.keep(atLeast: .alike)
+        parts.keep(PartsAgreement())
         XCTAssertEqual(parts.kept, .speeds)
+        XCTAssertFalse(parts.severalParts)
 
-        // A light of one part: nothing differs, and what was kept goes.
-        parts = PartsAgreement(kept: .scenes)
-        parts.layout(onePart: true)
+        // A light of one part: nothing differs, and what was kept goes, that it has several too.
+        parts = PartsAgreement(kept: .scenes, severalParts: true)
+        parts.layout(parts: 1)
         XCTAssertEqual(parts.difference, .alike)
         XCTAssertEqual(parts.kept, .alike)
+        XCTAssertFalse(parts.severalParts)
         parts.heard(["devices": 4, "sceneId": 257], part: 2, parts: 1)
         parts.sent(light: true, speed: true, some: true)
+        parts.pushesMissed()
         XCTAssertEqual(parts.difference, .alike)
-        // Read again on the next connection.
-        parts.connecting()
+        XCTAssertFalse(parts.severalParts)
+        // A layout that doesn't say how many: not of one part.
+        parts.layout(parts: nil)
         XCTAssertFalse(parts.onePart)
+    }
+
+    func testALightOfSeveralPartsMayDifferFromTheStart() {
+        // A bulb: its updates are about the first part (with `devices` 1 or none). It never
+        // starts as differing, nor after updates may have been missed: as it always has.
+        var bulb = PartsAgreement()
+        bulb.heard(["devices": 1, "sceneId": 4, "speed": 100], part: 0, parts: nil)
+        bulb.heard(["sceneId": 4, "speed": 150], part: 0, parts: nil)
+        bulb.layout(parts: nil)
+        bulb.pushesMissed()
+        XCTAssertEqual(bulb.difference, .alike)
+        XCTAssertFalse(bulb.severalParts)
+        XCTAssertEqual(PartsAgreement().difference, .alike, "a light not known yet: its own, from nothing")
+
+        // Kept as having several: from the start (each connection), they may differ.
+        var parts = PartsAgreement(severalParts: true)
+        XCTAssertEqual(parts.difference, .scenes)
+        // Until setPilot's own change to the whole light is read back as sent.
+        parts.readBack(light: true, speed: true)
+        XCTAssertEqual(parts.difference, .alike)
+        // Updates about each part since, alike: compared, not taken as a sign of more parts.
+        parts.heard(["devices": 1, "sceneId": 4, "speed": 100], part: 0, parts: 4)
+        parts.heard(["devices": 4, "sceneId": 4, "speed": 100], part: 2, parts: 4)
+        parts.layout(parts: 4) // read again (Device Info)
+        XCTAssertEqual(parts.difference, .alike)
+        // Updates may have been missed: they may differ again, and what was heard is gone.
+        parts.pushesMissed()
+        XCTAssertEqual(parts.difference, .scenes)
+        XCTAssertTrue(parts.said.isEmpty)
+
+        // First seen to have several: by the layout, or an update about another part.
+        var laidOut = PartsAgreement()
+        laidOut.layout(parts: 8)
+        XCTAssertTrue(laidOut.severalParts)
+        XCTAssertEqual(laidOut.difference, .scenes)
+        var pushed = PartsAgreement()
+        pushed.heard(["devices": 4, "sceneId": 4, "speed": 100], part: 2, parts: nil)
+        XCTAssertTrue(pushed.severalParts)
+        XCTAssertEqual(pushed.difference, .scenes)
+        // What's kept for the light, once its MAC is known.
+        var learnt = PartsAgreement()
+        learnt.keep(PartsAgreement(severalParts: true))
+        XCTAssertTrue(learnt.severalParts)
+        XCTAssertEqual(learnt.difference, .scenes)
+        learnt = PartsAgreement()
+        learnt.layout(parts: 1)
+        learnt.keep(PartsAgreement(kept: .scenes, severalParts: true))
+        XCTAssertEqual(learnt.difference, .alike, "its layout says one part")
+
+        // What was heard before updates may have been missed doesn't make every part heard alike:
+        // parts 0–2 alike, then (unheard) part 1 changes; part 3 says the old common scene.
+        parts = agreed()
+        for part in 0..<3 { parts.heard(["devices": 1 << part, "sceneId": 4, "speed": 100], part: part, parts: 4) }
+        parts.pushesMissed()
+        parts.heard(["devices": 8, "sceneId": 4, "speed": 100], part: 3, parts: 4)
+        XCTAssertEqual(parts.difference, .scenes)
+        // Nor what parts the light hasn't got (its layout read again, with fewer).
+        parts = PartsAgreement(severalParts: true)
+        for part in 0..<4 { parts.heard(["devices": 1 << part, "sceneId": 4, "speed": 100], part: part, parts: nil) }
+        parts.layout(parts: 2)
+        XCTAssertEqual(Set(parts.said.keys), [0, 1])
+        parts.heard(["devices": 2, "sceneId": 4, "speed": 100], part: 1, parts: 2)
+        XCTAssertEqual(parts.difference, .alike, "both parts it has, heard alike")
+    }
+
+    func testASpeedOwedWhileOffIsJudgedAsItGoes() {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var quick = slow()
+        quick.steps = quick.steps.map { var s = $0; s.hold = 200; s.fade = 200; return s }
+        let tracker = knowing(quick, at: start)
+        let custom = Scenes.inlineCustom
+        // The parts alike: it goes as it always has, whatever plays.
+        for sceneId in [4, custom, 257] {
+            let (speed, held) = tracker.owedSpeed(200, sceneId: sceneId, parts: .alike)
+            XCTAssertEqual(speed, 200, "\(sceneId)")
+            XCTAssertNil(held, "\(sceneId)")
+        }
+        // Another part's update while the light was off made them differ: playing different
+        // scenes, none goes but the slowest.
+        var (speed, held) = tracker.owedSpeed(200, sceneId: 4, parts: .scenes)
+        XCTAssertNil(speed)
+        XCTAssertEqual(held, .partsDiffer)
+        XCTAssertEqual(tracker.owedSpeed(10, sceneId: 4, parts: .scenes).speed, 10)
+        // One scene, maybe at other speeds: judged as raised from the slowest.
+        (speed, held) = tracker.owedSpeed(150, sceneId: custom, parts: .speeds)
+        XCTAssertEqual(speed, 120)
+        XCTAssertEqual(held, .flashes(quick))
+        XCTAssertNil(tracker.owedSpeed(150, sceneId: 257, parts: .speeds).speed)
+        XCTAssertNil(SceneTracker().owedSpeed(150, sceneId: custom, parts: .speeds).speed)
+        XCTAssertEqual(tracker.owedSpeed(200, sceneId: 4, parts: .speeds).speed, 200, "built in")
     }
 
     func testSpeedHeldWhileThePartsMayDiffer() {
@@ -768,10 +870,15 @@ final class AdvancedLightTests: XCTestCase {
         (speed, held) = tracker.allowedSpeed(110, current: 100, sceneId: custom, parts: .speeds)
         XCTAssertEqual(speed, 110)
         XCTAssertNil(held)
-        // Stored or unknown: no speed but the slowest; built in: any.
-        XCTAssertEqual(tracker.allowedSpeed(80, current: 100, sceneId: 257, parts: .speeds).held, .storedScene)
+        // Stored or unknown: no speed but the slowest; built in: any. No faster than the controls
+        // show, it's held for the parts' sake, not as made faster.
+        XCTAssertEqual(tracker.allowedSpeed(150, current: 100, sceneId: 257, parts: .speeds).held, .storedScene)
+        XCTAssertEqual(tracker.allowedSpeed(80, current: 100, sceneId: 257, parts: .speeds).held, .partsDiffer)
         XCTAssertNil(tracker.allowedSpeed(80, current: 100, sceneId: 257).held, "slower goes, with the parts alike")
-        XCTAssertEqual(SceneTracker().allowedSpeed(80, current: 100, sceneId: custom, parts: .speeds).held, .unknownScene)
+        XCTAssertEqual(SceneTracker().allowedSpeed(150, current: 100, sceneId: custom, parts: .speeds).held, .unknownScene)
+        XCTAssertEqual(SceneTracker().allowedSpeed(80, current: 100, sceneId: custom, parts: .speeds).held, .partsDiffer)
+        XCTAssertEqual(knowing(advanced(), at: start).allowedSpeed(80, current: 100, sceneId: custom, parts: .speeds).held, .partsDiffer,
+                       "raw values of its own")
         XCTAssertNil(tracker.allowedSpeed(200, current: 100, sceneId: 4, parts: .speeds).held)
         XCTAssertNil(tracker.allowedSpeed(10, current: 100, sceneId: 257, parts: .speeds).held)
         // Held, it's where the controls show it: nothing goes.
@@ -779,14 +886,22 @@ final class AdvancedLightTests: XCTestCase {
     }
 
     func testPartsAndFlashingReasons() {
-        for reason in [BulbReasons.partsSpeed(), BulbReasons.partsSpeed(fromWatch: true)] {
-            XCTAssertTrue(reason.contains("except to the slowest"), reason)
+        let partsReasons = [BulbReasons.partsSpeed(), BulbReasons.partsSpeed(fromWatch: true), BulbReasons.partsSpeed(speeds: true)]
+        for reason in partsReasons {
+            XCTAssertTrue(reason.contains("except to the slowest (10)"), reason)
+            XCTAssertTrue(reason.contains("To play a scene at another speed, start it with that speed"), reason)
             XCTAssertFalse(BulbReasons.statusLine(reason).contains("."), reason)
         }
         XCTAssertTrue(BulbReasons.partsSpeed(fromWatch: true).contains("on your iPhone"))
-        // A scene flashing already isn't told "any faster and".
+        XCTAssertTrue(BulbReasons.partsSpeed(speeds: true).contains("what speed each of the light's parts"))
+        // A scene expected to flash already isn't told "any faster and".
         XCTAssertTrue(BulbReasons.playingFlashes("Zones").hasPrefix("Any faster and “Zones” flashes quickly"))
-        XCTAssertTrue(BulbReasons.playingFlashes("Zones", already: true).hasPrefix("“Zones” flashes quickly, so"))
+        XCTAssertTrue(BulbReasons.playingFlashes("Zones", already: true).hasPrefix("“Zones” is expected to flash quickly on a multi-zone light, so"))
+        // A slower speed held for the parts' sake isn't told it isn't made faster.
+        let slower = BulbReasons.playingFlashes("Zones", slower: true)
+        XCTAssertTrue(slower.hasPrefix("“Zones” flashes quickly at that speed"), slower)
+        XCTAssertFalse(slower.contains("faster"), slower)
+        XCTAssertFalse(BulbReasons.statusLine(slower).contains("."), slower)
     }
 
     func testSpeedReasonAsAStatusLine() {

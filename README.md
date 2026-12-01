@@ -154,21 +154,26 @@ trademark of Signify.
   light that blends), `direction` 1 reverses them, `rand` does nothing known, and a step's last
   number is how many zones it covers, only with 0 or 100. `support` must include the bit for the
   kind of light (1 for any colour light, a multi-zone string included), or the scene doesn't play. A custom scene's speed is also sent with
-  it (not from the Mac's widgets or Control Center, which send no speed): at speed 0 such a light plays every
+  it (not from the Mac's widgets or Control Center, which send no speed, unless a widget opens setPilot to ask about the preset first): at speed 0 such a light plays every
   scene from a random step, whatever its modifier. The Device panel (Settings › Device on
   iPhone) says how the light is laid out: for one with several separately addressable parts, a box
   for each, kept until setPilot quits, another bulb is chosen or the option is turned off, sends
-  setPilot's own changes to only those parts (everything but the console's, and on the Mac the
-  widgets' and Control Center's, which go to every part), and the controls follow the first one
+  setPilot's own changes to only those parts (everything but the console's, and on the Mac those
+  of widgets and Control Center that play straight away, which go to every part; a widget's preset
+  that opens setPilot to be asked about first goes as its presets do), and the controls follow the first one
   ticked, not the light's updates about other parts; one of a single part is reported to colour
   its zones apart only with a custom scene laid along it. They're sent only while the option's
   on; off, everything sends what it always has.
   Whether the option's on or off, while a light's parts may be playing different scenes or speeds
   (their updates differ, or a change went to only some of them), setPilot judges a scene sent
   without a speed at the fastest, and takes any speed for the one playing as faster for some part:
-  with different scenes, only the slowest goes from here; with one, it's judged as a faster speed
-  is. That lasts, even after setPilot quits, until a change of its own to the whole light is read
-  back as sent, or every part is heard to agree.
+  with different scenes, only the slowest (10) goes from setPilot; with one, it's judged as a
+  faster speed is. That lasts, even after setPilot quits, until a change of its own to the whole
+  light is read back as sent, or every part is heard to agree. On a light known to have several
+  parts (its layout says so, or an update came from a part other than the first), it starts that
+  way each time setPilot connects, and again whenever it may have missed the light's updates
+  (asleep, say), as another device may have changed one part meanwhile; a light with no sign of
+  more than one part, such as a bulb, isn't held back this way.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
   power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls switch to a draft that
   isn't sent until you press Send (⌘Return on the Mac). Prepare a new state (any of colour,

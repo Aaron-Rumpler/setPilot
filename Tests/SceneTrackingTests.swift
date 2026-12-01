@@ -304,10 +304,10 @@ final class SceneTrackingTests: XCTestCase {
     func testTimeInTheBackgroundMakesItUnknown() {
         confirm(edge, ticket: 1, at: 0)
         tracker.enteredBackground(at: at(10))
-        tracker.awake(at: at(11))
-        tracker.awake(at: at(12))
+        XCTAssertFalse(tracker.awake(at: at(11)))
+        XCTAssertFalse(tracker.awake(at: at(12)))
         XCTAssertEqual(tracker.known, edge, "awake each second")
-        tracker.awake(at: at(16)) // suspended for 4 s
+        XCTAssertTrue(tracker.awake(at: at(16)), "suspended for 4 s: said, for the light's parts too")
         XCTAssertNil(tracker.known)
     }
 
@@ -316,7 +316,7 @@ final class SceneTrackingTests: XCTestCase {
         tracker.enteredBackground(at: at(10))
         tracker.awake(at: at(11))
         tracker.leftBackground()
-        tracker.awake(at: at(60))
+        XCTAssertFalse(tracker.awake(at: at(60)))
         XCTAssertEqual(tracker.known, edge)
     }
 
