@@ -27,6 +27,31 @@ jobs:
           xcodebuild -project setPilot.xcodeproj -target setPilot -configuration Release \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
             build
+      # With the owner's certificate in the repository's secrets (MAC_SIGNING_P12, base64 of a
+      # .p12, and MAC_SIGNING_PASSWORD), the app is re-signed with it, so its identity stays the
+      # same from build to build. Without them (forks, say), it stays signed ad hoc.
+      - name: Sign with the owner's certificate
+        env:
+          P12: ${{ secrets.MAC_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then echo "No certificate in the secrets: signed ad hoc."; exit 0; fi
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kcpass=$(uuidgen)
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$kcpass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpass" "$kc"
+          security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" > /dev/null
+          rm "$RUNNER_TEMP/signing.p12"
+          identity=$(security find-identity -v "$kc" | awk 'NR==1 && $2 ~ /^[0-9A-F]{40}$/ {print $2}')
+          if [ -z "$identity" ]; then
+            identity=$(security find-identity "$kc" | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
+          fi
+          test -n "$identity"
+          tools/resign-mac.sh build/Release/setPilot.app "$identity" "$kc"
+          security delete-keychain "$kc"
       - name: Check signature, entitlements and commit
         run: |
           codesign --verify --strict --verbose=2 build/Release/setPilot.app
