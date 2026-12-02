@@ -2701,6 +2701,7 @@ final class Model {
             // Not retried (a slider): read back whether or not its answer came, so it's settled.
             bulb.cancelRetries("setPilot") // none of the change's own lands after it's read back
             verifyingSeq = sendSeq
+            readBackAskedAgain = false
             // This read settles the state; a quiet read still owed for an earlier refusal would
             // only keep a later Sync from saying so.
             sceneTracker.readsCancelled()
@@ -2722,6 +2723,20 @@ final class Model {
             lastState = powerBefore
         }
         pilotSwitches = false
+    }
+
+    /// The read-back was asked again after an answer about another of the light's parts.
+    @ObservationIgnored private var readBackAskedAgain = false
+
+    /// The read-back was answered about another of the light's parts twice: it ends, the change
+    /// not known to have taken (nor what plays: not read back), though the bulb is answering.
+    private func readBackAboutAnotherPart() {
+        let why = "The light answered the read-back about another of its parts, so it isn't known whether it took the change."
+        sceneTracker.notAnswered(ticket: ticket) // not read back: what plays isn't known
+        pending = false
+        verifyingSeq = nil
+        settle(ticket, .notKnown(why))
+        status = BulbReasons.statusLine(why)
     }
 
     /// The latest change went unanswered and its tries stopped without saying so (cut off by its
@@ -2958,8 +2973,17 @@ final class Model {
             guard AdvancedLight.push(result, isFor: trackedPart) else {
                 if !pending { sceneTracker.push(result, controls: trackedControls, at: .now) }
                 // A change's read-back is out: any getPilot answer stopped its tries, this one too,
-                // so it's asked again (were its own answer lost, the change would wait for good).
-                if pending, let seq = verifyingSeq, seq == sendSeq { bulb.send("getPilot", pilotRead, retry: true, tag: ticket) }
+                // so it's asked again once (were its own answer lost, the change would wait for
+                // good). About another part again, the light may answer only about that one: the
+                // change ends as not read back, not known to have taken.
+                if pending, let seq = verifyingSeq, seq == sendSeq {
+                    if readBackAskedAgain {
+                        readBackAboutAnotherPart()
+                    } else {
+                        readBackAskedAgain = true
+                        bulb.send("getPilot", pilotRead, retry: true, tag: ticket)
+                    }
+                }
                 return
             }
             if !pending { pilotSwitches = false } // how it is, read: nothing to put back
