@@ -152,7 +152,7 @@ final class Model {
         didSet {
             guard !live else { return }
             sceneTracker.liveUpdatesStopped(wasOn: oldValue) // a change made elsewhere from now wouldn't show
-            if oldValue { partsAgreement.pushesMissed() } // (as the tracker has it)
+            if oldValue { partsMissed() } // (as the tracker has it)
             pushSeen = false
             // Gone off without a reason given: not still saying they're on (or on the way).
             if !liveStatus.hasPrefix("Live updates off") { liveStatus = "Live updates off" }
@@ -1038,6 +1038,8 @@ final class Model {
             delayedSpeed = nil
             speedAwaited = false
             lastPilot["speed"] = nil
+            // Nor does its read-back say every part has the speed.
+            if partsCheck?.ticket == ticket { partsCheck?.speed = false }
             settle(ticket, .notKnown("The connection was made afresh before the bulb answered the scene's speed, so it isn't known whether it took it."))
         }
         // A read-back under way loses its retries too: asked again, as its own (and waited for).
@@ -1892,7 +1894,14 @@ final class Model {
     /// answering): what plays, and what each of its parts plays, may have changed unheard.
     private func pushesMissed() {
         sceneTracker.pushesMissed()
+        partsMissed()
+    }
+
+    /// PartsAgreement.pushesMissed, and a read-back still to come no longer says what every part
+    /// plays: it reads only the part the controls follow, and another may have changed unheard.
+    private func partsMissed() {
         partsAgreement.pushesMissed()
+        partsCheck = nil
     }
 
     /// How the light's parts may differ, for judging what plays: any but the slowest speed is
@@ -2490,7 +2499,7 @@ final class Model {
     /// Awake in the background now: suspended since it was last (the ticks stopped), pushes may
     /// have been missed.
     private func noteAwake() {
-        if sceneTracker.awake(at: .now) { partsAgreement.pushesMissed() }
+        if sceneTracker.awake(at: .now) { partsMissed() }
     }
     private func stopAwakeTicks() {
         awakeTicks?.cancel()
