@@ -812,6 +812,39 @@ final class AdvancedLightTests: XCTestCase {
         XCTAssertEqual(parts.difference, .alike, "both parts it has, heard alike")
     }
 
+    func testTheControlsNeverStandInForThePartTheyFollow() {
+        // Updates may have been missed: the controls (a built-in scene at 100) may be out of date.
+        // Another part's update alike can't make every part heard alike.
+        var parts = agreed()
+        parts.pushesMissed()
+        parts.compare(["devices": 2, "sceneId": 4, "speed": 100], withShown: ["sceneId": 4, "speed": 100])
+        parts.heard(["devices": 2, "sceneId": 4, "speed": 100], part: 1, parts: 2)
+        XCTAssertEqual(parts.difference, .scenes)
+        XCTAssertNil(parts.said[0], "nothing said for the part the controls follow")
+        // Until that part itself is heard.
+        parts.heard(["devices": 1, "sceneId": 4, "speed": 100], part: 0, parts: 2)
+        XCTAssertEqual(parts.difference, .alike)
+
+        // Unlike what the controls show, the parts may differ: a scene, or a speed.
+        parts = agreed()
+        parts.sent(light: true, speed: false, some: false)
+        parts.compare(["devices": 2, "sceneId": 300, "speed": 100], withShown: ["sceneId": 4, "speed": 100])
+        XCTAssertEqual(parts.difference, .scenes)
+        parts = agreed()
+        parts.compare(["devices": 2, "sceneId": 4, "speed": 150], withShown: ["sceneId": 4, "speed": 100])
+        XCTAssertEqual(parts.difference, .speeds)
+        // Alike changes nothing.
+        parts = agreed()
+        parts.compare(["devices": 2, "sceneId": 4, "speed": 100], withShown: ["sceneId": 4, "speed": 100])
+        XCTAssertEqual(parts.difference, .alike)
+        XCTAssertTrue(parts.said.isEmpty)
+        // A light of one part has nothing to differ.
+        var one = PartsAgreement()
+        one.layout(parts: 1)
+        one.compare(["sceneId": 300], withShown: ["sceneId": 4])
+        XCTAssertEqual(one.difference, .alike)
+    }
+
     func testASpeedOwedWhileOffIsJudgedAsItGoes() {
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
         var quick = slow()
@@ -883,6 +916,84 @@ final class AdvancedLightTests: XCTestCase {
         XCTAssertNil(tracker.allowedSpeed(10, current: 100, sceneId: 257, parts: .speeds).held)
         // Held, it's where the controls show it: nothing goes.
         XCTAssertEqual(tracker.allowedSpeed(80, current: 100, sceneId: 257, parts: .speeds).speed, 100)
+        // Faster, with its fastest calm speed (from the slowest) below the controls': held where it
+        // is, never made slower.
+        (speed, held) = tracker.allowedSpeed(160, current: 150, sceneId: custom, parts: .speeds)
+        XCTAssertEqual(speed, 150)
+        XCTAssertEqual(held, .flashes(quick))
+        (speed, held) = tracker.allowedSpeed(200, current: 100, sceneId: custom, parts: .speeds)
+        XCTAssertEqual(speed, 120, "up to its fastest calm speed")
+        XCTAssertEqual(held, .flashes(quick))
+        (speed, held) = tracker.allowedSpeed(200, current: 120, sceneId: custom, parts: .speeds)
+        XCTAssertEqual(speed, 120)
+        XCTAssertEqual(held, .flashes(quick))
+        // With the parts alike, as it always has: up to its fastest calm speed, never below.
+        (speed, held) = tracker.allowedSpeed(200, current: 100, sceneId: custom)
+        XCTAssertEqual(speed, 120)
+        XCTAssertEqual(held, .flashes(quick))
+    }
+
+    func testARawStartStepFollowsTheSteps() {
+        let a = CustomScene.Step(r: 255, g: 0, b: 0, hold: 3000, fade: 2000)
+        let b = CustomScene.Step(r: 0, g: 255, b: 0, hold: 3000, fade: 2000)
+        let c = CustomScene.Step(r: 0, g: 0, b: 255, hold: 3000, fade: 2000)
+        var scene = CustomScene(name: "Three", steps: [a, b, c], startStep: 2)
+        scene[raw: .initStep] = 2
+        XCTAssertEqual(scene.playedStart, 2)
+
+        // Moved: it stays with its step (c, now first).
+        var moved = scene
+        let before = moved.steps.map(\.id)
+        moved.steps.insert(moved.steps.remove(at: 2), at: 0)
+        moved.keepRawStart(stepsBefore: before)
+        XCTAssertEqual(moved[raw: .initStep], 0)
+        XCTAssertEqual(moved.elm["initStep"] as? Int, 0)
+
+        // A step put in before it: it moves on with its step.
+        var inserted = scene
+        inserted.steps.insert(CustomScene.Step(), at: 0)
+        inserted.keepRawStart(stepsBefore: before)
+        XCTAssertEqual(inserted[raw: .initStep], 3)
+
+        // Its step deleted, the last: kept to the steps there are, so the bulb doesn't reject it.
+        var deleted = scene
+        deleted.steps.remove(at: 2)
+        deleted.keepRawStart(stepsBefore: before)
+        XCTAssertEqual(deleted[raw: .initStep], 1)
+        XCTAssertNil(ElmField.initStep.rejection(deleted[raw: .initStep] ?? -1, steps: deleted.sentSteps))
+        // Another step deleted before it: it stays with its step.
+        deleted = scene
+        deleted.steps.remove(at: 0)
+        deleted.keepRawStart(stepsBefore: before)
+        XCTAssertEqual(deleted[raw: .initStep], 1)
+
+        // One that wasn't one of its steps is left, as the bulb says.
+        var wrong = scene
+        wrong[raw: .initStep] = 7
+        wrong.steps.remove(at: 0)
+        wrong.keepRawStart(stepsBefore: before)
+        XCTAssertEqual(wrong[raw: .initStep], 7)
+        XCTAssertEqual(wrong.playedStart, wrong.sentStart, "not played: the start step's shown")
+
+        // None: nothing's added.
+        var plain = CustomScene(name: "Three", steps: [a, b, c])
+        plain.steps.remove(at: 0)
+        plain.keepRawStart(stepsBefore: before)
+        XCTAssertNil(plain[raw: .initStep])
+
+        // The start step set: a raw one goes with it; without one, none is added.
+        var started = scene
+        started.setStart(1)
+        XCTAssertEqual(started.startStep, 1)
+        XCTAssertEqual(started[raw: .initStep], 1)
+        plain.setStart(1)
+        XCTAssertNil(plain[raw: .initStep])
+
+        // As it plays: the raw one, but not while the option's off.
+        var differs = scene
+        differs.startStep = 0
+        XCTAssertEqual(differs.played(advanced: true).playedStart, 2)
+        XCTAssertEqual(differs.played(advanced: false).playedStart, 0)
     }
 
     func testPartsAndFlashingReasons() {
