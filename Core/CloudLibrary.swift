@@ -652,16 +652,21 @@ final class CloudLibrary {
             progress.notice = "You're already in this household."
             return
         }
-        progress.invitation = metadata
-        checkStillSharing()
+        let changes = accountChanges
+        Task {
+            await readRoleIfSharing()
+            guard accountChanges == changes else { return }
+            progress.invitation = metadata
+        }
     }
 
-    /// Asking to join while this account seems to share its own library (the joins aren't
-    /// offered then): the role is read again, as it may be from before sharing stopped (that
-    /// changes nothing the account's other devices are told of). The question follows it.
-    private func checkStillSharing() {
+    /// Before asking to join while this account seems to share its own library (the joins aren't
+    /// offered then): the role is read again first, as it may be from before sharing stopped
+    /// (that changes nothing the account's other devices are told of), so the question offers
+    /// what's true now. Not read (offline, say): it stays as it was.
+    private func readRoleIfSharing() async {
         guard progress.role == .owner else { return }
-        Task { await refreshHousehold() }
+        await refreshHousehold()
     }
 
     /// An invitation accepted: join that household's library, adding this device's library to
@@ -1261,8 +1266,9 @@ final class CloudLibrary {
                 var entry = HouseholdPlan.Here(order: item.order, held: saved.held?[name]?.at)
                 if entry.held == nil, known, let meta = saved.meta[name] {
                     let hash = Self.hash(kind, item)
-                    // (iCloud's time only with a cut-off.)
-                    entry.synced = HouseholdPlan.Synced(edited: meta.hash != hash, order: meta.order, modified: meta.modified,
+                    // (iCloud's time only with a cut-off.) iCloud's version set aside as unreadable
+                    // here has its hash in meta: the older one kept here isn't an edit made here.
+                    entry.synced = HouseholdPlan.Synced(edited: meta.hash != hash && saved.unreadable?[name] == nil, order: meta.order, modified: meta.modified,
                                                         orderModified: meta.orderModified, unsent: meta.unsent,
                                                         serverModified: late == nil ? nil : meta.serverModified)
                 }
@@ -1491,10 +1497,11 @@ final class CloudLibrary {
                 if asked { progress.notice = Self.notCheckedYet }
                 return
             }
+            await readRoleIfSharing()
+            guard accountChanges == changes, saved.pendingHousehold == household, saved.held == nil else { return }
             progress.pendingViewOnly = viewOnly
             progress.householdQuestion = .noRecord
             Self.showQuestion()
-            checkStillSharing()
         }
     }
 
@@ -1636,10 +1643,11 @@ final class CloudLibrary {
                     askedAbout = nil
                 } else {
                     // Asked again, as it is now: only replacing.
+                    await readRoleIfSharing()
+                    guard accountChanges == changes else { return }
                     progress.pendingViewOnly = true
                     progress.householdQuestion = .noRecord
                     Self.showQuestion()
-                    checkStillSharing()
                 }
                 return
             }
@@ -2705,7 +2713,16 @@ final class CloudLibrary {
     /// The status line with nothing going on: waiting for something, only allowed to view, or up
     /// to date. (Worked out here only, so each place that settles the line says the same.)
     private var idleStatus: String {
-        waitingStatus ?? (viewOnly ? viewOnlyStatus : "Up to date")
+        waitingStatus ?? (viewOnly ? viewOnlyStatus : setAsideStatus ?? "Up to date")
+    }
+
+    /// Items iCloud has from a newer build, which this one can't read: the older versions here
+    /// aren't synced (nothing goes over the newer ones) until setPilot's updated here.
+    private var setAsideStatus: String? {
+        let n = saved.unreadable?.count ?? 0
+        guard n > 0 else { return nil }
+        return n == 1 ? "1 item was changed in a newer version of setPilot: update setPilot here to sync it"
+            : "\(n) items were changed in a newer version of setPilot: update setPilot here to sync them"
     }
 
     /// Invitations and the sharing screens: people chosen (not anyone with the link), who can
