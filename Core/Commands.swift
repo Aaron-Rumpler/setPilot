@@ -574,8 +574,9 @@ enum Scripting {
         // with raw values of its own can't be judged either: it may flash.
         let speed = playingSpeed(command) ?? Int(model.speed)
         let unknown = forPlaying ? playingCantJudge(at: speed, model) : unjudgedScene(command, model)
-        // No faster than the controls show, with the parts maybe at slower speeds: for their sake.
-        let slower = forPlaying && model.partsSlower(Double(speed))
+        // No faster than the controls show, with the parts maybe at slower speeds, or faster with
+        // it flashing at the controls' speed already: for their sake.
+        let slower = forPlaying && model.heldForParts(Double(speed))
         let message = !forPlaying ? BulbReasons.flashes(name, fromWatch: fromWatch, unknown: unknown)
             : slower && model.knownCustomScene?.canBeJudged != true ? BulbReasons.partsSpeed(fromWatch: fromWatch, speeds: true)
             : slower ? BulbReasons.playingFlashes(name, fromWatch: fromWatch, slower: true)

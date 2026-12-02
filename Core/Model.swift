@@ -1687,6 +1687,14 @@ final class Model {
     /// (some slower): held only for the parts' sake, not said as made faster.
     func partsSlower(_ asked: Double) -> Bool { partsDiffer == .speeds && asked <= speed }
 
+    /// A speed for the custom scene playing held for the parts' sake: no faster than shown
+    /// (`partsSlower`), or faster with the scene flashing at the controls' speed already, so its
+    /// fastest calm speed, judged from the slowest part, is no faster than shown (as heldNote says).
+    func heldForParts(_ asked: Double) -> Bool {
+        partsSlower(asked)
+            || partsDiffer == .speeds && knownCustomScene.map { $0.canBeJudged && $0.flashes(atSpeed: Int(speed)) } == true
+    }
+
     /// Why a speed for the scene playing (`asked`) was held back (SceneTracker.allowedSpeed), to
     /// `allowed`, as a status line.
     private func heldNote(_ held: SceneTracker.Hold, asked: Double, allowed: Double) -> String {

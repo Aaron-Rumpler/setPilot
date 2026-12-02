@@ -271,7 +271,7 @@ final class PhoneRelay: NSObject {
                 } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
                     BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen, someParts: model.someParts)
                 } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
-                    model.partsSlower(values.speed) ? BulbReasons.playingFlashes(name, fromWatch: true, slower: true)
+                    model.heldForParts(values.speed) ? BulbReasons.playingFlashes(name, fromWatch: true, slower: true)
                         : Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true)
                         : BulbReasons.playingFlashes(name, fromWatch: true, already: Scripting.playingAlreadyFlashes(model))
                 } else {
