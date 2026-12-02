@@ -202,7 +202,7 @@ How a custom scene plays on a multi-zone light, by `modifier`:
 
 | `modifier` | What it does |
 |---|---|
-| 0, 100 | a fixed layout: the steps laid along the light in order, a zone each (or step 12's count), repeated to fill it. It doesn't move |
+| 0, 100 | a fixed layout: the steps laid along the light in order, a zone each (or as many as the step's number 12 says), repeated to fill it. It doesn't move |
 | 101 | scroll: the colours move along a zone at a time |
 | 102 | twinkle: alternate zones take a random step's colour while the others dim |
 | 103 | random colours: every zone a random step's colour each time |
@@ -219,7 +219,7 @@ as a whole, as above. 1–99 play as on a bulb (4 and 5 with their fixed timings
   1; otherwise the zones stay hard-edged.
 - `direction` 1 reverses the fixed layout, or the end 101 and 104 start from.
 - `rand` is accepted, but nothing is known to use it.
-- Step 12 counts zones, and only with 0 or 100.
+- A step's number 12 counts its zones, and only with 0 or 100.
 
 **Always send `speed` (10–200) with a custom scene for one of these.** At speed 0 every custom
 scene starts at a random step and ignores its modifier: a light of one part with zones plays it as
