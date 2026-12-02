@@ -285,11 +285,15 @@ struct CustomSceneEditor: View {
         }
     }
 
-    /// A copy of the step, after it, and chosen.
+    /// A copy of the step, after it, and chosen. A newer build's fields on the step go with it,
+    /// as with a duplicated scene.
     private func duplicateStep(_ scene: Binding<CustomScene>, _ id: UUID) {
-        guard let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
+        guard scene.wrappedValue.steps.count < CustomScene.maxSteps,
+              let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
         var copy = scene.wrappedValue.steps[i]
         copy.id = UUID()
+        // Before it's added (and saved).
+        model.library.copyElementExtras(in: scene.wrappedValue.id, list: "steps", from: id, to: copy.id)
         insert(scene, copy, at: i + 1)
     }
 
