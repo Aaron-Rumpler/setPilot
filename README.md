@@ -19,27 +19,30 @@ trademark of Signify.
   scene), dimming or speed. The firmware ignores some valid parameters when they're combined with
   others, and this doesn't undo changes made meanwhile by other apps.
 - The sliders never switch the bulb on or off: a `setPilot` to a bulb that's off carries
-  `"state": false` (one without `state` switches it on). Only the power switch (and Shortcuts'
-  on/off), applying a preset, Compose with Power set, a light show, the console (its `setPilot`
-  unless Don't switch on is set, its `setState`, and Raw messages as typed), the widgets' and Control Center's power and presets, and playing a scene
-  from the watch's Custom Scenes list change it.
+  `"state": false` (one without `state` switches it on). Only an explicit power change (the power
+  switch, and power or Switch On wherever else they're offered: the Light and Dock menus, quick
+  actions, widgets, Control Center, the watch, Shortcuts, links, the command-line tool and
+  AppleScript), applying a preset, playing a custom scene from Shortcuts or the watch's Custom
+  Scenes list, Compose with Power set, a light show, and the console (its `setPilot` unless Don't
+  switch on is set, its `setState`, and Raw messages as typed) change it.
 - Three modes, by the same names everywhere: **RGBCW**, **Temperature** and **Scenes** (with speed).
   Temperature's Scale is the bulb's own (`temp`) or one of your CCT scales (Custom CCT, below); the
   kelvin carries over when you switch. The slider's track shows the colour of each temperature,
   uses a mired scale so warm whites get more room, and snaps to 50 K on the bulb's own.
-- **Menu bar item**: a lightbulb (lit inside when the bulb is on) with a panel holding the power switch
-  and the same light controls as the window. The app keeps running in the menu bar when the window
-  is closed: it has a Dock icon only while a window is open, ⌘Q just closes its windows, and the
-  panel's Quit button (or a script's `quit`) really quits. Settings can open it at login, menu bar only.
+- **Menu bar item**: a lightbulb (lit inside when the bulb is on) with a panel holding the power
+  switch and the same light controls as the window. The app keeps running in the menu bar when the
+  window is closed: it has a Dock icon only while a window is open, ⌘Q just closes its windows, and
+  the panel's Quit button (or a script's `quit`) really quits. Settings can open it at login, menu
+  bar only.
 - **Bulb picker** in the window and the menu bar panel: opening it searches every IPv4 interface's
   broadcast address (the same `registration` broadcast as
   [pywizlight](https://github.com/sbidy/pywizlight)) and lists the bulbs that answer with their IP,
   reverse-DNS name and MAC; an IP address or DNS name can also be typed. The chosen bulb is
   remembered and only changes when you choose another. On first launch the app searches by itself
   (asking for Local Network access first) and picks the bulb if there's only one.
-- **Bulb names**: name bulbs from the picker (pencil) or the Device panel. Names are kept on this Mac,
-  keyed by MAC address, and sync through iCloud in builds with it (the WiZ app's names are in WiZ's
-  cloud, not on the bulb).
+- **Bulb names**: name bulbs from the picker (pencil) or the Device panel. Names are kept on this
+  Mac, keyed by MAC address, and sync through iCloud in builds with it (the WiZ app's names are in
+  WiZ's cloud, not on the bulb).
 - The chosen bulb is also remembered by MAC: a different bulb answering at the saved address is
   ignored, and if the bulb stops answering (for example its IP changed) the app finds it again by
   MAC and reconnects (addresses entered as DNS names are left to DNS). Until it answers, it keeps
@@ -65,15 +68,15 @@ trademark of Signify.
 - **setpilot:// links** (Mac and iPhone), for launchers and automation tools, with x-callback-url:
   `setpilot://power?on=toggle`, `setpilot://scene?name=Ocean&speed=150`,
   `setpilot://x-callback-url/get?x-success=…` (the state as JSON, in `state`, without the bulb's MAC
-  and address; callbacks to `file:` and other non-app schemes aren't opened). The actions:
-  `get`, `power` (`on=true|false|toggle`), `brightness` (`level`), `brighter`/`dimmer` (`step`),
-  `colour` (`r g b c w`), `temperature` (`kelvin`, `scale` a CCT scale's name or `bulb`), `scene`
-  (`name`, `speed`), `custom-scene` (`name`), `speed` (`value`), `preset` (`name`) and `switch` (`bulb`),
-  with `on=1` to switch the bulb on too; `set` (any of `rgb=r,g,b[,c,w]`, `temp`+`scale`,
-  `scene`, `custom`, with `speed`, `brightness`, `power=on|off`) for several at once; `fade=ms` on
-  any change; and `list` (`what=presets|scenes|custom-scenes|scales|bulbs`, given to x-success as
-  `items`). x-error gets `errorCode` and `errorMessage`. Only what the
-  app's controls do: no raw bulb methods, as web pages can open these links too.
+  and address; callbacks to `file:` and other non-app schemes aren't opened). The actions: `get`,
+  `power` (`on=true|false|toggle`), `brightness` (`level`), `brighter`/`dimmer` (`step`), `colour`
+  (`r g b c w`), `temperature` (`kelvin`, `scale` a CCT scale's name or `bulb`), `scene` (`name`,
+  `speed`), `custom-scene` (`name`), `speed` (`value`), `preset` (`name`) and `switch` (`bulb`),
+  with `on=1` to switch the bulb on too; `set` (any of `rgb=r,g,b[,c,w]`, `temp`+`scale`, `scene`,
+  `custom`, with `speed`, `brightness`, `power=on|off`) for several at once; `fade=ms` on any
+  change; and `list` (`what=presets|scenes|custom-scenes|scales|bulbs`, given to x-success as
+  `items`). x-error gets `errorCode` and `errorMessage`. Only what the app's controls do: no raw
+  bulb methods, as web pages can open these links too.
 - **Command-line tool** (Mac): `setpilot get`, `on`, `off`, `toggle`, `brightness 40`, `brighter`,
   `colour 255 80 0`, `temp 2700 --scale bulb`, `scene Ocean --speed 150`, `custom <name>`,
   `preset <name>`, `switch <bulb>`, `set --scene Ocean --brightness 40 --on --fade 2000` (several at
@@ -91,38 +94,39 @@ trademark of Signify.
   read and set, and `light state`, `preset names`, `custom scene names`, `scene names` and `bulb
   names` read. Commands return the light state; a failure is a script error numbered 1000 plus the
   command-line tool's exit code. The dictionary is in Script Editor's Library.
-- **Siri, Spotlight and suggestions**: Get Light State, power and brightness actions show the light
-  with power, brighter and dimmer buttons. Presets and custom scenes can be found by name in
-  Spotlight: tapping a preset applies it, and a custom scene plays (the app opens, as the system has it, but stays where it was). Applying presets tells Siri when
-  you use them, for Siri Suggestions and the Smart Stack.
-- **Import from the WiZ app** (Settings on the Mac, Settings on iPhone): paste the WiZ app's
-  home export link (or the JSON it opens) to name your bulbs by room ("Room - Name", or just the room
-  for a room's only light, optionally with the home's name first) and give them the home's signing
-  key. A list shows what would change before anything does, and names can be changed there first;
-  bulbs not used here yet join Your Bulbs with their name and key (the Mac finds them by searching;
-  on iPhone, tap one to enter its address).
-- **Console** (Window › Console, ⌥⌘K, or Console… on the Last Command panel; on iPhone, Bulb &
-  Settings › Console, with the log on its own page): send any method with any params. Known
-  methods (the 36 firmware 1.38.0 takes over UDP; it refuses the rest) are in a menu with params to
-  start from, a description, and a confirmation for anything that changes what the bulb stores.
-  Params are edited as syntax-highlighted JSON, checked as you type, and can be left out
-  altogether. A `setPilot` from the console is read back like the controls' own; with "Don't switch
-  on" (off by default) it gets `"state": false` while the bulb is off, as the controls' own do. **Raw** edits the whole message instead
-  and sends it exactly as typed (it needn't be valid JSON). The reply shows its `result` (or
+- **Siri, Spotlight and suggestions**: Get Light State, power and brightness actions show the
+  light with power, brighter and dimmer buttons. Presets and custom scenes can be found by name in
+  Spotlight: tapping a preset applies it, and a custom scene plays (the app opens, as the system has
+  it, but stays where it was). Applying presets tells Siri when you use them, for Siri Suggestions
+  and the Smart Stack.
+- **Import from the WiZ app** (Settings on the Mac, Settings on iPhone): paste the WiZ app's home
+  export link (or the JSON it opens) to name your bulbs by room ("Room - Name", or just the room for
+  a room's only light, optionally with the home's name first) and give them the home's signing key.
+  A list shows what would change before anything does, and names can be changed there first; bulbs
+  not used here yet join Your Bulbs with their name and key (the Mac finds them by searching; on
+  iPhone, tap one to enter its address).
+- **Console** (Window › Console, ⌥⌘K, or Console… on the Last Command panel; on iPhone, Settings ›
+  Console, with the log on its own page): send any method with any params. Known methods (the 36
+  firmware 1.38.0 takes over UDP; it refuses the rest) are in a menu with params to start from, a
+  description, and a confirmation for anything that changes what the bulb stores. Params are edited
+  as syntax-highlighted JSON, checked as you type, and can be left out altogether. A `setPilot` from
+  the console is read back like the controls' own; with "Don't switch on" (off by default) it gets
+  `"state": false` while the bulb is off, as the controls' own do. **Raw** edits the whole message
+  instead and sends it exactly as typed (it needn't be valid JSON). The reply shows its `result` (or
   `error`); **Full reply** shows the whole message. Format indents the JSON (or puts it on one
   line), and on the Mac the editor and reply share a divider you can drag. Below it, a log of every
   request, reply and live update (with times to the millisecond), filterable, indented or one line
-  each, copyable, with a button on each message to put it into the console, and a choice of how
-  many entries it keeps.
+  each, copyable, with a button on each message to put it into the console, and a choice of how many
+  entries it keeps.
 - Retries one-off commands (up to 5 sends over about 4 s, with backoff).
 - **Round numbers**: sliders (and the watch's Digital Crown) snap to round steps, and the steppers
   and − and + step to the next one: 5 for dimming and other percentages, 50 K for temperatures, 32
-  for 0–255 channels, 10 for speed, 100 ms for times (50 ms for the light show's bulb delay). Snapping can be turned off in Settings.
-  Finer: hold a slider's knob still for a moment before dragging (Mac and iPhone; a haptic tick
-  says it's on), or on the Mac hold Option while dragging, using the arrow keys or clicking a
-  stepper. Tapping a value on iPhone or the watch opens a number pad, where − and + (and the
-  Crown) step by 1; temperatures and times also have ±10 (on the watch the default, with a button
-  to switch to 1s). Keyboard: arrow keys step a focused slider, ⌘R syncs.
+  for 0–255 channels, 10 for speed, 100 ms for times (50 ms for the light show's bulb delay).
+  Snapping can be turned off in Settings. Finer: hold a slider's knob still for a moment before
+  dragging (Mac and iPhone; a haptic tick says it's on), or on the Mac hold Option while dragging,
+  using the arrow keys or clicking a stepper. Tapping a value on iPhone or the watch opens a number
+  pad, where − and + (and the Crown) step by 1; temperatures and times also have ±10 (on the watch
+  the default, with a button to switch to 1s). Keyboard: arrow keys step a focused slider, ⌘R syncs.
 - **Presets**: save the light as it is (colour, temperature, scene or custom scene, with its
   brightness) and apply it with one click, from the window or the menu bar panel. Applying a preset
   switches the bulb on. Right-click a preset to rename, update, move, share or delete it, or add it
@@ -143,13 +147,13 @@ trademark of Signify.
   on the bulb is touched; the bulb can't read definitions back, so they're kept in setPilot. They
   appear in the scene picker after the bulb's own.
 - **Compose a change** (the Compose button in the Light panel's heading in the window, by the
-  power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls switch to a draft that
-  isn't sent until you press Send (⌘Return on the Mac). Prepare a new state (any of colour,
-  brightness and power) and send it as one `setPilot`; the controls then go back to live. The draft
-  is kept if you switch back without sending. Its fade is the fade time setting (shown, if there
-  is one), none (no `trans`), or a value just for this change, say 10 s. It starts from the bulb's
-  current state, and From Bulb starts it again. A scene can have a speed too, which goes in a
-  `setPilot` of its own just after (the firmware ignores speed alongside anything else).
+  power switch in the menu bar panel, or Compose on the Light section on iPhone): the Light controls
+  switch to a draft that isn't sent until you press Send (⌘Return on the Mac). Prepare a new state
+  (any of colour, brightness and power) and send it as one `setPilot`; the controls then go back to
+  live. The draft is kept if you switch back without sending. Its fade is the fade time setting
+  (shown, if there is one), none (no `trans`), or a value just for this change, say 10 s. It starts
+  from the bulb's current state, and From Bulb starts it again. A scene can have a speed too, which
+  goes in a `setPilot` of its own just after (the firmware ignores speed alongside anything else).
 - **Signed requests**, for newer firmware that refuses unsigned changes: set a bulb's signing key
   (the home's `udp_signing_key`, from the WiZ app's export for local integration) with the key
   button in the Device panel on the Mac, or Signing in Settings on iPhone, and every request
@@ -159,11 +163,11 @@ trademark of Signify.
   Light Show on the main screen): plays an audio or video file and sends the bulb the states in a
   light show file (`.lights.json`: setPilot params at times in the media) as it plays. A **Bulb
   delay** slider sends every cue that much early, to make up for the bulb's lag; seeking sends the
-  state at the new place first; and stopping (or the end) can put the light back as it was. The format is in
-  [docs/LIGHT-SHOW.md](docs/LIGHT-SHOW.md).
+  state at the new place first; and stopping (or the end) can put the light back as it was. The
+  format is in [docs/LIGHT-SHOW.md](docs/LIGHT-SHOW.md).
 - **Light menu** (Mac, and an iPad with a keyboard): switch on or off (⇧⌘P), undo and redo light
-  changes, sync, and the first nine presets on ⌘1–⌘9. The Mac's Dock icon menu has power and the
-  presets.
+  changes, sync, and the first nine presets on ⌘1–⌘9. The Mac's Dock icon menu has power and your
+  favourite presets.
 - **Undo and redo**: Edit › Undo (⌘Z) and Redo (⇧⌘Z) on the Mac, shaking the iPhone, or the Undo
   and Redo buttons by the Light controls put the light back as it was before the last change, and
   forward again (a drag or a burst of changes counts as one; up to 20 back; choosing another bulb
@@ -172,14 +176,14 @@ trademark of Signify.
   and CCT scales as one JSON file, to copy them between devices without iCloud. Importing adds to
   what's there and updates items exported from there before.
 - **Custom CCT** (a Scale under Temperature): kelvin through a colour-temperature scale of your
-  own, kept per bulb (several per bulb; Window › CCT Scales). A new scale starts as the bulb's own table, rebuilt from
-  `getModelConfig` (`cctRange`, `renderFactor`) exactly as firmware 1.38.0 builds it, with the same
-  interpolation, so it gives what `temp` gives until you change it. Edit any point's kelvin and
-  RGBCW, add points (up to 256), or extend it below its lowest point along WiZ's own line (red rising to full,
-  about 1540 K on this bulb). It's sent as RGBCW; the bulb can't tell it apart, so when the bulb
-  reports RGBCW while a scale is in use, setPilot stays on it if the scale gives exactly those
-  values at some kelvin (the nearest), and otherwise shows RGBCW. (The bulb's own custom CCT table,
-  `setCctTable`, is cloud-only.)
+  own, kept per bulb (several per bulb; Window › CCT Scales). A new scale starts as the bulb's own
+  table, rebuilt from `getModelConfig` (`cctRange`, `renderFactor`) exactly as firmware 1.38.0
+  builds it, with the same interpolation, so it gives what `temp` gives until you change it. Edit
+  any point's kelvin and RGBCW, add points (up to 256), or extend it below its lowest point along
+  WiZ's own line (red rising to full, about 1540 K on this bulb). It's sent as RGBCW; the bulb can't
+  tell it apart, so when the bulb reports RGBCW while a scale is in use, setPilot stays on it if the
+  scale gives exactly those values at some kelvin (the nearest), and otherwise shows RGBCW. (The
+  bulb's own custom CCT table, `setCctTable`, is cloud-only.)
 - **Fade** under Dimming: what the main controls send as `trans` (sliders, presets, brighter and
   dimmer): the fade time setting, none, or a value of their own, as in Compose.
 - **Fade time** (Settings; off by default, so no `trans` is sent): the `trans`, entered in ms, s,
@@ -194,9 +198,10 @@ same Shortcuts actions as the Mac (above), and setpilot:// links. Through the Sh
 reach Siri, the Action button, and Control Center and the Lock Screen (a Shortcuts control).
 Brighter and dimmer step from wherever the bulb is: read first, then sent as a level, so a resend
 can't step twice. The watch has Shortcuts actions of its own, going through the iPhone: apply a
-preset, switch on or off, brighter or dimmer, and the light's state, for Siri on the watch, its
-Action button and the Smart Stack. The iPhone app has the console
-too (Settings › Console).
+preset, switch on or off, brighter or dimmer, set the brightness, colour, colour temperature, scene
+or the whole light, play a custom scene, switch bulb, and get the light's state, for Siri on the
+watch, its Action button and the Smart Stack. The iPhone app has the console too (Settings ›
+Console).
 
 The iPhone app doesn't search the network: broadcasting needs Apple's multicast entitlement (paid
 accounts only), and probing every address on a network isn't acceptable on networks you don't own.
@@ -213,12 +218,12 @@ from the bulb menu at the top of the main screen, which also has Add Bulb….
 - **Lock Screen** (iPhone): a bulb status, with a power toggle on the rectangular size.
 - **Control Center:** controls for power, a preset of your choice, brighter and dimmer. On iPhone
   they also work from the Action button; on the Mac, from the menu bar.
-- **Tinted and clear** Home Screen styles (and macOS 26's tinted desktop widgets): preset tiles keep their
-  lightness in the tint.
-- **Light show Live Activity** (iPhone): the show's title, current cue and its colour, progress, and
-  play/pause and stop, on the Lock Screen and in the Dynamic Island, and small in the watch's Smart
-  Stack. A show carries on with the phone locked or in another app (a video's sound and cues, without
-  its picture).
+- **Tinted and clear** Home Screen styles (and macOS 26's tinted desktop widgets): preset tiles
+  keep their lightness in the tint.
+- **Light show Live Activity** (iPhone): the show's title, current cue and its colour, progress,
+  and play/pause and stop, on the Lock Screen and in the Dynamic Island, and small in the watch's
+  Smart Stack. A show carries on with the phone locked or in another app (a video's sound and cues,
+  without its picture).
 - **Home Screen quick actions** (touch and hold the app icon): power, and your favourite presets
   or else the ones you use most.
 
@@ -234,10 +239,10 @@ The watch has complications (status, a preset, power) for watch faces and the Sm
 Control Center controls (power, a preset, brighter, dimmer), which also work from the Smart Stack
 and the Action button. A tap opens the watch app, which asks the iPhone: watch widgets can't do it
 themselves. setPilot learns when you use each preset and switch the light on and off (recent days
-counting more, and spread over the hours around each time, so habits that vary still count), and
-its complications come forward in the Smart Stack in proportion; nothing is suggested until
-something's been used on three different days. Double tap (Series 9 and Ultra 2 on) switches the power on the main
-screen.
+counting more, and spread over the hours around each time, so habits that vary still count), and its
+complications come forward in the Smart Stack in proportion; nothing is suggested until something's
+been used on three different days. Double tap (Series 9 and Ultra 2 on) switches the power on the
+main screen.
 
 The Watch app's main screen is power and the presets (tap to apply). Below them:
 - **Controls**: mode, channels, temperature, Custom CCT (and which scale), scene (the bulb's and
@@ -257,18 +262,19 @@ The Watch app's main screen is power and the presets (tap to apply). Below them:
   as a preset; and **Bulb** to switch between the iPhone's bulbs (swipe one to name it), with the
   bulb's details and its device info.
 - Read-back mismatches ("Bulb didn't apply: …") show as on the iPhone.
-- While it's in the foreground it asks the iPhone for the state every 4 seconds. Each request wakes the iPhone
-  app if needed, which reconnects and re-registers with the bulb for pushes (and reads its state
-  again if it may have missed some while suspended), then forwards changes
-  to the watch as they arrive for as long as iOS keeps it awake. (iOS doesn't let it listen in the
+- While it's in the foreground it asks the iPhone for the state every 4 seconds. Each request
+  wakes the iPhone app if needed, which reconnects and re-registers with the bulb for pushes (and
+  reads its state again if it may have missed some while suspended), then forwards changes to the
+  watch as they arrive for as long as iOS keeps it awake. (iOS doesn't let it listen in the
   background indefinitely.)
 
 **Complications and Smart Stack** (watch): the bulb's status, a preset (tap to apply; pick from the
 suggestions when adding it), and power (tap to switch). They open the app to act, since watch
-widgets can't reach the iPhone themselves. watchOS doesn't let apps send UDP (only while streaming audio), so
-the watch sends every command to the iPhone app over WatchConnectivity, which talks to the bulb and
-replies with its state. The iPhone has to be in Bluetooth or Wi-Fi range of the watch; the iPhone
-app doesn't need to be open. The presets and last state are cached on the watch for when it isn't.
+widgets can't reach the iPhone themselves. watchOS doesn't let apps send UDP (only while streaming
+audio), so the watch sends every command to the iPhone app over WatchConnectivity, which talks to
+the bulb and replies with its state. The iPhone has to be in Bluetooth or Wi-Fi range of the watch;
+the iPhone app doesn't need to be open. The presets and last state are cached on the watch for when
+it isn't.
 
 Both run on iOS 26 and watchOS 26. Free signing lasts 7 days, so reinstall from Xcode weekly.
 
@@ -283,18 +289,18 @@ compilation conditions, so the code that needs them is left out otherwise.
 | `WIZ_APP_GROUPS` | YES | The widgets and Control Center controls on iPhone and Mac, the watch complications and controls (they read the apps' data through the group), and the Mac's command-line tool (it reaches the app through the group container) | App Groups; free accounts seem to manage, but if Xcode won't sign, set NO and they're left out of the apps. On the Mac the group is Team-ID-prefixed, so the Mac widgets and the command-line tool also need a development team (an ad-hoc build has no Team ID, so no container) |
 | `WIZ_ICLOUD` | NO | iCloud sync between Mac and iPhone: presets, custom scenes, CCT scales and bulb names item by item through CloudKit (changes to different items on two devices both survive; the later change to the same item wins), signing keys and your bulbs the same way (in encrypted fields), and settings (the fades, the adapting white, snapping, the light show's options, the flashing warning, the CCT scale in use, the log and console options, preset habits, the last light show) through key-value storage. Also Handoff (the light or a Compose draft, a custom scene or CCT scale being edited, the light show with its files and position; the watch offers its controls), a setPilot folder in iCloud Drive (where the library and light show dialogs start; Open Last Show works on every device), the library shared with your household (Settings › Share Library with Household: one household at a time; its owner, and anyone they make an administrator, manage who's in it with the system's sharing screens; leaving it, or being removed, asks whether to keep a copy as your own library or start fresh, and your other devices follow, keeping only what hadn't reached it), an offer of the bulb your other devices use, a question when the device's Apple ID changes, and one on signing out (keep this device's library, or remove it; signing back in, what changed meanwhile is added). The chosen bulb and the light show delay stay on each device | A paid account, the iCloud container `iCloud.nz.aaronrumpler.setPilot` on both App IDs, and before a release the CloudKit schema deployed to production |
 
-Not supported: storing scenes on the bulb (`setExtendedLightMode`: its 20 slots can't be read
-back, so writing one could overwrite a scene the WiZ app stored), changing the bulb's own settings
-(`setUserConfig`, except from the console), multiple bulbs, Rhythm and sync-box scenes (shown when the bulb is in one, but not settable),
-dual-head and fan devices.
+Not supported: storing scenes on the bulb (`setExtendedLightMode`: its 20 slots can't be read back,
+so writing one could overwrite a scene the WiZ app stored), changing the bulb's own settings
+(`setUserConfig`, except from the console), multiple bulbs, Rhythm and sync-box scenes (shown when
+the bulb is in one, but not settable), dual-head and fan devices.
 
 ## Colour temperature colours
 
 The Kelvin track and the cool/warm white sliders show black-body colours: the CIE 1931 Planckian
 locus (Kim et al. 2002 fit), converted to sRGB. Rendered exactly as measured against the display's
-white, 4200 K looks orange, which isn't how a bulb looks in a room, so the colours are adapted (CAT02
-von Kries) as if your eyes were adapted to 4500 K: the orange is gone by 4200 K and 6500 K looks
-clearly cooler.
+white, 4200 K looks orange, which isn't how a bulb looks in a room, so the colours are adapted
+(CAT02 von Kries) as if your eyes were adapted to 4500 K: the orange is gone by 4200 K and 6500 K
+looks clearly cooler.
 
 For testing, **Settings** (⌘,) has a slider for the adapting white, with a preview. It's stored in
 user defaults, so it can also be set from the terminal:
@@ -316,7 +322,8 @@ python3 tools/make_icon_layers.py 4800
 
 ## Requirements
 
-macOS 26 or later; iOS 26 (iPhone and iPad; it also runs on Vision Pro as the iPad app) and watchOS 26. Building needs Xcode 26.
+macOS 26 or later; iOS 26 (iPhone and iPad; it also runs on Vision Pro as the iPad app) and
+watchOS 26. Building needs Xcode 26.
 
 ## Build and run
 
@@ -331,9 +338,9 @@ open build/Release/setPilot.app
 ```
 
 The project signs to run locally (ad hoc) by default; pick your team under Signing & Capabilities if
-you want it signed with your own certificate. The app is sandboxed with outgoing and incoming network
-access (the latter for live updates). The project uses Xcode's folder-synchronised groups, so any
-file added to a folder is picked up without editing the project:
+you want it signed with your own certificate. The app is sandboxed with outgoing and incoming
+network access (the latter for live updates). The project uses Xcode's folder-synchronised groups,
+so any file added to a folder is picked up without editing the project:
 
 | Folder | Built into |
 |---|---|
