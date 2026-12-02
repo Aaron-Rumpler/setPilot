@@ -1689,7 +1689,8 @@ final class Model {
 
     /// A speed for the custom scene playing held for the parts' sake: no faster than shown
     /// (`partsSlower`), or faster with the scene flashing at the controls' speed already, so its
-    /// fastest calm speed, judged from the slowest part, is no faster than shown (as heldNote says).
+    /// fastest calm speed, judged from the slowest part, is slower than shown. heldNote and the
+    /// scripts' and the watch's refusals all word a hold this way by it.
     func heldForParts(_ asked: Double) -> Bool {
         partsSlower(asked)
             || partsDiffer == .speeds && knownCustomScene.map { $0.canBeJudged && $0.flashes(atSpeed: Int(speed)) } == true
@@ -1711,10 +1712,12 @@ final class Model {
             note = pushesUnseen
                 ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
                 : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
-        case .flashes(let scene) where partsSlower(asked) || (partsDiffer == .speeds && scene.canBeJudged && allowed <= speed):
+        case .flashes(let scene) where heldForParts(asked):
             // Slower than shown, but some part may be slower still: held to where it's calm. Or
-            // faster, with its fastest calm speed (from the slowest) no faster than shown: left
-            // where it is (never made slower when asked for faster).
+            // faster, with it flashing at the speed shown already, so its fastest calm speed (from
+            // the slowest) is slower: left where it is (never made slower when asked for faster).
+            // Said as scripts and the watch say it (heldForParts): one calm at the speed shown is
+            // held as it would be with the parts alike, below.
             note = "“\(scene.name)” flashes quickly at that speed (the light's parts may be at different speeds, and a speed goes to all of them), so it's \(allowed < speed ? "slowed to one where it doesn't" : "left as it is"): start it again with that speed (from a preset, say) to be asked first"
         case .flashes(let scene) where !scene.canBeJudged && scene.knownFast(atSpeed: Int(speed)):
             // Expected to flash already, as it is (by its modifier).
