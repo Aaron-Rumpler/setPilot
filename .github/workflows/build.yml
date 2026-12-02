@@ -40,20 +40,22 @@ jobs:
           kc="$RUNNER_TEMP/signing.keychain-db"
           p12="$RUNNER_TEMP/signing.p12"
           pem="$RUNNER_TEMP/signing.pem"
-          # However the step ends, even when a command fails, the keychain, the certificate (with
-          # its trust) and the files go with it. The certificate's commands get 30 seconds each,
-          # as one waiting on an authorization prompt would otherwise hold up the job.
+          # However the step ends, even when a command fails, the keychain (with the key), the
+          # certificate and its trust, and the files go with it. Removing the trust setting can
+          # wait on an authorization prompt that never comes on a runner, so the certificate's
+          # commands get 10 seconds each; the certificate is deleted from the System keychain
+          # either way, so the trust setting left (if it is) is for a certificate that's gone.
           cleanup() {
             echo "Removing the signing keychain and the certificate."
             security delete-keychain "$kc" 2>/dev/null || true
             if [ -f "$pem" ]; then
-              sudo perl -e 'alarm 30; exec @ARGV' security remove-trusted-cert -d "$pem" \
-                || echo "The certificate's trust setting wasn't removed."
+              (sudo perl -e 'alarm 10; exec @ARGV' security remove-trusted-cert -d "$pem"; exit $?) 2>/dev/null \
+                || echo "The trust setting wasn't removed (it waits on a prompt); the certificate is deleted below."
               hash=$(openssl x509 -noout -fingerprint -sha1 -in "$pem" 2>/dev/null | sed 's/.*=//; s/://g') || true
               if [ -n "$hash" ]; then
-                sudo perl -e 'alarm 30; exec @ARGV' security delete-certificate -Z "$hash" \
-                  /Library/Keychains/System.keychain > /dev/null \
-                  || echo "The certificate wasn't removed from the System keychain."
+                (sudo perl -e 'alarm 10; exec @ARGV' security delete-certificate -Z "$hash" \
+                  /Library/Keychains/System.keychain > /dev/null; exit $?) 2>/dev/null \
+                  || echo "The certificate wasn't deleted from the System keychain."
               fi
             fi
             rm -f "$p12" "$pem"
