@@ -587,22 +587,25 @@ struct ConsoleLog: View {
     }
 
     /// Puts a message into the console: a request as method and params (or as a raw message, in
-    /// raw mode or if it has no method); anything else (a reply, a push) as a raw message.
+    /// raw mode or if it has no method); anything else (a reply, a push) as a raw message. The raw
+    /// message is the text as it went, laid out over lines; one that parsing would change (a key
+    /// given twice, say) goes in exactly as it was sent, in raw mode.
     private func load(_ entry: LogEntry) {
-        raw = Net.json(Data(entry.text.utf8)).map { obj in
-            // A signed request's signature was for when it was sent; raw mode doesn't sign, so
-            // leave it out rather than send a stale one.
-            var obj = obj
-            if entry.kind == .sent, obj["hmac"] != nil {
-                obj["hmac"] = nil
-                obj["env"] = nil // added for signing only
-                if var params = obj["params"] as? [String: Any] {
-                    params["sigTs"] = nil
-                    obj["params"] = params
-                }
+        if entry.kind == .sent, !entry.parsingChangesIt, var obj = Net.json(Data(entry.text.utf8)), obj["hmac"] != nil {
+            // setPilot's own signed request (raw text isn't signed): its signature was for when it
+            // was sent, and raw mode doesn't sign, so it's left out rather than sent stale.
+            obj["hmac"] = nil
+            obj["env"] = nil // added for signing only
+            if var params = obj["params"] as? [String: Any] {
+                params["sigTs"] = nil
+                obj["params"] = params
             }
-            return JSONText.pretty(obj)
-        } ?? entry.text
+            raw = JSONText.pretty(obj)
+        } else if entry.parsingChangesIt || Net.json(Data(entry.text.utf8)) == nil {
+            raw = entry.text
+        } else {
+            raw = JSONLayout.indented(entry.text)
+        }
         if let request = entry.request {
             method = request.method
             let other = Net.json(Data(entry.text.utf8))?["params"]
@@ -642,7 +645,9 @@ struct LogRow: View {
                 if entry.kind == .failure {
                     Text(entry.text).foregroundStyle(.red)
                 } else {
-                    Text(JSONHighlighter.highlight(pretty ? (Net.json(Data(entry.text.utf8)).map { JSONText.pretty($0) } ?? entry.text) : entry.text))
+                    // Indented, only the space between tokens changes: every key and value shows
+                    // as it went (a key given twice, twice).
+                    Text(JSONHighlighter.highlight(pretty && Net.json(Data(entry.text.utf8)) != nil ? JSONLayout.indented(entry.text) : entry.text))
                 }
             }
             .lineLimit(pretty ? nil : 4)
