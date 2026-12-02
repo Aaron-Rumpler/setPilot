@@ -245,7 +245,7 @@ struct CustomSceneEditor: View {
     private func stepStrip(_ scene: Binding<CustomScene>) -> some View {
         let steps = scene.wrappedValue.steps
         let current = selectedIndex(scene.wrappedValue)
-        let start = min(max(scene.wrappedValue.startStep, 0), max(steps.count - 1, 0))
+        let start = scene.wrappedValue.played(advanced: advanced).playedStart // (a raw initStep's, if sent)
         return HStack(spacing: 8) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: true) {
@@ -355,42 +355,49 @@ struct CustomSceneEditor: View {
         insert(scene, CustomScene.Step(), at: after ? i + 1 : i)
     }
 
-    /// Puts `step` in at `index` and chooses it, the start step staying with its step. Up to the
-    /// most steps, checked here as the steps can change while a menu is open (iCloud).
+    /// Puts `step` in at `index` and chooses it, the start step (and a raw initStep) staying with
+    /// its step. Up to the most steps, checked here as the steps can change while a menu is open
+    /// (iCloud).
     private func insert(_ scene: Binding<CustomScene>, _ step: CustomScene.Step, at index: Int) {
         var s = scene.wrappedValue
         guard s.steps.count < CustomScene.maxSteps else { return }
+        let before = s.steps.map(\.id)
         let at = min(max(index, 0), s.steps.count)
         let start = min(max(s.startStep, 0), max(s.steps.count - 1, 0))
         s.steps.insert(step, at: at)
         s.startStep = start >= at && at < s.steps.count - 1 ? start + 1 : start
+        s.keepRawStart(stepsBefore: before)
         scene.wrappedValue = s
         selected = step.id
     }
 
     /// Deletes the step, never the last one. If it was the chosen one, the step now in its place
-    /// is chosen.
+    /// is chosen. The start step (and a raw initStep) stays with its step, or its place.
     private func deleteStep(_ scene: Binding<CustomScene>, _ id: UUID) {
         var s = scene.wrappedValue
         guard s.steps.count > 1, let i = s.steps.firstIndex(where: { $0.id == id }) else { return }
+        let before = s.steps.map(\.id)
         let chosen = selectedIndex(s).map { s.steps[$0].id }
         let start = min(max(s.startStep, 0), s.steps.count - 1)
         s.steps.remove(at: i)
         s.startStep = min(start > i ? start - 1 : start, s.steps.count - 1)
+        s.keepRawStart(stepsBefore: before)
         scene.wrappedValue = s
         selected = chosen == id ? s.steps[min(i, s.steps.count - 1)].id : chosen
     }
 
-    /// Moves the step to place `to`, the start and the chosen step staying with their steps.
-    /// Whether it moved.
+    /// Moves the step to place `to`, the start (and a raw initStep) and the chosen step staying
+    /// with their steps. Whether it moved.
     @discardableResult
     private func moveStep(_ scene: Binding<CustomScene>, _ id: UUID, to: Int) -> Bool {
         var s = scene.wrappedValue
         guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to), to != i else { return false }
+        let before = s.steps.map(\.id)
         let start = s.steps[min(max(s.startStep, 0), s.steps.count - 1)].id
         let chosen = selectedIndex(s).map { s.steps[$0].id }
         s.steps.insert(s.steps.remove(at: i), at: to)
         s.startStep = s.steps.firstIndex { $0.id == start } ?? 0
+        s.keepRawStart(stepsBefore: before)
         scene.wrappedValue = s
         selected = chosen
         return true
@@ -402,11 +409,12 @@ struct CustomSceneEditor: View {
         moveStep(scene, id, to: i + offset)
     }
 
-    /// The start step, kept to one of the steps.
+    /// The start step, as it plays (a raw initStep's, while Advanced Light Options is on and it's
+    /// one of the steps). Set, a raw initStep goes with it (CustomScene.setStart).
     private func startStep(_ scene: Binding<CustomScene>) -> Binding<Int> {
         Binding(
-            get: { min(max(scene.wrappedValue.startStep, 0), scene.wrappedValue.steps.count - 1) },
-            set: { scene.wrappedValue.startStep = $0 }
+            get: { min(scene.wrappedValue.played(advanced: advanced).playedStart, max(scene.wrappedValue.steps.count - 1, 0)) },
+            set: { scene.wrappedValue.setStart($0) }
         )
     }
 

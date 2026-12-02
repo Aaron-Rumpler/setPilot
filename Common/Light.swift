@@ -939,6 +939,26 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// The step it starts on, as sent: one of those that go.
     var sentStart: Int { min(max(startStep, 0), max(sentSteps - 1, 0)) }
 
+    /// The step it starts on as it plays: a raw initStep that's one of the steps sent (another
+    /// isn't played at all), else `sentStart`. Of `played`, so not a raw one while Advanced Light
+    /// Options is off.
+    var playedStart: Int { self[raw: .initStep].flatMap { (0..<sentSteps).contains($0) ? $0 : nil } ?? sentStart }
+
+    /// Starts it on step `index`, and a raw initStep it has goes with it, so they agree.
+    mutating func setStart(_ index: Int) {
+        startStep = index
+        if self[raw: .initStep] != nil { self[raw: .initStep] = sentStart }
+    }
+
+    /// Its steps were added to, deleted or moved (`before`: their IDs till then): a raw initStep
+    /// stays with its step, as the start step does, or if that was deleted, at its place, kept to
+    /// the steps sent. One that wasn't one of its steps is left (the bulb rejects it, as it says).
+    mutating func keepRawStart(stepsBefore before: [UUID]) {
+        guard let value = self[raw: .initStep], before.indices.contains(value) else { return }
+        let now = steps.firstIndex { $0.id == before[value] } ?? value
+        self[raw: .initStep] = min(max(now, 0), max(sentSteps - 1, 0))
+    }
+
     /// A raw value for one of elm's fields (nil: none, so setPilot's own goes, or none at all).
     subscript(raw field: ElmField) -> Int? {
         get { raw?[field.rawValue] }
