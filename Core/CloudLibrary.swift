@@ -653,6 +653,15 @@ final class CloudLibrary {
             return
         }
         progress.invitation = metadata
+        checkStillSharing()
+    }
+
+    /// Asking to join while this account seems to share its own library (the joins aren't
+    /// offered then): the role is read again, as it may be from before sharing stopped (that
+    /// changes nothing the account's other devices are told of). The question follows it.
+    private func checkStillSharing() {
+        guard progress.role == .owner else { return }
+        Task { await refreshHousehold() }
     }
 
     /// An invitation accepted: join that household's library, adding this device's library to
@@ -770,7 +779,7 @@ final class CloudLibrary {
     /// by Sync Now.
     private static let notJoinedYet = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
     private static let notCheckedYet = "Couldn't check the household's invitation yet: check you're online, then use Sync Now (it's asked again then)."
-    private static let sharingOwn = "You share your library with a household. To join another, first stop sharing yours (Settings › Manage Household)."
+    private static let sharingOwn = "Your library is shared, or people are invited to it. To join another household, first stop sharing yours (Settings › Manage Household)."
 
     /// Whether the account's own library (if `state` says it's in it) is shared with others:
     /// then it's a household already. Nil if that couldn't be read.
@@ -1485,6 +1494,7 @@ final class CloudLibrary {
             progress.pendingViewOnly = viewOnly
             progress.householdQuestion = .noRecord
             Self.showQuestion()
+            checkStillSharing()
         }
     }
 
@@ -1629,6 +1639,7 @@ final class CloudLibrary {
                     progress.pendingViewOnly = true
                     progress.householdQuestion = .noRecord
                     Self.showQuestion()
+                    checkStillSharing()
                 }
                 return
             }
@@ -1784,7 +1795,8 @@ final class CloudLibrary {
 
     /// Asked again (Settings' rows): keeping a copy of the household it's no longer in, or not.
     func askLeftAgain() {
-        guard saved.removed == true else { return }
+        // (Not while signed out or switched: leaveHousehold does nothing then.)
+        guard saved.removed == true, saved.switchPending != true, saved.signedOut == nil else { return }
         askRemoved()
     }
 
@@ -1917,8 +1929,11 @@ final class CloudLibrary {
 
     /// The household rows' state, as it is now.
     private func updateProgress() {
-        let putOut = saved.removed == true
+        // (Not while signed out or switched: it's worked out again on signing in.)
+        let putOut = saved.removed == true && saved.signedOut == nil && saved.switchPending != true
         if progress.putOut != putOut { progress.putOut = putOut }
+        let signedOutNow = saved.signedOut != nil
+        if progress.signedOutNow != signedOutNow { progress.signedOutNow = signedOutNow }
         let sorting = waiting || saved.joining != nil || saved.pendingHousehold != nil || saved.held != nil
         if progress.sortingOut != sorting { progress.sortingOut = sorting }
         // (Not while signed out or switched: askAgain does nothing then.)
@@ -2765,6 +2780,8 @@ final class CloudProgress {
     var roleKnown = false
     /// Signed out of iCloud: keep what's here, or remove it?
     var signedOut = false
+    /// Signed out of iCloud, whether that's been answered or not: nothing's synced till signing in.
+    var signedOutNow = false
     /// Something to say that isn't a question (why an invitation couldn't be accepted, say).
     var notice: String? {
         didSet {
@@ -2907,7 +2924,8 @@ struct HouseholdRows: View {
             }
         } else if progress.sortingOut || !progress.roleKnown {
             // Not offered until it's known this account isn't in a household or sharing already.
-            LabeledContent("Library", value: progress.sortingOut ? "Working out where this device's library goes…" : "Checking iCloud…")
+            LabeledContent("Library", value: progress.signedOutNow ? "Not signed in to iCloud"
+                           : progress.sortingOut ? "Working out where this device's library goes…" : "Checking iCloud…")
                 .modifier(Refreshing(scenePhase: scenePhase, household: progress.household))
         } else {
             ShareLink(item: HouseholdShare(existing: progress.ownShare), preview: SharePreview("setPilot Library")) {
@@ -3053,7 +3071,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
             Button("Not Now", role: .cancel) { progress.invitation = nil }
         } message: {
             if sharing {
-                Text("You share your own library with a household, so you can't join another: first stop sharing yours (Settings › Manage Household).")
+                Text("Your library is shared, or people are invited to it, so you can't join another household: first stop sharing yours (Settings › Manage Household).")
             } else {
                 Text("Presets, custom scenes, CCT scales, bulbs and signing keys are then shared with everyone in it, on all your devices."
                      + " Replacing yours doesn't keep them."
@@ -3137,7 +3155,7 @@ private struct HouseholdInvitationPrompt: ViewModifier {
             return "Your account's library was replaced on another of your devices since this one last synced (a household left starting fresh, say), and these items on this device hadn't reached it. Keep them in your library, or remove them?"
         }
         if sharing {
-            return "It was accepted, and joining it wasn't finished. You share your own library with a household, so you can't join another: decline it, or first stop sharing yours (Settings › Manage Household)."
+            return "It was accepted, and joining it wasn't finished. Your library is shared, or people are invited to it, so you can't join another household: decline it, or first stop sharing yours (Settings › Manage Household)."
         }
         if viewOnly {
             return "It was accepted, and joining it wasn't finished. Join it now, replacing your presets, custom scenes, CCT scales, bulbs and signing keys on all your devices with the household's (yours aren't kept), or decline it?" + Self.viewOnlyNote
