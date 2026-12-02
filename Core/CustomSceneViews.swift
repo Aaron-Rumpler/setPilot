@@ -74,7 +74,8 @@ struct CustomSceneEditor: View {
                         ForEach(CustomScene.Timing.allCases, id: \.self) { Text($0.name).tag($0) }
                     }
                     Picker("Start At", selection: startStep(binding)) {
-                        ForEach(binding.wrappedValue.steps.indices, id: \.self) { Text("Step \($0 + 1)").tag($0) }
+                        // Only the steps that are played (the first 12) can be the start.
+                        ForEach(0..<min(binding.wrappedValue.steps.count, CustomScene.maxSteps), id: \.self) { Text("Step \($0 + 1)").tag($0) }
                     }
                 } header: {
                     Text("Playback")
@@ -101,7 +102,7 @@ struct CustomSceneEditor: View {
                 } header: {
                     Text("Steps")
                 } footer: {
-                    Text("Up to \(CustomScene.maxSteps) steps. Level dims steps of only warm or cool white; most colours look much the same until it's very low. To dim the whole scene, use Brightness above.")
+                    Text(stepsNote(binding.wrappedValue))
                 }
                 // Not disabled when locked: choosing a step only shows it (adding is, in the strip).
             }
@@ -189,7 +190,7 @@ struct CustomSceneEditor: View {
     private func stepStrip(_ scene: Binding<CustomScene>) -> some View {
         let steps = scene.wrappedValue.steps
         let current = selectedIndex(scene.wrappedValue)
-        let start = min(max(scene.wrappedValue.startStep, 0), max(steps.count - 1, 0))
+        let start = sentStart(scene.wrappedValue)
         return HStack(spacing: 8) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: true) {
@@ -205,9 +206,12 @@ struct CustomSceneEditor: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            // One past the steps that go (from a file or a newer build): shown, but not played.
+                            .opacity(i >= CustomScene.maxSteps ? 0.4 : 1)
+                            .help(i >= CustomScene.maxSteps ? "Not played: a scene plays its first \(CustomScene.maxSteps) steps" : "")
                             .contextMenu { stepActions(scene, id: step.id).disabled(locked) }
                             .id(step.id)
-                            .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")")
+                            .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")\(i >= CustomScene.maxSteps ? ", not played" : "")")
                             .accessibilityValue(step.spokenSummary(ownTiming: scene.wrappedValue.timing == .steps))
                             .accessibilityHint("Shows the step's settings")
                             .accessibilityAddTraits(i == current ? .isSelected : [])
@@ -350,12 +354,25 @@ struct CustomSceneEditor: View {
         moveStep(scene, id, to: i + offset)
     }
 
-    /// The start step, kept to one of the steps.
+    /// The start step, kept to one of the steps that are played.
     private func startStep(_ scene: Binding<CustomScene>) -> Binding<Int> {
         Binding(
-            get: { min(max(scene.wrappedValue.startStep, 0), scene.wrappedValue.steps.count - 1) },
+            get: { sentStart(scene.wrappedValue) },
             set: { scene.wrappedValue.startStep = $0 }
         )
+    }
+
+    /// Under the steps: how many go, and about Level.
+    private func stepsNote(_ scene: CustomScene) -> String {
+        let count = scene.steps.count > CustomScene.maxSteps
+            ? "Only the first \(CustomScene.maxSteps) steps are played; the dimmed ones after them aren't sent."
+            : "Up to \(CustomScene.maxSteps) steps."
+        return count + " Level dims steps of only warm or cool white; most colours look much the same until it's very low. To dim the whole scene, use Brightness above."
+    }
+
+    /// The step it starts on, as sent: one of the steps that go (the first 12), as the bulb is told.
+    private func sentStart(_ scene: CustomScene) -> Int {
+        min(max(scene.startStep, 0), max(min(scene.steps.count, CustomScene.maxSteps) - 1, 0))
     }
 
     /// Not edited while the stored scenes are a newer build's: changes would be lost. The steps
@@ -404,7 +421,7 @@ struct CustomSceneEditor: View {
         Button("Make Start Step") {
             if let j = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) { startStep(scene).wrappedValue = j }
         }
-        .disabled(i == startStep(scene).wrappedValue)
+        .disabled(i == startStep(scene).wrappedValue || i >= CustomScene.maxSteps) // (one after those played: never played)
         Divider()
         Button("Move Left") { moveStep(scene, id, by: -1) }.disabled(i == 0)
         Button("Move Right") { moveStep(scene, id, by: 1) }.disabled(i >= steps.count - 1)
