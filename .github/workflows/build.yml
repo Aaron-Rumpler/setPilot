@@ -31,33 +31,45 @@ jobs:
       # .p12, and MAC_SIGNING_PASSWORD), the app is re-signed with it, so its identity stays the
       # same from build to build. Without them (forks, say), it stays signed ad hoc.
       - name: Sign with the owner's certificate
+        timeout-minutes: 10
         env:
           P12: ${{ secrets.MAC_SIGNING_P12 }}
           P12_PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
         run: |
           if [ -z "$P12" ]; then echo "No certificate in the secrets: signed ad hoc."; exit 0; fi
           kc="$RUNNER_TEMP/signing.keychain-db"
+          p12="$RUNNER_TEMP/signing.p12"
+          pem="$RUNNER_TEMP/signing.pem"
+          # However the step ends, even when a command fails, the keychain, the certificate's
+          # trust and the files go with it.
+          cleanup() {
+            security delete-keychain "$kc" 2>/dev/null || true
+            if [ -f "$pem" ]; then
+              sudo security remove-trusted-cert -d "$pem" 2>/dev/null || true
+            fi
+            rm -f "$p12" "$pem"
+          }
+          trap cleanup EXIT
           kcpass=$(uuidgen)
-          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          printf '%s' "$P12" | base64 --decode > "$p12"
           security create-keychain -p "$kcpass" "$kc"
           security set-keychain-settings -lut 3600 "$kc"
           security unlock-keychain -p "$kcpass" "$kc"
-          security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security import "$p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" > /dev/null
-          rm "$RUNNER_TEMP/signing.p12"
+          rm "$p12"
           # codesign looks for the identity in the search list, so the keychain goes on it.
           security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
           # A self-signed certificate isn't trusted for code signing until it's told to be: trusted
-          # here on the runner only (it changes nothing about how the app is checked elsewhere).
-          security find-certificate -a -p "$kc" > "$RUNNER_TEMP/signing.pem"
+          # here on the runner only, until the step ends (it changes nothing about how the app is
+          # checked elsewhere).
+          security find-certificate -a -p "$kc" > "$pem"
           sudo security add-trusted-cert -d -r trustRoot -p codeSign \
-            -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
-          rm "$RUNNER_TEMP/signing.pem"
+            -k /Library/Keychains/System.keychain "$pem"
           security find-identity -p codesigning "$kc"
           identity=$(security find-identity -v -p codesigning "$kc" | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
           test -n "$identity"
           tools/resign-mac.sh build/Release/setPilot.app "$identity" "$kc"
-          security delete-keychain "$kc"
       - name: Check signature, entitlements and commit
         run: |
           codesign --verify --strict --verbose=2 build/Release/setPilot.app
