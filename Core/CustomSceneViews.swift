@@ -588,14 +588,17 @@ struct LiveSlider: View {
     var unit = ""
     var kelvin = false
     @Binding var value: Double
+    /// Called with true when a drag of the knob starts, and false when it ends.
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     var body: some View {
         #if os(macOS)
         ChannelSlider(label: label, tint: kelvin ? nil : tint, range: range,
                       marks: kelvin ? [2200, 2700, 4200, 6500] : [], scale: kelvin ? .mired : .linear,
-                      colourTemperatureStrip: kelvin, value: $value)
+                      colourTemperatureStrip: kelvin, value: $value, onEditingChanged: onEditingChanged)
         #else
-        MobileSlider(label: label, tint: tint, range: range, mired: kelvin, unit: unit, value: $value)
+        MobileSlider(label: label, tint: tint, range: range, mired: kelvin, unit: unit, value: $value,
+                     onEditingChanged: onEditingChanged)
         #endif
     }
 }
