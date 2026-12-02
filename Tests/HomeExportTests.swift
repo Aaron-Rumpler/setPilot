@@ -25,7 +25,7 @@ final class HomeExportTests: XCTestCase {
         XCTAssertEqual(names["aabbcc000002"], "Lounge - Ceiling")
         XCTAssertEqual(names["aabbcc000003"], "Hall", "a room's only light is named after the room")
         XCTAssertEqual(names["aabbcc000005"], "Spare")
-        XCTAssertNil(names["aabbcc000004"], "only lights")
+        XCTAssertFalse(names.keys.contains("aabbcc000004"), "only lights")
         XCTAssertEqual(plan.key, "00112233445566778899aabbccddeeff")
         XCTAssertEqual(plan.homeName, "Flat")
     }
