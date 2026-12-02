@@ -158,10 +158,12 @@ enum URLCommands {
 
     /// The x-success or x-error URL with the result added, if the link gave one (and it may be
     /// opened). The state goes without the bulb's MAC and address: a web page needn't learn them.
+    /// Its name is matched without regard to case, as every other parameter is (its value is
+    /// taken as it is, without reading "+" as a space, so a callback keeps its own query).
     static func callback(for url: URL, result: ScriptResult) -> URL? {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let key = result.error == nil ? "x-success" : "x-error"
-        guard let target = items.first(where: { $0.name == key })?.value,
+        guard let target = items.first(where: { $0.name.lowercased() == key })?.value,
               var callback = URLComponents(string: target),
               let scheme = callback.scheme?.lowercased(), !refusedCallbackSchemes.contains(scheme) else { return nil }
         var extra: [URLQueryItem] = []

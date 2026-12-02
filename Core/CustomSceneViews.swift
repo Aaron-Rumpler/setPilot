@@ -84,7 +84,8 @@ struct CustomSceneEditor: View {
                         ForEach(CustomScene.Timing.allCases, id: \.self) { Text($0.name).tag($0) }
                     }
                     Picker("Start At", selection: startStep(binding)) {
-                        ForEach(binding.wrappedValue.steps.indices, id: \.self) { Text("Step \($0 + 1)").tag($0) }
+                        // Only the steps that are played (the first 12) can be the start.
+                        ForEach(0..<binding.wrappedValue.sentSteps, id: \.self) { Text("Step \($0 + 1)").tag($0) }
                     }
                     if advanced { advancedSettings(binding) }
                 } header: {
@@ -110,7 +111,7 @@ struct CustomSceneEditor: View {
                 } header: {
                     Text("Steps")
                 } footer: {
-                    Text("Up to \(CustomScene.maxSteps) steps. Level dims steps of only warm or cool white; most colours look much the same until it's very low. To dim the whole scene, use Brightness above.")
+                    Text(stepsNote(binding.wrappedValue))
                 }
                 // Not disabled when locked: choosing a step only shows it (adding is, in the strip).
             }
@@ -261,9 +262,12 @@ struct CustomSceneEditor: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            // One past the steps that go (from a file or a newer build): shown, but not played.
+                            .opacity(i >= CustomScene.maxSteps ? 0.4 : 1)
+                            .help(i >= CustomScene.maxSteps ? "Not played: a scene plays its first \(CustomScene.maxSteps) steps" : "")
                             .contextMenu { stepActions(scene, id: step.id).disabled(locked) }
                             .id(step.id)
-                            .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")")
+                            .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")\(i >= CustomScene.maxSteps ? ", not played" : "")")
                             .accessibilityValue(step.spokenSummary(ownTiming: ownTiming(scene.wrappedValue)))
                             .accessibilityHint("Shows the step's settings")
                             .accessibilityAddTraits(i == current ? .isSelected : [])
@@ -341,11 +345,15 @@ struct CustomSceneEditor: View {
         }
     }
 
-    /// A copy of the step, after it, and chosen.
+    /// A copy of the step, after it, and chosen. A newer build's fields on the step go with it,
+    /// as with a duplicated scene.
     private func duplicateStep(_ scene: Binding<CustomScene>, _ id: UUID) {
-        guard let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
+        guard scene.wrappedValue.steps.count < CustomScene.maxSteps,
+              let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return }
         var copy = scene.wrappedValue.steps[i]
         copy.id = UUID()
+        // Before it's added (and saved).
+        model.library.copyElementExtras(in: scene.wrappedValue.id, list: "steps", from: id, to: copy.id)
         insert(scene, copy, at: i + 1)
     }
 
@@ -409,13 +417,22 @@ struct CustomSceneEditor: View {
         moveStep(scene, id, to: i + offset)
     }
 
-    /// The start step, as it plays (a raw initStep's, while Advanced Light Options is on and it's
-    /// one of the steps). Set, a raw initStep goes with it (CustomScene.setStart).
+    /// The start step, as it plays: one of the steps that are played (a raw initStep's, while
+    /// Advanced Light Options is on and it's one of those). Set, a raw initStep goes with it
+    /// (CustomScene.setStart).
     private func startStep(_ scene: Binding<CustomScene>) -> Binding<Int> {
         Binding(
-            get: { min(scene.wrappedValue.played(advanced: advanced).playedStart, max(scene.wrappedValue.steps.count - 1, 0)) },
+            get: { scene.wrappedValue.played(advanced: advanced).playedStart },
             set: { scene.wrappedValue.setStart($0) }
         )
+    }
+
+    /// Under the steps: how many go, and about Level.
+    private func stepsNote(_ scene: CustomScene) -> String {
+        let count = scene.steps.count > CustomScene.maxSteps
+            ? "Only the first \(CustomScene.maxSteps) steps are played; the dimmed ones after them aren't sent."
+            : "Up to \(CustomScene.maxSteps) steps."
+        return count + " Level dims steps of only warm or cool white; most colours look much the same until it's very low. To dim the whole scene, use Brightness above."
     }
 
     /// Not edited while the stored scenes are a newer build's: changes would be lost. The steps
@@ -464,7 +481,7 @@ struct CustomSceneEditor: View {
         Button("Make Start Step") {
             if let j = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) { startStep(scene).wrappedValue = j }
         }
-        .disabled(i == startStep(scene).wrappedValue)
+        .disabled(i == startStep(scene).wrappedValue || i >= CustomScene.maxSteps) // (one after those played: never played)
         Divider()
         Button("Move Left") { moveStep(scene, id, by: -1) }.disabled(i == 0)
         Button("Move Right") { moveStep(scene, id, by: 1) }.disabled(i >= steps.count - 1)
@@ -683,14 +700,17 @@ struct LiveSlider: View {
     var unit = ""
     var kelvin = false
     @Binding var value: Double
+    /// Called with true when a drag of the knob starts, and false when it ends.
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     var body: some View {
         #if os(macOS)
         ChannelSlider(label: label, tint: kelvin ? nil : tint, range: range,
                       marks: kelvin ? [2200, 2700, 4200, 6500] : [], scale: kelvin ? .mired : .linear,
-                      colourTemperatureStrip: kelvin, value: $value)
+                      colourTemperatureStrip: kelvin, value: $value, onEditingChanged: onEditingChanged)
         #else
-        MobileSlider(label: label, tint: tint, range: range, mired: kelvin, unit: unit, value: $value)
+        MobileSlider(label: label, tint: tint, range: range, mired: kelvin, unit: unit, value: $value,
+                     onEditingChanged: onEditingChanged)
         #endif
     }
 }

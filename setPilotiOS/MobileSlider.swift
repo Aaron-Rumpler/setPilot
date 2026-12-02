@@ -12,6 +12,8 @@ struct MobileSlider: View {
     var mired = false
     var unit = ""
     @Binding var value: Double
+    /// Called with true when a drag of the knob starts, and false when it ends.
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     @State private var editing = false
     /// This drag started with a touch and hold: no snapping.
@@ -50,6 +52,7 @@ struct MobileSlider: View {
             Slider(value: position, in: 0...1, onEditingChanged: { active in
                 sliding = active
                 if !active { fine = false }
+                onEditingChanged?(active)
             })
                 .modifier(FineDrag(fine: $fine, sliding: sliding))
                 .tint(tint)

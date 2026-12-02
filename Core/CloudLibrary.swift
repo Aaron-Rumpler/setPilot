@@ -3041,17 +3041,26 @@ private struct HouseholdInvitationPrompt: ViewModifier {
         // not joined (the question below), as its share said.
         let viewOnly = invitation?.participantPermission == .readOnly
         let viewOnlyNote: String = viewOnly ? Self.viewOnlyNote : ""
+        // Sharing its own library, the account can't join another: nothing to join with, as for
+        // one accepted and not joined (`join` checks again, as the role may not be known yet).
+        let sharing = progress.role == .owner
         content.alert("Join this household's setPilot library?",
                       isPresented: Binding(get: { progress.invitation != nil }, set: { if !$0 { progress.invitation = nil } })) {
-            if !viewOnly { Button("Join, Adding Mine") { answer(invitation, addMine: true) } }
-            Button("Join, Replacing Mine", role: .destructive) { answer(invitation, addMine: false) }
+            if !sharing {
+                if !viewOnly { Button("Join, Adding Mine") { answer(invitation, addMine: true) } }
+                Button("Join, Replacing Mine", role: .destructive) { answer(invitation, addMine: false) }
+            }
             Button("Not Now", role: .cancel) { progress.invitation = nil }
         } message: {
-            Text("Presets, custom scenes, CCT scales, bulbs and signing keys are then shared with everyone in it, on all your devices."
-                 + " Replacing yours doesn't keep them."
-                 + viewOnlyNote
-                 + (progress.putOut ? " This also answers what to do about the household you're no longer in."
-                    : progress.household != nil ? " You leave the household you're in now." : ""))
+            if sharing {
+                Text("You share your own library with a household, so you can't join another: first stop sharing yours (Settings › Manage Household).")
+            } else {
+                Text("Presets, custom scenes, CCT scales, bulbs and signing keys are then shared with everyone in it, on all your devices."
+                     + " Replacing yours doesn't keep them."
+                     + viewOnlyNote
+                     + (progress.putOut ? " This also answers what to do about the household you're no longer in."
+                        : progress.household != nil ? " You leave the household you're in now." : ""))
+            }
         }
         // Put out of the household (or this account took itself out): a copy, or a fresh start.
         .alert(progress.leftSelf ? "You've left the household" : progress.leftElsewhere ? "Your account is no longer in its household" : "You're no longer in the household",

@@ -430,6 +430,8 @@ struct ChannelSlider: View {
     /// After the number, for VoiceOver ("%").
     var unit = ""
     @Binding var value: Double
+    /// Called with true when a drag of the knob starts, and false when it ends.
+    var onEditingChanged: ((Bool) -> Void)? = nil
     @AppStorage(Stepping.snapKey) private var snaps = true
 
     var body: some View {
@@ -439,7 +441,8 @@ struct ChannelSlider: View {
             // or Option is held; the field works in 1s.
             SnappingSlider(value: $value, range: range, step: Stepping.snapStep(for: range, snapping: snaps),
                            marks: marks, scale: scale,
-                           colourTemperatureStrip: colourTemperatureStrip, tint: tint, label: label, unit: unit)
+                           colourTemperatureStrip: colourTemperatureStrip, tint: tint, label: label, unit: unit,
+                           onEditingChanged: onEditingChanged)
                 // Centre the row on the track, not on the track plus the marks below it.
                 .alignmentGuide(VerticalAlignment.center) { _ in SnapSliderContainer.sliderHeight / 2 }
             NumberField(value: $value, range: range, label: label)

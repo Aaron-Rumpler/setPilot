@@ -231,7 +231,8 @@ private struct LightShowScreen: View {
             transport
             HStack(spacing: 6) {
                 LiveSlider(label: "Bulb delay", range: LightShowPlayer.delayRange, unit: " ms",
-                           value: Binding(get: { player.delay }, set: { player.delay = $0.rounded() }))
+                           value: Binding(get: { player.delay }, set: { player.delay = $0.rounded() }),
+                           onEditingChanged: { player.setDelayDragging($0) })
                 #if os(macOS)
                 Text("ms").foregroundStyle(.secondary)
                 #endif

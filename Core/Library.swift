@@ -182,6 +182,16 @@ final class Library {
         extras[copy.uuidString] = Self.remapped(more, keys)
     }
 
+    /// Gives a copy of one of an item's elements (a scene's step), made within the item, the
+    /// original element's newer-build fields, so the copy syncs with them as the original does.
+    /// `list` is the item's field the elements are in ("steps").
+    func copyElementExtras(in item: UUID, list: String, from original: UUID, to copy: UUID) {
+        guard case .elements(var byKey)? = extras[item.uuidString]?[list],
+              let more = byKey[original.uuidString] else { return }
+        byKey[copy.uuidString] = more
+        extras[item.uuidString]?[list] = .elements(byKey)
+    }
+
     /// Extras with their elements' ID keys changed by `keys`, at any depth.
     private static func remapped(_ more: [String: Extra], _ keys: [String: String]) -> [String: Extra] {
         more.mapValues { extra -> Extra in

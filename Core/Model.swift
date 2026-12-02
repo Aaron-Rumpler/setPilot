@@ -355,7 +355,7 @@ final class Model {
     /// Waits for what became of change `t`: answered and read back as asked (done), not applied,
     /// refused, not answered, or not known (another change went before it was answered). Settled
     /// by the bulb's own retries giving up, so the wait is a backstop.
-    func result(of t: Int, timeout: Double = Model.answerTimeout * 2) async -> ChangeResult {
+    func result(of t: Int, timeout: Double = BulbTiming.answerTimeout * 2) async -> ChangeResult {
         // Let go of already (many changes since): long settled, but what as isn't kept.
         if t <= forgottenUpTo, results[t] == nil { return .notKnown("Many changes followed, so what became of this one isn't known.") }
         // At least until the latest change's read-back has had its own time (it may go as late
@@ -2458,7 +2458,7 @@ final class Model {
     @ObservationIgnored private var pilotReads = 0
 
     /// Pull to refresh: `resume`, then wait (up to `timeout`) until the bulb's state has been read.
-    func refresh(timeout: Double = Model.answerTimeout) async {
+    func refresh(timeout: Double = BulbTiming.answerTimeout) async {
         let before = pilotReads
         resume()
         let end = Date().addingTimeInterval(timeout)
@@ -2601,7 +2601,7 @@ final class Model {
     /// If the state is being read again (see `ensureLive`), waits for that too, so what's sent and
     /// reported starts from the bulb's real state. Just found not answering: false at once.
     /// `fresh`: read afresh even if the bulb was just heard from (judging by what's playing).
-    func waitUntilControllable(timeout: Double = Model.answerTimeout, fresh: Bool = false) async -> Bool {
+    func waitUntilControllable(timeout: Double = BulbTiming.answerTimeout, fresh: Bool = false) async -> Bool {
         // No bulb chosen: nothing to wait for (and nothing to remember as not answering).
         guard !(UserDefaults.standard.string(forKey: Self.addressKey) ?? "").isEmpty else { return false }
         // Just found not answering (even if it still shows as connected, a read-back just went
@@ -2650,7 +2650,7 @@ final class Model {
     }
 
     /// Waits until the last change has been read back (or `timeout`).
-    func waitUntilSettled(timeout: Double = Model.answerTimeout) async {
+    func waitUntilSettled(timeout: Double = BulbTiming.answerTimeout) async {
         let end = Date().addingTimeInterval(timeout)
         while pending && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
     }

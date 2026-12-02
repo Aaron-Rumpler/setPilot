@@ -249,6 +249,11 @@ final class LightShowPlayer {
         .flatMap { $0.isFinite ? LightShowPlayer.delayRange.clamp($0) : nil } ?? 200 {
         didSet {
             UserDefaults.standard.set(delay, forKey: Self.delayKey)
+            // Nothing goes while it's being changed; then the state at the new point, once.
+            if delay != oldValue {
+                delayChanged = .now
+                sentUpTo = nil
+            }
             if !isPlaying { showPosition(at: time) } // the highlight and stage follow while paused
         }
     }
@@ -297,8 +302,13 @@ final class LightShowPlayer {
     @ObservationIgnored private var speedTask: Task<Void, Never>?
     /// A seek made without a completion handler (the item wasn't ready): where to, and when.
     @ObservationIgnored private var plainSeek: (to: Double, at: Date)?
-    /// The delay the cues were last sent with, to tell a change of it from a jump in the media.
-    @ObservationIgnored private var sentDelay: Double?
+    /// The delay slider is being dragged.
+    @ObservationIgnored private var delayDragging = false
+    /// When the delay was last changed.
+    @ObservationIgnored private var delayChanged = Date.distantPast
+    /// How long the delay stays put before cues go again (a stepper or key held down changes it
+    /// several times a second).
+    static let delaySettle = 0.4
     @ObservationIgnored private var settingsObserver: NSObjectProtocol?
 
     /// The one on screen, for Handoff (there's one at a time). Held by HandoffRouter, where
@@ -534,6 +544,14 @@ final class LightShowPlayer {
         }
     }
 
+    /// While the delay slider is dragged, nothing is sent: the state at the new point goes once
+    /// it's let go of (sent cue by cue as the delay moved past them, a calm show could change the
+    /// light many times a second).
+    func setDelayDragging(_ on: Bool) {
+        delayDragging = on
+        if !on { delayChanged = .now }
+    }
+
     /// While the transport slider is dragged, its value isn't overwritten by playback.
     func setScrubbing(_ on: Bool) {
         scrubbing = on
@@ -548,11 +566,12 @@ final class LightShowPlayer {
         // the media, and a cue at the very end may fall after the last tick): sent now, as they'd
         // have been, unless the light's put back anyway.
         let end = duration + max(delay, 0) / 1000
-        // (Only a seek to the end: Stop, a tapped cue or a new show also clear sentUpTo, and one of
-        // those just before the end notification isn't at the end.)
+        // (Only a seek to the end, or a new delay not sent yet: Stop, a tapped cue or a new show also
+        // clear sentUpTo, and one of those just before the end notification isn't at the end.)
         if sentUpTo == nil, time >= duration - 0.05, let show, !show.cues.isEmpty {
-            // A seek still landing as it ended (dragged or tapped to the very end): the state
-            // there, sent unless the light's put back anyway, and shown either way.
+            // A seek still landing as it ended (dragged or tapped to the very end), or a delay
+            // changed just before: the state there, sent unless the light's put back anyway, and
+            // shown either way.
             if restores { showPosition(at: duration) } else { catchUp(to: end, in: show) }
         } else if !restores, sentUpTo != nil, let show, nextCue < show.cues.count {
             let end = end + Self.slack
@@ -646,38 +665,16 @@ final class LightShowPlayer {
         // Nothing while the position is being dragged or a seek is landing: the state at the new
         // place goes once it's there, not once per step on the way.
         guard !scrubbing, !seeking else { return }
-        let showTime = now + delay / 1000
-        // The delay was changed (likely by dragging its slider): carry on from the new point
-        // rather than catching up from scratch. Cues it moved past go as the state they add up
-        // to; moved back, the ones since are sent again as they come round.
-        if let sentUpTo, delay != sentDelay {
-            // Where the show would be now with the delay as it was: cues up to there came due
-            // anyway, and go as they are (their own fades); only the ones the change moved past
-            // go as the state they add up to, as a cut.
-            let natural = now + (sentDelay ?? delay) / 1000
-            sentDelay = delay
-            if abs(showTime - sentUpTo) < 2 {
-                let next = show.cues.firstIndex { $0.time > showTime + Self.slack } ?? show.cues.count
-                if next > nextCue {
-                    let due = show.cues[nextCue..<next]
-                    let skipped = due.firstIndex { $0.time > natural + Self.slack } ?? next
-                    for cue in due[..<skipped] {
-                        send(cue.pilot)
-                        light = LightShow.state(after: show.cues[...cue.id])
-                    }
-                    if skipped < next { sendState(LightShow.state(after: show.cues[skipped..<next]), trans: 0) }
-                }
-                if next != nextCue {
-                    currentCue = next > 0 ? next - 1 : nil
-                    light = next > 0 ? LightShow.state(after: show.cues[..<next]) : [:]
-                }
-                nextCue = next
-                self.sentUpTo = showTime
-                return
-            }
+        // Nor while the delay is being changed (its slider dragged, or a stepper or key held), as
+        // for the position: the highlight follows, and the state at the new point goes once the
+        // delay has stayed put a moment.
+        if delayDragging || Date.now.timeIntervalSince(delayChanged) < Self.delaySettle {
+            let next = show.cues.firstIndex { $0.time > now + delay / 1000 + Self.slack } ?? show.cues.count
+            if (next > 0 ? next - 1 : nil) != currentCue { showPosition(at: now) }
+            return
         }
-        sentDelay = delay
-        // A jump (seek, a stall, starting): send the state at the new place.
+        let showTime = now + delay / 1000
+        // A jump (seek, a stall, starting, a new delay): send the state at the new place.
         if sentUpTo == nil || showTime < sentUpTo! - 0.05 || showTime > sentUpTo! + 0.5 {
             catchUp(to: showTime, in: show)
             return

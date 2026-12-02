@@ -118,6 +118,10 @@ final class URLCommandTests: XCTestCase {
         let plus = try XCTUnwrap(URLCommands.callback(for: url, result: ScriptResult(error: ScriptError(code: .notFound, message: "No Red+Blue"))))
         XCTAssertTrue(plus.absoluteString.contains("Red%2BBlue"))
         XCTAssertNil(URLCommands.callback(for: URL(string: "setpilot://get")!, result: ScriptResult(state: state)))
+        // Its name is matched without regard to case, like every other parameter.
+        let upper = URL(string: "setpilot://x-callback-url/get?X-Success=app://ok&X-ERROR=app://err")!
+        XCTAssertEqual(URLCommands.callback(for: upper, result: ScriptResult(state: state))?.host(), "ok")
+        XCTAssertEqual(URLCommands.callback(for: upper, result: ScriptResult(error: ScriptError(code: .notFound, message: "No")))?.host(), "err")
     }
 }
 

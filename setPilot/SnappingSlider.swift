@@ -49,6 +49,8 @@ struct SnappingSlider: NSViewRepresentable {
     var label = ""
     /// After the number, for VoiceOver ("60%", as on iPhone and the watch).
     var unit = ""
+    /// Called with true when the mouse goes down on the slider, and false when it's let go.
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -89,6 +91,7 @@ struct SnappingSlider: NSViewRepresentable {
         slider.step = step
         slider.trackFillColor = tint.map { NSColor($0) }
         slider.setAccessibilityLabel(label)
+        slider.onTracking = onEditingChanged
         // A temperature's colour in words too, for VoiceOver ("2700 K, warm white").
         if colourTemperatureStrip {
             slider.valueDescription = { kelvin in "\(Int(kelvin.rounded())) K, \(ColourNames.name(kelvin: kelvin))" }
@@ -137,6 +140,8 @@ final class SnapSlider: NSSlider {
     var step: Double = 1
     /// What VoiceOver says for the value, if more than the number.
     var valueDescription: ((Double) -> String)?
+    /// Called with true when the mouse goes down on it, and false when it's let go.
+    var onTracking: ((Bool) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -176,9 +181,11 @@ final class SnapSlider: NSSlider {
         RunLoop.current.add(hold, forMode: .common)
         tracking = true
         pressPosition = start
+        onTracking?(true)
         super.mouseDown(with: event) // tracks until mouse-up
         tracking = false
         pressPosition = nil
+        onTracking?(false)
         hold.invalidate()
         fineDrag = false
         showFine(false)
