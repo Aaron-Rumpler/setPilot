@@ -61,8 +61,9 @@ struct ScriptError: Error, Codable, Equatable, Sendable {
     }
 }
 
-/// A scene that flashes quickly, or may (`unknown`: one stored on the bulb, which can't be
-/// judged), as it's asked about: by its name (a preset's, if it's one).
+/// A scene that flashes quickly, or may (`unknown`: one stored on the bulb, or a custom scene with
+/// numbers of its own, which can't be judged), as it's asked about: by its name (a preset's, if
+/// it's one).
 struct FlashingQuestion: Codable, Equatable, Sendable {
     var name: String
     var unknown = false

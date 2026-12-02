@@ -209,7 +209,8 @@ enum WatchKey {
 struct WatchQuestion: Codable, Equatable, Sendable {
     /// The scene's name (a preset's, if it's one); empty for none known.
     var name: String
-    /// It can't be judged (one of the bulb's stored scenes), so it may flash.
+    /// It can't be judged (one of the bulb's stored scenes, or a custom scene with numbers of its
+    /// own), so it may flash.
     var unknown: Bool
     /// What the iPhone asked about, as it was then, for its answer (WatchKey.confirmed).
     var id: String

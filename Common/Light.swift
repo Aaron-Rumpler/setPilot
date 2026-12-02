@@ -611,7 +611,8 @@ enum Flashing {
 
     /// The question before one plays, worded the same wherever it's asked (the app's windows,
     /// the watch, Shortcuts): its title, by the scene's name (or with none, just this).
-    /// `unknown`: it can't be judged (one of the bulb's stored scenes), so it may flash.
+    /// `unknown`: it can't be judged (one of the bulb's stored scenes, or a custom scene with
+    /// numbers of its own), so it may flash.
     static func questionTitle(_ name: String, unknown: Bool = false) -> String {
         let verb = unknown ? "may flash quickly" : "flashes quickly"
         return name.isEmpty ? "This scene \(verb)" : "“\(name)” \(verb)"

@@ -431,17 +431,16 @@ collected or tracked) and a String Catalog, ready for translation.
   they'd play) carry a warning for people sensitive to flashing light, and playing one in the app
   (Play, a preset of one, the Scene picker, Compose, the Light and Dock menus, quick actions,
   Spotlight, the light show's Play) asks first; "Don't Ask Again" turns the question off, and
-  Settings has a switch for each. The watch and Shortcuts ask too, and widgets open setPilot,
-  which asks. Control Center's preset control, `setpilot://` links, the command line and
-  AppleScript can't ask, so they leave them to the app while the question is on (refused, saying
-  why). The bulb's own
+  Settings has a switch for each. The watch and Shortcuts ask too, and widgets open setPilot, which
+  asks. Control Center's preset control, `setpilot://` links, the command line and AppleScript can't
+  ask, so they leave them to the app while the question is on (refused, saying why). The bulb's own
   stored scenes, whose contents setPilot can't see, are treated as ones that may flash, as are
   custom scenes with a number of their own other than what setPilot would send, and inline scenes
   (the console's, a light show's) with an `elm` field other than the bulb's default, and a faster
   speed for one playing is held back. A multi-zone light is expected to play modifiers 101, 102,
   104, 106 and 107 quickly whatever the steps say (not tested here): about 3 times a second or more
-  with 101 at a speed over 43, 102 over 134, 104 over 15, 106 over 89 and 107 over 44, where they're treated as
-  ones that flash, and as ones that may below that.
+  with 101 at a speed over 43, 102 over 134, 104 over 15, 106 over 89 and 107 over 44, where they're
+  treated as ones that flash, and as ones that may below that.
 - Live updates need port 38900 free (e.g. not used by Home Assistant on the same Mac). A bulb chosen
   by DNS name is resolved to its IPv4 address for them.
 - R, G, B, C and W don't correspond directly to LED drive: the firmware remaps them (with a white
