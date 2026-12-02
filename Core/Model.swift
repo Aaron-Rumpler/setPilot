@@ -1701,8 +1701,10 @@ final class Model {
             note = pushesUnseen
                 ? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
                 : "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
-        case .flashes(let scene) where partsSlower(asked):
-            // Slower than shown, but some part may be slower still: held to where it's calm.
+        case .flashes(let scene) where partsSlower(asked) || (partsDiffer == .speeds && scene.canBeJudged && allowed <= speed):
+            // Slower than shown, but some part may be slower still: held to where it's calm. Or
+            // faster, with its fastest calm speed (from the slowest) no faster than shown: left
+            // where it is (never made slower when asked for faster).
             note = "“\(scene.name)” flashes quickly at that speed (the light's parts may be at different speeds, and a speed goes to all of them), so it's \(allowed < speed ? "slowed to one where it doesn't" : "left as it is"): start it again with that speed (from a preset, say) to be asked first"
         case .flashes(let scene) where !scene.canBeJudged && scene.knownFast(atSpeed: Int(speed)):
             // Expected to flash already, as it is (by its modifier).
@@ -1954,12 +1956,15 @@ final class Model {
 
     /// A push, or getPilot's answer, about one of the light's parts (PartsAgreement.heard). About
     /// another than the controls follow, with nothing heard of theirs since anything went, it's
-    /// compared with what they show (while nothing of theirs is still to go or be answered).
+    /// compared with what they show (while nothing of theirs is still to go or be answered): a
+    /// difference may be raised that way, but the controls, which may be out of date, never stand
+    /// in for the part they follow (PartsAgreement.compare). Only that part's own read or update
+    /// counts towards the parts being heard to agree.
     private func heardFromPart(_ p: [String: Any]) {
         let part = AdvancedLight.part(of: p)
         if part != trackedPart, partsAgreement.said[trackedPart] == nil, isOn != nil, !pending, unsent.isEmpty, !sendScheduled {
             let shown: [String: Any] = mode == .scene ? ["sceneId": sceneId, "speed": Int(speed)] : [:]
-            partsAgreement.heard(shown, part: trackedPart, parts: layout?.parts)
+            partsAgreement.compare(p, withShown: shown)
         }
         partsAgreement.heard(p, part: part, parts: layout?.parts)
     }

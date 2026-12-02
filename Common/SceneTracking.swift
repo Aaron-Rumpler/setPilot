@@ -327,7 +327,8 @@ struct SceneTracker {
     /// speeds, any speed is judged as one raised from the slowest (held, though no faster than
     /// the controls show, only for the parts' sake: `.partsDiffer`, unless a known scene is held
     /// to its fastest calm speed). Not with a scene being sent, which goes to the same parts as
-    /// the speed. Held, it's `current`: nothing goes.
+    /// the speed. Held, it's `current`: nothing goes. A faster speed asked for is never turned
+    /// into a slower one than `current`: where the fastest calm speed is below it, it's held.
     func allowedSpeed(_ new: Double, current: Double, sceneId: Int, starting: CustomScene? = nil,
                       withScene: Bool = false, parts: PartsAgreement.Difference = .alike) -> (speed: Double, held: Hold?) {
         let slowest = Double(ItemLimits.speed.lowerBound)
@@ -360,7 +361,8 @@ struct SceneTracker {
         }
         guard scene.fasterNeedsAsking(from: from, to: new) else { return (new, nil) }
         // As fast as it doesn't flash (on every part, from the slowest), else held where it is.
-        guard let fastest = stride(from: Int(new), through: Int(from), by: -1).first(where: { !scene.flashes(atSpeed: $0) }) else {
+        guard let fastest = stride(from: Int(new), through: Int(from), by: -1).first(where: { !scene.flashes(atSpeed: $0) }),
+              new <= current || Double(fastest) >= current else {
             return (current, .flashes(scene))
         }
         return (Double(fastest), .flashes(scene))
@@ -490,7 +492,7 @@ struct PartsAgreement: Equatable {
     /// that isn't one part's), of a light of `parts` (nil if not known). Unlike another part's
     /// latest, the parts differ; every part heard from since anything went, and all alike, they
     /// agree (even if they were kept as differing). About another part than the first, the light
-    /// has several.
+    /// has several. Only what a part itself said counts towards every part being heard.
     mutating func heard(_ p: [String: Any], part: Int?, parts: Int?) {
         guard !onePart else { return }
         if part != 0 { sawSeveralParts() }
@@ -512,6 +514,16 @@ struct PartsAgreement: Equatable {
         said = [:]
         guard some, !onePart else { return }
         kept = max(kept, light ? .scenes : .speeds)
+    }
+
+    /// An update about another part (`p`) than the controls follow, compared with what they show
+    /// (`shown`), while nothing's been heard of the part they follow since anything went: unlike,
+    /// the parts may differ. The controls may be out of date (updates missed, the console's
+    /// change), so they never stand in for that part: alike, nothing changes, and they don't
+    /// count towards every part being heard alike.
+    mutating func compare(_ p: [String: Any], withShown shown: [String: Any]) {
+        guard !onePart else { return }
+        kept = max(kept, Self.difference([Said(shown), Said(p)]))
     }
 
     /// setPilot's own change to every part, read back as sent: with a scene or colour (`light`),
