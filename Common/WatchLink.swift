@@ -47,6 +47,10 @@ struct LightSnapshot: Codable, Equatable, Sendable {
     var fade: Int?
     /// A scene speed changed while the bulb was off, sent with the next change that leaves it on.
     var owedSpeed: Int?
+    /// Advanced Light Options is on (a custom scene's setPilot carries a speed), and the parts
+    /// setPilot's changes go to (`devices`), for Compose's preview.
+    var advancedLight: Bool?
+    var sentParts: Int?
     /// Sliders snap to round numbers (the iPhone's setting; the watch's Crown follows it).
     var snapSliders: Bool?
     /// The live controls' fade: the fade time setting, none, or `controlsFadeMs`.

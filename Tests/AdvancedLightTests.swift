@@ -1028,4 +1028,30 @@ final class AdvancedLightTests: XCTestCase {
         XCTAssertFalse(line.contains("."), line)
         XCTAssertTrue(BulbReasons.unjudgedSpeed("Zones", fromWatch: true).contains("on your iPhone"))
     }
+
+    func testComposePreviewShowsWhatGoes() {
+        let id = UUID()
+        let elm = "\"sceneId\":\(Scenes.inlineCustom),\"elm\":{…}"
+        let noSpeed = LightChange(colour: .custom(id, speed: nil))
+        let withSpeed = LightChange(colour: .custom(id, speed: 50))
+        // Off: as main sends.
+        XCTAssertEqual(noSpeed.preview(isOn: true) { _, _ in nil }, "setPilot {\(elm)}")
+        XCTAssertEqual(withSpeed.preview(isOn: true) { _, _ in nil }, "setPilot {\(elm)}\nthen setPilot {\"speed\":50}")
+        XCTAssertEqual(withSpeed.note(isOn: true), "The speed goes in a setPilot of its own just after: the firmware ignores it alongside anything else.")
+        // On: the speed goes with the scene (the controls' without one of its own), and the parts
+        // ticked with every setPilot.
+        XCTAssertEqual(noSpeed.preview(isOn: true, sceneSpeed: 150, devices: 2) { _, _ in nil },
+                       "setPilot {\(elm),\"speed\":150,\"devices\":2}")
+        XCTAssertEqual(withSpeed.preview(isOn: true, sceneSpeed: 150, devices: 2) { _, _ in nil },
+                       "setPilot {\(elm),\"speed\":50,\"devices\":2}\nthen setPilot {\"speed\":50,\"devices\":2}")
+        XCTAssertTrue(withSpeed.note(isOn: true, sceneSpeed: 150)?.contains("goes with the scene, and again") == true)
+        // To be off: with the scene still, and nothing after it.
+        XCTAssertEqual(LightChange(colour: .custom(id, speed: 50), power: false).preview(isOn: true, sceneSpeed: 150) { _, _ in nil },
+                       "setPilot {\(elm),\"speed\":50,\"state\":false}")
+        // Others: only the parts.
+        XCTAssertEqual(LightChange(colour: .scene(id: 4, speed: 120)).preview(isOn: true, sceneSpeed: 150, devices: 1) { _, _ in nil },
+                       "setPilot {\"sceneId\":4,\"devices\":1}\nthen setPilot {\"speed\":120,\"devices\":1}")
+        XCTAssertEqual(LightChange(power: true).preview(isOn: false, owedSpeed: 80, devices: 3) { _, _ in nil },
+                       "setPilot {\"state\":true,\"devices\":3}\nand setPilot {\"speed\":80,\"devices\":3}")
+    }
 }

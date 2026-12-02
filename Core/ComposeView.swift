@@ -91,14 +91,21 @@ extension Model {
         return false
     }
 
-    /// Roughly what will be sent.
+    /// What will be sent: with Advanced Light Options on, the speed a custom scene goes with
+    /// (transmit's `withSceneSpeed`) and the parts ticked (`sentParts`) too.
     var draftPreview: String {
-        draftChange.preview(isOn: isOn, owedSpeed: owedSpeed) { id, k in
+        draftChange.preview(isOn: isOn, owedSpeed: owedSpeed, sceneSpeed: draftSceneSpeed, devices: sentParts) { id, k in
             library.scale(id)?.scale.channels(at: k).map { "\"r\":\($0.r),\"g\":\($0.g),\"b\":\($0.b),\"c\":\($0.c),\"w\":\($0.w)" }
         }
     }
 
-    var draftNote: String? { draftAllZero ? LightChange.allZeroNote : draftChange.note(isOn: isOn) }
+    /// The speed a custom scene's setPilot carries without one of its own (the controls'), while
+    /// Advanced Light Options is on; nil while it's off.
+    private var draftSceneSpeed: Int? { AdvancedLight.isOn ? Int(speed) : nil }
+
+    var draftNote: String? {
+        draftAllZero ? LightChange.allZeroNote : draftChange.note(isOn: isOn, sceneSpeed: draftSceneSpeed)
+    }
 
     /// Starts the draft from the bulb's current state.
     func loadDraft() {

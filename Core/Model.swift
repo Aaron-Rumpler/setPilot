@@ -1830,7 +1830,7 @@ final class Model {
 
     /// The parts setPilot's own changes go to (`devices`): the Device panel's, while Advanced
     /// Light Options is on; nil, every part, otherwise.
-    private var sentParts: Int? { AdvancedLight.sentParts(devicesOverride) }
+    var sentParts: Int? { AdvancedLight.sentParts(devicesOverride) }
 
     /// setPilot's own changes go to only some of the light's parts (not every one it has, as
     /// far as it's said): what each plays isn't known as one scene from them (SceneTracker.pilotSent).
@@ -2431,6 +2431,8 @@ final class Model {
         s.status = mismatch ?? status
         s.pending = pending
         s.owedSpeed = owedSpeed
+        s.advancedLight = AdvancedLight.isOn ? true : nil
+        s.sentParts = sentParts
         s.mismatch = mismatch
         s.bulbs = namedBulbs
         s.address = UserDefaults.standard.string(forKey: Self.addressKey)
