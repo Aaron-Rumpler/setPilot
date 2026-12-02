@@ -272,9 +272,10 @@ struct PresetProvider: AppIntentTimelineProvider {
         return BulbEntry.timeline(preset: e.preset, keys: e.preset.map { [$0.id.uuidString] } ?? [], snapshot: e.snapshot)
     }
 
-    /// The watch has no widget configuration screen: one suggestion per preset.
+    /// The watch has no widget configuration screen: one suggestion per preset, favourites first.
     func recommendations() -> [AppIntentRecommendation<PresetWidgetConfiguration>] {
-        SharedStore.presets.prefix(12).map {
+        let presets = SharedStore.presets
+        return (presets.favourites + presets.filter { !$0.isFavourite }).map {
             AppIntentRecommendation(intent: PresetWidgetConfiguration(preset: WatchPresetEntity($0)), description: Text($0.name))
         }
     }

@@ -4,7 +4,8 @@ import UIKit
 import CloudKit
 #endif
 
-/// Home Screen quick actions (touch and hold the app's icon): power, and your three most used presets.
+/// Home Screen quick actions (touch and hold the app's icon): power, and three presets (your
+/// favourites, else the ones you use most).
 @MainActor
 enum QuickActions {
     private static let power = "nz.aaronrumpler.setPilot.power"

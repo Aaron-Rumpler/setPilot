@@ -3,8 +3,9 @@
 //
 // App Groups: lets the iPhone and watch widgets read the apps' data. Free (personal team)
 // accounts appear to be able to use them, but that isn't certain; if Xcode won't sign the
-// iPhone or watch targets with them, set this to NO. Without them the apps work fully, and the
-// widgets and complications just have nothing to show.
+// iPhone or watch targets with them, set this to NO. Without them the apps work fully; the
+// widgets, complications and controls, and the light show's Live Activity (drawn by the widget
+// extension), are left out.
 WIZ_APP_GROUPS = YES
 
 // iCloud: syncs presets, custom scenes, CCT scales and bulb names between your Mac and iPhone
