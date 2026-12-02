@@ -19,11 +19,11 @@ final class JSONLayoutTests: XCTestCase {
     }
 
     func testKeepsEveryTokenAsSent() {
-        let sent = #"{"method":"setPilot","params":{"sceneId":4,"sceneId":257,"sceneId":1,"note":"a, b: {c}\"d","elm":[],"x":{}}}"#
+        let sent = #"{"method":"setPilot","params":{"sceneId":4,"sceneId":257,"\u0073ceneId":1,"note":"a, b: {c}\"d","elm":[],"x":{}}}"#
         let laid = JSONLayout.indented(sent)
         XCTAssertEqual(tokens(laid), sent)
         XCTAssertEqual(laid.components(separatedBy: "\"sceneId\"").count, 3, "a repeated key shows twice")
-        XCTAssertTrue(laid.contains(#""sceneId""#), "escapes stay as written")
+        XCTAssertTrue(laid.contains(#""\u0073ceneId""#), "escapes stay as written")
         XCTAssertTrue(laid.contains(#""note" : "a, b: {c}\"d""#), "strings untouched")
     }
 
