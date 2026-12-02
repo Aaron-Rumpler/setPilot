@@ -106,6 +106,9 @@ final class IncomingItems {
     private var waiting: [Offer] = []
     /// Why something opened here couldn't be added.
     var problem: String? { didSet { if problem != nil { showWindow() } } }
+    /// What an import from Settings added, once its question is answered: in an alert, as an
+    /// import without clashes says it (Settings may be over the status line).
+    var imported: String? { didSet { if imported != nil { showWindow() } } }
 
     /// The question is asked in the main window: opened for it on the Mac, where the app may be
     /// in the menu bar only.
@@ -173,6 +176,8 @@ private struct IncomingItemsPrompt: ViewModifier {
     let model: Model
     /// The text kept while the alert closes (problem is cleared first).
     @State private var shownProblem = ""
+    /// The same for an import's result.
+    @State private var shownImported = ""
     /// The question as it was asked, kept while the alert closes (once added, every item would
     /// count as already here).
     @State private var shown: Kept?
@@ -218,6 +223,12 @@ private struct IncomingItemsPrompt: ViewModifier {
                 Text("\(q.summary).")
             }
         }
+        // An import's result: shown once no question is being asked.
+        .onChange(of: incoming.imported) { _, text in if let text { shownImported = text } }
+        .alert(incoming.imported ?? shownImported,
+               isPresented: Binding(get: { incoming.imported != nil && incoming.pending == nil }, set: { if !$0 { incoming.imported = nil } })) {
+            Button("OK") { incoming.imported = nil }
+        }
         .onChange(of: incoming.problem) { _, text in if let text { shownProblem = text } }
         .alert("Couldn't add it", isPresented: Binding(get: { incoming.problem != nil }, set: { if !$0 { incoming.problem = nil } })) {
             Button("OK") { incoming.problem = nil }
@@ -228,8 +239,16 @@ private struct IncomingItemsPrompt: ViewModifier {
 
     private func add(_ offer: IncomingItems.Offer, _ clash: Library.Clash) {
         keep(offer)
-        // What was added, as an import without clashes says it (a status line: no full stop).
-        model.say(model.library.merge(offer.file, bulb: model.chosenMAC, clash: clash, verb: offer.imported ? "Imported" : "Added"))
+        let added = model.library.merge(offer.file, bulb: model.chosenMAC, clash: clash, verb: offer.imported ? "Imported" : "Added")
+        if offer.imported {
+            // Said as an import without clashes says it, in an alert (a sentence), once this
+            // question's gone.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { IncomingItems.shared.imported = added + "." }
+            }
+        } else {
+            model.say(added) // a status line: no full stop
+        }
         IncomingItems.shared.finish(offer)
     }
 

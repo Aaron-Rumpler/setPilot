@@ -275,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    /// Right-click on the Dock icon (there while a window is open): power and the presets.
+    /// Right-click on the Dock icon (there while a window is open): power and your favourite presets.
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let model = Shared.model
         let menu = NSMenu()

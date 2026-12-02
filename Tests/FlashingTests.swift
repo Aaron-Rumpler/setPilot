@@ -43,6 +43,17 @@ final class FlashingTests: XCTestCase {
         XCTAssertFalse(Flashing.flashes(CustomScene(name: "One", steps: [CustomScene.Step(hold: 10, fade: 0)]), speed: 200))
     }
 
+    func testOnlyTheStepsSentAreJudged() {
+        // Twelve of the same calm step, then one that would flash: the 13th is never sent.
+        let calm = Array(repeating: CustomScene.Step(r: 255, hold: 2000, fade: 2000), count: CustomScene.maxSteps)
+        var long = CustomScene(name: "Long", steps: calm + [CustomScene.Step(r: 0, b: 255, hold: 100, fade: 100)], startStep: 12)
+        XCTAssertEqual((long.elm["steps"] as? [[Int]])?.count, CustomScene.maxSteps)
+        XCTAssertFalse(Flashing.flashes(long, speed: 200))
+        // One among the 12 that differs and is quick still flashes.
+        long.steps[11] = CustomScene.Step(r: 0, b: 255, hold: 100, fade: 100)
+        XCTAssertTrue(Flashing.flashes(long))
+    }
+
     func testJitterIsJudgedAtItsShortest() {
         var fast = scene(hold: 1000, fade: 1000)
         for i in fast.steps.indices {

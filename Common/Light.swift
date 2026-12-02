@@ -486,13 +486,14 @@ enum Flashing {
     }
 
     /// A scene whose steps differ and come round faster than 3 a second, played at `speed`
-    /// (10–200; 100 plays the steps as timed, 200 twice as fast).
+    /// (10–200; 100 plays the steps as timed, 200 twice as fast). Judged by the steps sent (the
+    /// first 12, as `elm` sends them, the start one of them): the others are never played.
     /// One that can't be judged (`CustomScene.canBeJudged`) is taken to flash at any speed, and
     /// one with a modifier known to be fast (`knownFast`) flashes.
     static func flashes(_ scene: CustomScene, speed: Int = 100) -> Bool {
         if scene.knownFast(atSpeed: speed) { return true }
         guard scene.canBeJudged else { return true }
-        return flashes(timing: scene.timing, steps: scene.steps.map {
+        return flashes(timing: scene.timing, steps: scene.steps.prefix(CustomScene.maxSteps).map {
             // A jitter out of 0–100 (not one the editors give) can't make a step longer than it's timed.
             StepTime(look: $0.look, hold: Double($0.hold), fade: Double($0.fade), holdJitter: ItemLimits.percent.clamp($0.holdJitter),
                      fadeJitter: ItemLimits.percent.clamp($0.fadeJitter))

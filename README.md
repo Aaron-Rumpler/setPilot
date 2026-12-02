@@ -22,9 +22,9 @@ trademark of Signify.
   `"state": false` (one without `state` switches it on). Only an explicit power change (the power
   switch, and power or Switch On wherever else they're offered: the Light and Dock menus, quick
   actions, widgets, Control Center, the watch, Shortcuts, links, the command-line tool and
-  AppleScript), applying a preset, playing a custom scene from Shortcuts or the watch's Custom
-  Scenes list, Compose with Power set, a light show, and the console (its `setPilot` unless Don't
-  switch on is set, its `setState`, and Raw messages as typed) change it.
+  AppleScript), applying a preset, playing a custom scene from Spotlight, Shortcuts or the watch's
+  Custom Scenes list, Compose with Power set, a light show, and the console (its `setPilot` unless
+  Don't switch on is set, its `setState`, and Raw messages as typed) change it.
 - Three modes, by the same names everywhere: **RGBCW**, **Temperature** and **Scenes** (with speed).
   Temperature's Scale is the bulb's own (`temp`) or one of your CCT scales (Custom CCT, below); the
   kelvin carries over when you switch. The slider's track shows the colour of each temperature,
@@ -82,29 +82,28 @@ trademark of Signify.
   `preset <name>`, `switch <bulb>`, `set --scene Ocean --brightness 40 --on --fade 2000` (several at
   once, in one change), `list presets` and `watch` (the state, one line each time it changes);
   `--json` for JSON (JSON Lines for `watch`), `--on` to switch the bulb on too, `--fade <ms>` for
-  any change but a speed alone. It asks the
-  app (launching it in the background if needed), with an exit code for each kind of failure (see
-  `setpilot --help`). It's inside the app: link it onto your PATH, e.g.
-  `ln -s /Applications/setPilot.app/Contents/Helpers/setpilot /usr/local/bin/setpilot`. It needs App
-  Groups and a development team, signed with a development certificate rather than "Sign to Run
-  Locally" (set `DEVELOPMENT_TEAM` in `Account.xcconfig`; see below).
+  any change but a speed alone. It asks the app (launching it in the background if needed), with an
+  exit code for each kind of failure (see `setpilot --help`). It's inside the app: link it onto your
+  PATH, e.g. `ln -s /Applications/setPilot.app/Contents/Helpers/setpilot /usr/local/bin/setpilot`.
+  It needs App Groups and a development team, signed with a development certificate rather than
+  "Sign to Run Locally" (set `DEVELOPMENT_TEAM` in `Account.xcconfig`; see below).
 - **AppleScript and JavaScript for Automation** (Mac): `tell application "setPilot" to switch on`,
   `apply preset "Evening" fade 2000`, `change brightness by -10`, `set light temperature 2700
   brightness 40 power true`, `switch bulb "Lounge"`; the `power` and `brightness` properties can be
   read and set, and `light state`, `preset names`, `custom scene names`, `scene names` and `bulb
   names` read. Commands return the light state; a failure is a script error numbered 1000 plus the
   command-line tool's exit code. The dictionary is in Script Editor's Library.
-- **Siri, Spotlight and suggestions**: Get Light State, power and brightness actions show the
-  light with power, brighter and dimmer buttons. Presets and custom scenes can be found by name in
-  Spotlight: tapping a preset applies it, and a custom scene plays (the app opens, as the system has
-  it, but stays where it was). Applying presets tells Siri when you use them, for Siri Suggestions
-  and the Smart Stack.
-- **Import from the WiZ app** (Settings on the Mac, Settings on iPhone): paste the WiZ app's home
-  export link (or the JSON it opens) to name your bulbs by room ("Room - Name", or just the room for
-  a room's only light, optionally with the home's name first) and give them the home's signing key.
-  A list shows what would change before anything does, and names can be changed there first; bulbs
-  not used here yet join Your Bulbs with their name and key (the Mac finds them by searching; on
-  iPhone, tap one to enter its address).
+- **Siri, Spotlight and suggestions**: Get Light State, power and brighter-or-dimmer actions show
+  the light with power, brighter and dimmer buttons. Presets and custom scenes can be found by name
+  in Spotlight: tapping a preset applies it, and a custom scene plays (the app opens, as the system
+  has it, but stays where it was). Applying presets tells Siri when you use them, for Siri
+  Suggestions and the Smart Stack.
+- **Import from the WiZ app** (Settings, on the Mac and iPhone): paste the WiZ app's home export
+  link (or the JSON it opens) to name your bulbs by room ("Room - Name", or just the room for a
+  room's only light, optionally with the home's name first) and give them the home's signing key. A
+  list shows what would change before anything does, and names can be changed there first; bulbs not
+  used here yet join Your Bulbs with their name and key (the Mac finds them by searching; on iPhone,
+  tap one to enter its address).
 - **Console** (Window › Console, ⌥⌘K, or Console… on the Last Command panel; on iPhone, Settings ›
   Console, with the log on its own page): send any method with any params. Known methods (the 36
   firmware 1.38.0 takes over UDP; it refuses the rest) are in a menu with params to start from, a
@@ -207,9 +206,9 @@ trademark of Signify.
   and Redo buttons by the Light controls put the light back as it was before the last change, and
   forward again (a drag or a burst of changes counts as one; up to 20 back; choosing another bulb
   starts afresh).
-- **Export and import** (Settings on the Mac, Settings on iPhone): presets, custom scenes
-  and CCT scales as one JSON file, to copy them between devices without iCloud. Importing adds to
-  what's there and updates items exported from there before.
+- **Export and import** (Settings, on the Mac and iPhone): presets, custom scenes and CCT scales as
+  one JSON file, to copy them between devices without iCloud. Importing adds to what's there and
+  updates items exported from there before.
 - **Custom CCT** (a Scale under Temperature): kelvin through a colour-temperature scale of your
   own, kept per bulb (several per bulb; Window › CCT Scales). A new scale starts as the bulb's own
   table, rebuilt from `getModelConfig` (`cctRange`, `renderFactor`) exactly as firmware 1.38.0
@@ -283,10 +282,9 @@ The Watch app's main screen is power and the presets (tap to apply). Below them:
 - **Controls**: mode, channels, temperature, Custom CCT (and which scale), scene (the bulb's and
   your custom scenes) and speed, brightness, brighter/dimmer. Each value opens an editor: the
   Digital Crown moves it one round step per detent (as the sliders snap, or 1 with snapping off on
-  the iPhone; with a haptic tick), − and + go to the next round number, and a keypad enters an
-  exact number (its display is also a text field, which
-  offers the system's input, a number pad where watchOS provides one). Then the controls' fade,
-  and the last command sent with its status.
+  the iPhone; with a haptic tick), − and + go to the next round number, and a keypad enters an exact
+  number (its display is also a text field, which offers the system's input, a number pad where
+  watchOS provides one). Then the controls' fade, and the last command sent with its status.
 - **Compose**: a change with its own fade time (and a scene's speed), sent in one go, with a
   preview of what it sends.
 - Changes from the Crown go to the bulb as you turn: the first at once, then the latest each time
@@ -400,8 +398,10 @@ both the iOS and Watch targets under Signing & Capabilities, and run.
 
 Pushes to any branch and pull requests are built on GitHub Actions (macOS 26): the Mac app, and the
 iPhone app with the watch app (unsigned, to check it compiles). The Mac app is uploaded as an
-artifact. It's ad-hoc signed, so after downloading it you'll need to clear the
-quarantine flag or approve it in System Settings › Privacy & Security:
+artifact. When the owner's certificate is in the repository's secrets (`MAC_SIGNING_P12`, a .p12 in
+base64, and `MAC_SIGNING_PASSWORD`), CI re-signs it with that, so its identity stays the same from
+build to build; otherwise it's signed ad hoc. Either way it isn't notarised, so after downloading it
+you'll need to clear the quarantine flag or approve it in System Settings › Privacy & Security:
 
 ```bash
 xattr -dr com.apple.quarantine setPilot.app
