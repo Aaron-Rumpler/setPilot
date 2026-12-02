@@ -115,6 +115,8 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
           app=build/ios/Build/Products/Release-iphoneos/setPilot.app
           ls "$app/PlugIns/setPilotWidgets.appex" "$app/Watch/setPilot.app/PlugIns/setPilotWatchWidgets.appex" > /dev/null
+          # One window on iPad: its questions and the light show's player are the app's only ones.
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes' "$app/Info.plist")" = false
       # The owner's builds have iCloud off: compiled with it here too, so its code doesn't break unseen.
       # These run even after a step above failed, so one failure doesn't hide the others' results.
       - name: Build with iCloud (Mac)
