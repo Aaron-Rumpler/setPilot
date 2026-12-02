@@ -151,10 +151,22 @@ enum URLCommands {
     static let refusedCallbackSchemes: Set<String> = [
         "file", "ftp", "sftp", "smb", "afp", "nfs", "vnc", "ssh", "telnet", "x-man-page",
         "facetime", "facetime-audio", "tel", "sms", "mailto", "javascript", "data",
-        // Nor setPilot itself (a page chaining several changes from one prompt). (shortcuts:// is
-        // allowed: it's how the Shortcuts app's Open X-Callback URL gets its answer.)
+        // Nor setPilot itself (a page chaining several changes from one prompt).
         "setpilot",
     ]
+
+    /// Whether a shortcuts:// callback is the one the Shortcuts app's Open X-Callback URL adds
+    /// itself (shortcuts://x-callback-url/ic-success/<UUID>, or ic-error for x-error), so that
+    /// action gets its answer. Any other shortcuts:// link isn't opened.
+    static func isShortcutsCallback(_ callback: URLComponents, key: String) -> Bool {
+        let step = key == "x-success" ? "ic-success" : "ic-error"
+        guard callback.host?.lowercased() == "x-callback-url",
+              callback.user == nil, callback.password == nil, callback.port == nil,
+              callback.query == nil, callback.fragment == nil else { return false }
+        let parts = callback.path.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts[0].isEmpty && parts[1] == step
+            && UUID(uuidString: String(parts[2])) != nil
+    }
 
     /// The x-success or x-error URL with the result added, if the link gave one (and it may be
     /// opened). The state goes without the bulb's MAC and address: a web page needn't learn them.
@@ -165,7 +177,8 @@ enum URLCommands {
         let key = result.error == nil ? "x-success" : "x-error"
         guard let target = items.first(where: { $0.name.lowercased() == key })?.value,
               var callback = URLComponents(string: target),
-              let scheme = callback.scheme?.lowercased(), !refusedCallbackSchemes.contains(scheme) else { return nil }
+              let scheme = callback.scheme?.lowercased(), !refusedCallbackSchemes.contains(scheme),
+              scheme != "shortcuts" || isShortcutsCallback(callback, key: key) else { return nil }
         var extra: [URLQueryItem] = []
         if let error = result.error {
             extra = [URLQueryItem(name: "errorCode", value: error.code.rawValue),
