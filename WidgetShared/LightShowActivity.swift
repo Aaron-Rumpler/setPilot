@@ -15,6 +15,8 @@ struct LightShowAttributes: ActivityAttributes {
         var duration: Double
         var cue: String?
         var swatch: RGB?
+        /// Why Play here didn't start the show (it needs the app), shown in place of the cue.
+        var note: String?
 
         /// When the media started, as if played without a break (for the progress while playing).
         var start: Date { at.addingTimeInterval(-position) }

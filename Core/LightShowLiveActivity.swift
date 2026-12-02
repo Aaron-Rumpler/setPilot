@@ -13,6 +13,14 @@ final class LightShowLiveActivity {
     private var pendingUpdate: Task<Void, Never>?
     /// The system refused one (too many, say): not asked again at every change until the show stops.
     private var refused = false
+    /// Why Play on the activity didn't start the show, until it plays.
+    private var note: String?
+    /// Without App Groups the widget extension, which draws it, isn't installed.
+    #if WIZ_APP_GROUPS
+    private static let drawn = true
+    #else
+    private static let drawn = false
+    #endif
 
     /// One left from before (the app was quit or crashed during a show): end it.
     static func endLeftovers() {
@@ -24,8 +32,9 @@ final class LightShowLiveActivity {
     /// `now`: what the person did (play, pause, a seek), which goes at once; a new cue may wait
     /// for the next second.
     func changed(_ player: LightShowPlayer, now: Bool = false) {
+        if player.isPlaying { note = nil }
         if activity == nil {
-            guard !refused, player.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+            guard Self.drawn, !refused, player.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             let attributes = LightShowAttributes(title: player.mediaName ?? "Light Show", show: player.show?.title ?? player.showName)
             let s = state(player)
             do {
@@ -55,10 +64,18 @@ final class LightShowLiveActivity {
         }
     }
 
+    /// Play on the activity was refused: the show is to be asked about first, which only the app
+    /// can do. Said on the activity, where Play was pressed.
+    func needsTheApp(_ player: LightShowPlayer) {
+        note = "Open setPilot to play it: it asks first"
+        changed(player, now: true)
+    }
+
     func end() {
         pendingUpdate?.cancel()
         LightShowControl.handler = nil
         refused = false
+        note = nil
         guard let activity else { return }
         self.activity = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
@@ -75,7 +92,7 @@ final class LightShowLiveActivity {
     private func state(_ player: LightShowPlayer) -> LightShowAttributes.ContentState {
         let cue = player.currentCue.flatMap { i in player.show.map { $0.cues.indices.contains(i) ? $0.cues[i] : nil } ?? nil }
         return .init(playing: player.isPlaying, position: player.time, at: .now, duration: player.duration,
-                     cue: cue?.label, swatch: player.swatch)
+                     cue: cue?.label, swatch: player.swatch, note: note)
     }
 }
 #endif

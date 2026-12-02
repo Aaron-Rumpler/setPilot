@@ -22,13 +22,20 @@ struct LogEntry: Identifiable, Sendable {
     let text: String
 
     /// The request as method and params (nil if it had none), to send again. A signed request's
-    /// `sigTs` is left out: it's added afresh when the request is signed again.
+    /// `sigTs` is left out: it's added afresh when the request is signed again. Nil for one that
+    /// parsing would change (`parsingChangesIt`), which is only ever loaded as it was sent.
     var request: (method: String, params: [String: Any]?)? {
-        guard kind == .sent, let obj = Net.json(Data(text.utf8)), let method = obj["method"] as? String else { return nil }
+        guard kind == .sent, !parsingChangesIt, let obj = Net.json(Data(text.utf8)),
+              let method = obj["method"] as? String else { return nil }
         var params = obj["params"] as? [String: Any]
         if obj["hmac"] != nil { params?["sigTs"] = nil }
         return (method, params)
     }
+
+    /// Whether the text has a key given twice, or a key with an escape in it: parsed, one of the
+    /// repeated values or the escape would be lost, and what's shown or sent again would differ
+    /// from what went.
+    var parsingChangesIt: Bool { JSONText.hasRepeatedKey(text) || JSONText.hasEscapedKey(text) }
 
     /// 24-hour time with milliseconds, whatever the locale's clock.
     static let timeFormat = Date.VerbatimFormatStyle(

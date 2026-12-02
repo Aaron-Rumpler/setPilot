@@ -68,7 +68,8 @@ trademark of Signify.
 - **setpilot:// links** (Mac and iPhone), for launchers and automation tools, with x-callback-url:
   `setpilot://power?on=toggle`, `setpilot://scene?name=Ocean&speed=150`,
   `setpilot://x-callback-url/get?x-success=…` (the state as JSON, in `state`, without the bulb's MAC
-  and address; callbacks to `file:` and other non-app schemes aren't opened). The actions: `get`,
+  and address; callbacks to `file:` and other non-app schemes aren't opened, and a `shortcuts:` one
+  only in the form the Shortcuts app's Open X-Callback URL adds). The actions: `get`,
   `power` (`on=true|false|toggle`), `brightness` (`level`), `brighter`/`dimmer` (`step`), `colour`
   (`r g b c w`), `temperature` (`kelvin`, `scale` a CCT scale's name or `bulb`), `scene` (`name`,
   `speed`), `custom-scene` (`name`), `speed` (`value`), `preset` (`name`) and `switch` (`bulb`),
@@ -257,7 +258,8 @@ from the bulb menu at the top of the main screen, which also has Add Bulb….
 - **Light show Live Activity** (iPhone): the show's title, current cue and its colour, progress,
   and play/pause and stop, on the Lock Screen and in the Dynamic Island, and small in the watch's
   Smart Stack. A show carries on with the phone locked or in another app (a video's sound and cues,
-  without its picture).
+  without its picture). A show that's to be asked about first plays only from the app, and Play
+  on the Live Activity says so.
 - **Home Screen quick actions** (touch and hold the app icon): power, and your favourite presets
   or else the ones you use most.
 
@@ -302,8 +304,8 @@ The Watch app's main screen is power and the presets (tap to apply). Below them:
   background indefinitely.)
 
 **Complications and Smart Stack** (watch): the bulb's status, a preset (tap to apply; pick from the
-suggestions when adding it), and power (tap to switch). They open the app to act, since watch
-widgets can't reach the iPhone themselves. watchOS doesn't let apps send UDP (only while streaming
+suggestions when adding it, favourites first), and power (tap to switch). They open the app to act,
+since watch widgets can't reach the iPhone themselves. watchOS doesn't let apps send UDP (only while streaming
 audio), so the watch sends every command to the iPhone app over WatchConnectivity, which talks to
 the bulb and replies with its state. The iPhone has to be in Bluetooth or Wi-Fi range of the watch;
 the iPhone app doesn't need to be open. The presets and last state are cached on the watch for when
@@ -319,7 +321,7 @@ compilation conditions, so the code that needs them is left out otherwise.
 
 | Switch | Default | What it gives | Needs |
 |---|---|---|---|
-| `WIZ_APP_GROUPS` | YES | The widgets and Control Center controls on iPhone and Mac, the watch complications and controls (they read the apps' data through the group), and the Mac's command-line tool (it reaches the app through the group container) | App Groups; free accounts seem to manage, but if Xcode won't sign, set NO and they're left out of the apps. On the Mac the group is Team-ID-prefixed, so the Mac widgets and the command-line tool also need a development team (an ad-hoc build has no Team ID, so no container) |
+| `WIZ_APP_GROUPS` | YES | The widgets and Control Center controls on iPhone and Mac, the watch complications and controls (they read the apps' data through the group), the light show's Live Activity (drawn by the widget extension, which is left out without the group), and the Mac's command-line tool (it reaches the app through the group container) | App Groups; free accounts seem to manage, but if Xcode won't sign, set NO and they're left out of the apps. On the Mac the group is Team-ID-prefixed, so the Mac widgets and the command-line tool also need a development team (an ad-hoc build has no Team ID, so no container) |
 | `WIZ_ICLOUD` | NO | iCloud sync between Mac and iPhone: presets, custom scenes, CCT scales and bulb names item by item through CloudKit (changes to different items on two devices both survive; the later change to the same item wins), signing keys and your bulbs the same way (in encrypted fields), and settings (the fades, the adapting white, snapping, the light show's options, the flashing warning, Advanced light options, the CCT scale in use, the log and console options, preset habits, the last light show) through key-value storage. Also Handoff (the light or a Compose draft, a custom scene or CCT scale being edited, the light show with its files and position; the watch offers its controls), a setPilot folder in iCloud Drive (where the library and light show dialogs start; Open Last Show works on every device), the library shared with your household (Settings › Share Library with Household: one household at a time; its owner, and anyone they make an administrator, manage who's in it with the system's sharing screens; leaving it, or being removed, asks whether to keep a copy as your own library or start fresh, and your other devices follow, keeping only what hadn't reached it), an offer of the bulb your other devices use, a question when the device's Apple ID changes, and one on signing out (keep this device's library, or remove it; signing back in, what changed meanwhile is added). The chosen bulb and the light show delay stay on each device | A paid account, the iCloud container `iCloud.nz.aaronrumpler.setPilot` on both App IDs, and before a release the CloudKit schema deployed to production |
 
 Not supported: storing scenes on the bulb (`setExtendedLightMode`: its 20 slots can't be read back,

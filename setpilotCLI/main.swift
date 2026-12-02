@@ -32,6 +32,8 @@ usage: setpilot [--json] <command> [arguments]
   --fade <ms>  this change's fade (0–86400000, a day); otherwise the controls' fade
                (not for speed: a speed change has no fade)
   --json   JSON output (watch: one object per line)
+  --       the end of the options: the words after it are taken as they are (for a
+           name that starts with --)
 
 Changes are reported once the bulb has answered and read back as asked.
 Exit codes: 0 done, 2 bad arguments, 3 app unavailable, 4 no bulb chosen,
@@ -42,7 +44,9 @@ Exit codes: 0 done, 2 bad arguments, 3 app unavailable, 4 no bulb chosen,
 
 // When the command was given: the app counts its waits from then (launching it counts).
 let started = Date()
-var args = Array(CommandLine.arguments.dropFirst())
+// Options are looked for only before a bare "--".
+let (optionWords, nameWords) = CLIWords.split(Array(CommandLine.arguments.dropFirst()))
+var args = optionWords
 /// A flag given more than once (refused below, once --json is known: it says how to report it).
 var repeatedFlag: String?
 func takeFlag(_ name: String) -> Bool {
@@ -68,6 +72,11 @@ func takeOption(_ name: String) -> String? {
     return value
 }
 
+// -h or --help anywhere (before a "--") asks for the usage.
+if CLIWords.asksForHelp(args) {
+    print(usage)
+    exit(0)
+}
 let json = takeFlag("--json")
 let onFlag = takeFlag("--on")
 let offFlag = takeFlag("--off")
@@ -104,6 +113,10 @@ func encode<T: Encodable>(_ value: T) -> String {
     return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
 }
 
+// An option the tool doesn't know (mistyped, say) is refused, not taken as part of a name.
+let unknownOption = CLIWords.unknownOption(in: args)
+args += nameWords
+
 guard let verb = args.first?.lowercased() else {
     // Options but no command (an empty variable in a script, say): a mistake, not a request for help.
     if CommandLine.arguments.count > 1 { badArguments("No command given.") }
@@ -111,6 +124,7 @@ guard let verb = args.first?.lowercased() else {
     exit(0)
 }
 if let repeatedFlag { badArguments("\(repeatedFlag) is given more than once.") }
+if let unknownOption { badArguments("Unknown option “\(unknownOption)”.") }
 if offFlag, verb != "set" { badArguments("--off goes with set (for the others, use off).") }
 let rest = Array(args.dropFirst())
 

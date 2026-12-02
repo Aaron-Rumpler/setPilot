@@ -19,7 +19,11 @@ struct LightShowLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.attributes.title).font(.headline).lineLimit(1)
-                        if let cue = context.state.cue { Text(cue).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        if let note = context.state.note, !context.isStale {
+                            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        } else if let cue = context.state.cue {
+                            Text(cue).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -56,7 +60,13 @@ private struct LightShowActivityView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.attributes.title).font(.caption).lineLimit(1)
                     // Stale (the app's gone, say): not shown as still playing.
-                    if context.isStale { Text("Not playing").font(.caption2).foregroundStyle(.secondary) } else { LightShowProgress(state: context.state) }
+                    if context.isStale {
+                        Text("Not playing").font(.caption2).foregroundStyle(.secondary)
+                    } else if let note = context.state.note {
+                        Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    } else {
+                        LightShowProgress(state: context.state)
+                    }
                 }
             }
             .padding(8)
@@ -65,8 +75,8 @@ private struct LightShowActivityView: View {
                 LightSwatch(rgb: context.state.swatch).frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.attributes.title).font(.headline).lineLimit(1)
-                    Text(context.isStale ? "Not playing" : context.state.cue ?? context.attributes.show ?? "Light Show")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(context.isStale ? "Not playing" : context.state.note ?? context.state.cue ?? context.attributes.show ?? "Light Show")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(context.state.note == nil ? 1 : 2)
                     if !context.isStale { LightShowProgress(state: context.state) }
                 }
                 LightShowButtons(playing: context.state.playing, stale: context.isStale)

@@ -477,6 +477,9 @@ final class LightShowPlayer {
         if isPlaying { pause(); return }
         if showFlashes, Flashing.asks, !confirmed {
             restoreNote = flashingNote
+            #if os(iOS)
+            LightShowLiveActivity.shared.needsTheApp(self)
+            #endif
             return
         }
         play()

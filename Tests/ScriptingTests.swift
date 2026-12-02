@@ -49,6 +49,45 @@ final class URLCommandTests: XCTestCase {
         XCTAssertFalse(ok?.absoluteString.contains("192.168") ?? true, "no address in callbacks")
     }
 
+    func testShortcutsCallbacksTakeOnlyTheFormShortcutsAdds() throws {
+        let state = LightState(bulb: .init(name: "Desk"), link: "connected", on: true, mode: "rgbcw", dimming: 50)
+        let done = ScriptResult(state: state)
+        let failed = ScriptResult(error: ScriptError(code: .notFound, message: "No"))
+        let id = "0F3C2A64-1B7E-4C55-9D0A-7A1E5B2C9D11"
+        func link(_ success: String, _ error: String = "app://err") -> URL {
+            var c = URLComponents(string: "setpilot://x-callback-url/get")!
+            c.queryItems = [URLQueryItem(name: "x-success", value: success), URLQueryItem(name: "x-error", value: error)]
+            return c.url!
+        }
+        // What Open X-Callback URL adds.
+        let ok = try XCTUnwrap(URLCommands.callback(for: link("shortcuts://x-callback-url/ic-success/\(id)"), result: done))
+        XCTAssertEqual(ok.host(), "x-callback-url")
+        XCTAssertTrue(ok.path().hasPrefix("/ic-success/"))
+        XCTAssertNotNil(URLComponents(url: ok, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" })
+        XCTAssertNotNil(URLCommands.callback(for: link("app://ok", "shortcuts://x-callback-url/ic-error/\(id)"), result: failed))
+        XCTAssertNotNil(URLCommands.callback(for: link("SHORTCUTS://X-Callback-URL/ic-success/\(id.lowercased())"), result: done))
+        // Anything else under shortcuts:// isn't opened.
+        for other in ["shortcuts://run-shortcut?name=Example",
+                      "shortcuts://x-callback-url/run-shortcut?name=Example",
+                      "shortcuts://open-shortcut?name=Example",
+                      "shortcuts://create-shortcut",
+                      "shortcuts://import-shortcut?url=https://example.com/a",
+                      "shortcuts://",
+                      "shortcuts://x-callback-url/ic-success",
+                      "shortcuts://x-callback-url/ic-success/not-a-uuid",
+                      "shortcuts://x-callback-url/ic-success/\(id)/more",
+                      "shortcuts://x-callback-url/ic-success/\(id)?name=Example",
+                      "shortcuts://x-callback-url/ic-success/\(id)#more",
+                      "shortcuts://user@x-callback-url/ic-success/\(id)",
+                      "shortcuts://other/ic-success/\(id)",
+                      // Each key takes only its own.
+                      "shortcuts://x-callback-url/ic-error/\(id)"] {
+            XCTAssertNil(URLCommands.callback(for: link(other), result: done), other)
+        }
+        XCTAssertNil(URLCommands.callback(for: link("app://ok", "shortcuts://x-callback-url/ic-success/\(id)"), result: failed))
+        XCTAssertNil(URLCommands.callback(for: link("app://ok", "shortcuts://run-shortcut?name=Example"), result: failed))
+    }
+
     func testBadLinks() {
         if case .failure(let e) = URLCommands.command(from: URL(string: "setpilot://setUserConfig?x=1")!) {
             XCTAssertEqual(e.code, .badArguments)
@@ -146,5 +185,29 @@ final class ScriptProtocolTests: XCTestCase {
     func testAppGroupNeedsATeam() {
         // The test bundle has no SetPilotAppGroup key: no team, no shared container.
         XCTAssertNil(ScriptSocket.appGroup)
+    }
+}
+
+final class CLIWordsTests: XCTestCase {
+    func testOptionsEndAtADoubleDash() {
+        let split = CLIWords.split(["--json", "preset", "--", "--Late", "Night"])
+        XCTAssertEqual(split.options, ["--json", "preset"])
+        XCTAssertEqual(split.names, ["--Late", "Night"])
+        XCTAssertEqual(CLIWords.split(["scene", "Ocean"]).names, [])
+        XCTAssertNil(CLIWords.unknownOption(in: split.options.filter { $0 != "--json" }))
+    }
+
+    func testUnknownOptionsAreFound() {
+        // What's left once the known options are taken.
+        XCTAssertEqual(CLIWords.unknownOption(in: ["scene", "Ocean", "--sped", "150"]), "--sped")
+        XCTAssertEqual(CLIWords.unknownOption(in: ["preset", "Evening", "--fade=500"]), "--fade=500")
+        XCTAssertNil(CLIWords.unknownOption(in: ["custom", "Party", "-x"]))
+        XCTAssertNil(CLIWords.unknownOption(in: ["brighter", "5"]))
+    }
+
+    func testHelpAnywhere() {
+        XCTAssertTrue(CLIWords.asksForHelp(["custom", "Party", "--help"]))
+        XCTAssertTrue(CLIWords.asksForHelp(["switch", "Desk", "-h"]))
+        XCTAssertFalse(CLIWords.asksForHelp(CLIWords.split(["switch", "--", "-h"]).options))
     }
 }

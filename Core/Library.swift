@@ -134,14 +134,19 @@ final class Library {
         return "Your \(what) were saved by a newer version of setPilot. Update setPilot on this device to see and edit them."
     }
 
-    /// Stops keeping undecodable elements with these IDs (deleted in iCloud), or all of them;
-    /// they go from what's stored at the list's next save.
+    /// Stops keeping undecodable elements with these IDs (deleted in iCloud), which go from what's
+    /// stored at the list's next save; or all of them, and every list is saved again at once, so
+    /// nothing a newer build stored here comes back at the next launch. (Called within
+    /// `takeFromCloud`, so those saves aren't sent.)
     func forgetUnreadable(_ ids: Set<String>? = nil) {
         guard let ids else {
             unreadable = [:]
             unparsed = [:]
             rawScales = [:]
             extras = [:]
+            save(presets, Self.presetsKey)
+            save(customScenes, Self.customScenesKey)
+            save(cctScales, Self.cctScalesKey)
             return
         }
         for key in unreadable.keys { unreadable[key]?.removeAll { $0.id.map(ids.contains) == true } }
