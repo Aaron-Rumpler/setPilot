@@ -28,19 +28,17 @@ struct LightShow {
     // Worked out once, from the cues alone: the player asks for these each time its view is
     // drawn, many times a second while playing.
 
-    /// A cue starts something whose flashing can't be judged: one of the bulb's stored scenes,
-    /// another ID that isn't built in sent without an elm object (whatever the bulb keeps under
-    /// it), or an elm that isn't an object, whose steps can't be read, or with a field other than
-    /// the bulb's default that a light may play in ways the steps don't show (Flashing.canJudge),
-    /// unless its modifier is known to be fast at the fastest speed (Flashing.judged).
-    let cantBeJudged: Bool
+    /// A cue starts something whose flashing can't be judged at any speed: one of the bulb's
+    /// stored scenes, another ID that isn't built in sent without an elm object (whatever the
+    /// bulb keeps under it), or an elm that isn't an object. (An inline scene's, at the speed the
+    /// show is judged at: `cantBeJudged(bulbSpeed:)`.)
+    private let unjudgedCue: Bool
     /// Every speed the show cues (as judged: Flashing.judgedSpeed). Any may change the speed of
     /// whatever the bulb was playing before the show, not only those before its first light of
     /// its own: the bulb refuses some cues (all channels at 0, an elm without a sceneId), and
     /// keeps playing what it was.
     let speeds: [Int]
-    /// The inline scenes the cues start that can be judged (a stored scene plays instead of any
-    /// elm with it).
+    /// The inline scenes the cues start (a stored scene plays instead of any elm with it).
     private let inlineScenes: [[String: Any]]
     /// More than 3 cues in some second.
     private let cuesFlash: Bool
@@ -50,19 +48,18 @@ struct LightShow {
         self.media = media
         self.cues = cues
         warnings = Self.warnings(cues)
-        cantBeJudged = cues.contains { cue in
+        unjudgedCue = cues.contains { cue in
             if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue {
                 if Scenes.isStoredSlot(id) { return true }
                 if !Scenes.isBuiltIn(id), !(cue.pilot["elm"] is [String: Any]) { return true }
             }
             guard let elm = cue.pilot["elm"] else { return false }
-            return !((elm as? [String: Any]).map { Flashing.judged(elm: $0, speed: ItemLimits.speed.upperBound) } ?? false)
+            return !(elm is [String: Any])
         }
         speeds = cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
         inlineScenes = cues.compactMap { cue in
             if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) { return nil }
-            guard let elm = cue.pilot["elm"] as? [String: Any], Flashing.judged(elm: elm, speed: ItemLimits.speed.upperBound) else { return nil }
-            return elm
+            return cue.pilot["elm"] as? [String: Any]
         }
         var start = 0
         var many = false
@@ -126,19 +123,32 @@ struct LightShow {
 
     /// More than 3 changes of the light in some second (Flashing), or a cue that starts an
     /// inline scene that flashes itself, at the fastest speed it may play at, or one that can't
-    /// be judged (`cantBeJudged`).
+    /// be judged (`cantBeJudged(bulbSpeed:)`).
     var flashes: Bool { flashes(bulbSpeed: 100) }
 
     /// The same, with the bulb on `bulbSpeed` before the show: the bulb keeps a speed it's given,
     /// so an inline scene may play at any speed the show sets (seeking back, or played again
     /// without putting the light back), or at the one it started on.
-    func flashes(bulbSpeed: Int) -> Bool { cantBeJudged || flashesAsJudged(bulbSpeed: bulbSpeed) }
+    func flashes(bulbSpeed: Int) -> Bool { cantBeJudged(bulbSpeed: bulbSpeed) || flashesAsJudged(bulbSpeed: bulbSpeed) }
 
-    /// Whether it flashes by what can be judged (the cues' timing, and inline scenes that can be read).
+    /// The fastest speed an inline scene of the show may play at (see `flashes(bulbSpeed:)`).
+    private func fastestSpeed(bulbSpeed: Int) -> Int { max(100, bulbSpeed, speeds.max() ?? 100) }
+
+    /// Whether a cue starts something whose flashing can't be judged: `unjudgedCue`, or an inline
+    /// scene with a field other than the bulb's default that a light may play in ways the steps
+    /// don't show (Flashing.canJudge), unless its modifier is known to be fast at the fastest
+    /// speed it may play at (Flashing.judged), as everywhere else.
+    func cantBeJudged(bulbSpeed: Int) -> Bool {
+        let fastest = fastestSpeed(bulbSpeed: bulbSpeed)
+        return unjudgedCue || inlineScenes.contains { !Flashing.judged(elm: $0, speed: fastest) }
+    }
+
+    /// Whether it flashes by what can be judged (the cues' timing, and inline scenes that can be
+    /// read, or are known to be fast, at the fastest speed they may play at).
     func flashesAsJudged(bulbSpeed: Int) -> Bool {
         if cuesFlash { return true }
-        let fastest = max(100, bulbSpeed, speeds.max() ?? 100)
-        return inlineScenes.contains { Flashing.flashes(elm: $0, speed: fastest) }
+        let fastest = fastestSpeed(bulbSpeed: bulbSpeed)
+        return inlineScenes.contains { Flashing.judged(elm: $0, speed: fastest) && Flashing.flashes(elm: $0, speed: fastest) }
     }
 
     private static func warnings(_ cues: [Cue]) -> [String] {
@@ -447,7 +457,7 @@ final class LightShowPlayer {
     var showFlashesUnknown: Bool {
         guard let show else { return false }
         let before = playingBefore
-        return (show.cantBeJudged || before.unknown) && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
+        return (show.cantBeJudged(bulbSpeed: model.flashingSpeed) || before.unknown) && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
     }
 
     /// A speed the show cues may change the scene the bulb was playing (see LightShow.speeds):
