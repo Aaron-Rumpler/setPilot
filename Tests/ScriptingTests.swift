@@ -187,3 +187,27 @@ final class ScriptProtocolTests: XCTestCase {
         XCTAssertNil(ScriptSocket.appGroup)
     }
 }
+
+final class CLIWordsTests: XCTestCase {
+    func testOptionsEndAtADoubleDash() {
+        let split = CLIWords.split(["--json", "preset", "--", "--Late", "Night"])
+        XCTAssertEqual(split.options, ["--json", "preset"])
+        XCTAssertEqual(split.names, ["--Late", "Night"])
+        XCTAssertEqual(CLIWords.split(["scene", "Ocean"]).names, [])
+        XCTAssertNil(CLIWords.unknownOption(in: split.options.filter { $0 != "--json" }))
+    }
+
+    func testUnknownOptionsAreFound() {
+        // What's left once the known options are taken.
+        XCTAssertEqual(CLIWords.unknownOption(in: ["scene", "Ocean", "--sped", "150"]), "--sped")
+        XCTAssertEqual(CLIWords.unknownOption(in: ["preset", "Evening", "--fade=500"]), "--fade=500")
+        XCTAssertNil(CLIWords.unknownOption(in: ["custom", "Party", "-x"]))
+        XCTAssertNil(CLIWords.unknownOption(in: ["brighter", "5"]))
+    }
+
+    func testHelpAnywhere() {
+        XCTAssertTrue(CLIWords.asksForHelp(["custom", "Party", "--help"]))
+        XCTAssertTrue(CLIWords.asksForHelp(["switch", "Desk", "-h"]))
+        XCTAssertFalse(CLIWords.asksForHelp(CLIWords.split(["switch", "--", "-h"]).options))
+    }
+}
