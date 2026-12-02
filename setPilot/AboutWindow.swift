@@ -77,8 +77,8 @@ struct AboutWindow: View {
     }
 }
 
-/// The app menu's About setPilot: opens the About window (or brings it forward) and the app with
-/// it, which may not be active (from the menu bar panel).
+/// The app menu's About setPilot: opens the About window (or brings it forward), in front of
+/// other apps' windows.
 struct AboutButton: View {
     @Environment(\.openWindow) private var openWindow
 
