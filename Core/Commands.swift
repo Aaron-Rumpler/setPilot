@@ -573,7 +573,7 @@ enum Scripting {
         // (A preset of a stored scene, which can't be judged, is storedRefusal's.) A custom scene
         // with raw values of its own can't be judged either: it may flash.
         let speed = playingSpeed(command) ?? Int(model.speed)
-        let unknown = forPlaying ? playingCantJudge(at: speed, model) : unjudgedScene(command, model)
+        let unknown = forPlaying ? playingCantJudge(at: speed, model) : unjudgedScene(command, onlyByName: onlyByName, model)
         // No faster than the controls show, with the parts maybe at slower speeds, or faster with
         // it flashing at the controls' speed already: for their sake.
         let slower = forPlaying && model.heldForParts(Double(speed))
@@ -595,18 +595,24 @@ enum Scripting {
     }
 
     /// Whether the custom scene a command plays (by name, or a preset of it) can't be judged as
-    /// it would play (Model.cantJudge).
-    private static func unjudgedScene(_ command: ScriptCommand, _ model: Model) -> Bool {
+    /// it would play (Model.cantJudge): at the speed `flashingScene` judges it at, its own if it
+    /// has one. `onlyByName`: as for `flashingScene`.
+    private static func unjudgedScene(_ command: ScriptCommand, onlyByName: Bool, _ model: Model) -> Bool {
         let lib = model.library
         func scene(_ q: String) -> CustomScene? { find(q, in: lib.customScenes, name: { $0.name }, id: { $0.id.uuidString }) }
+        func cantJudge(_ s: CustomScene?, speed: Int?) -> Bool {
+            guard let s else { return false }
+            return onlyByName ? !s.played().judged(atSpeed: max(speed ?? 0, 100)) : model.cantJudge(s, speed: speed)
+        }
         switch command {
         case .preset(let q):
-            guard let p = find(q, in: lib.presets, name: { $0.name }, id: { $0.id.uuidString }) else { return false }
-            return model.cantJudge(lib.customSceneOf(p.colour))
+            guard let p = find(q, in: lib.presets, name: { $0.name }, id: { $0.id.uuidString }),
+                  case let .custom(id, speed) = p.colour else { return false }
+            return cantJudge(lib.customScene(id), speed: speed)
         case .customScene(let q, _):
-            return model.cantJudge(scene(q))
+            return cantJudge(scene(q), speed: nil)
         case .set(let change):
-            return change.customScene.map { model.cantJudge(scene($0)) } ?? false
+            return change.customScene.map { cantJudge(scene($0), speed: change.speed) } ?? false
         default:
             return false
         }

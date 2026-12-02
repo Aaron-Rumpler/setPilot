@@ -297,7 +297,7 @@ final class PhoneRelay: NSObject {
                 }
             } else if Flashing.asks, model.flashes(change.colour) {
                 let name = scene?.name ?? "" // (none: said without one)
-                let unknown = model.cantJudge(scene) // (raw values of its own: it may flash)
+                let unknown = model.cantJudge(change.colour) // (raw values of its own: it may flash; at its speed, as `flashes`)
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
                                               error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: true, unknown: unknown),
                                                                  question: FlashingQuestion(name: name, unknown: unknown))))
