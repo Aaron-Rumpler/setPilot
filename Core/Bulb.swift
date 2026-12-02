@@ -104,7 +104,8 @@ final class Bulb {
     /// `until`: no try goes after it.
     func send(_ method: String, _ params: [String: Any]? = [:], retry: Bool = false, tag: Int? = nil, until: Date? = nil) {
         let key = signingKey
-        // Signed afresh for each try: a retry gets its own sigTs, in case the bulb refuses a repeat.
+        // Signed as each try goes: sigTs is in whole seconds, so a retry a second or more after the
+        // last carries a newer one, and tries within the same second go out the same.
         transmit(method: method, retry: retry, tag: tag, until: until) { RequestSigning.message(method, params: params, key: key) }
     }
 
