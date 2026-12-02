@@ -974,6 +974,14 @@ final class AdvancedLightTests: XCTestCase {
         wrong.keepRawStart(stepsBefore: before)
         XCTAssertEqual(wrong[raw: .initStep], 7)
         XCTAssertEqual(wrong.playedStart, wrong.sentStart, "not played: the start step's shown")
+        // The same for one past the steps sent, with a step before it deleted.
+        var long = CustomScene(name: "Fourteen", steps: (0..<14).map { CustomScene.Step(r: $0 * 10, hold: 3000, fade: 2000) })
+        long[raw: .initStep] = 13
+        let longBefore = long.steps.map(\.id)
+        long.steps.remove(at: 0)
+        long.keepRawStart(stepsBefore: longBefore)
+        XCTAssertEqual(long[raw: .initStep], 13)
+        XCTAssertEqual(long.playedStart, long.sentStart)
 
         // None: nothing's added.
         var plain = CustomScene(name: "Three", steps: [a, b, c])

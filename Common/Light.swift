@@ -954,9 +954,10 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
 
     /// Its steps were added to, deleted or moved (`before`: their IDs till then): a raw initStep
     /// stays with its step, as the start step does, or if that was deleted, at its place, kept to
-    /// the steps sent. One that wasn't one of its steps is left (the bulb rejects it, as it says).
+    /// the steps sent. One that wasn't one of the steps sent (the first 12) is left (the bulb
+    /// rejects it, as it says), not moved onto one that is.
     mutating func keepRawStart(stepsBefore before: [UUID]) {
-        guard let value = self[raw: .initStep], before.indices.contains(value) else { return }
+        guard let value = self[raw: .initStep], before.prefix(Self.maxSteps).indices.contains(value) else { return }
         let now = steps.firstIndex { $0.id == before[value] } ?? value
         self[raw: .initStep] = min(max(now, 0), max(sentSteps - 1, 0))
     }
