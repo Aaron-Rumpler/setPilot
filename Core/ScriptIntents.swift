@@ -11,11 +11,12 @@ func script(_ command: ScriptCommand, fade: Int? = nil, asked: Date = .now) asyn
     return result.state ?? Scripting.state(of: Shared.model)
 }
 
-/// The same, for an action that can play a scene that flashes, or may (one stored on the bulb):
-/// while "Ask before playing it" is on, `intent` asks first (Shortcuts' or Siri's confirmation,
-/// as the app's question words it), then it runs confirmed, as asked about. Cancelling ends the
-/// action; a confirmation that can't be shown is refused as it would be without one. (Play or
-/// Cancel only: a confirmation has no third choice for "Don't Ask Again".)
+/// The same, for an action that can play a scene that flashes, or may (one stored on the bulb, or a
+/// custom scene with numbers of its own): while "Ask before playing it" is on, `intent` asks first
+/// (Shortcuts' or Siri's confirmation, as the app's question words it), then it runs confirmed, as
+/// asked about. Cancelling ends the action; a confirmation that can't be shown is refused as it
+/// would be without one. (Play or Cancel only: a confirmation has no third choice for
+/// "Don't Ask Again".)
 @MainActor
 func script(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightState {
     let model = Shared.model

@@ -19,12 +19,12 @@ private func relay(_ command: ScriptCommand, fade: Int? = nil) async throws -> L
     }
 }
 
-/// The same, for an action that can play a scene that flashes, or may (one stored on the bulb):
-/// while the iPhone asks before one plays, `intent` asks first (Shortcuts' or Siri's
-/// confirmation, as the iPhone's question words it), then it's sent again, answered Play, for the
-/// iPhone to run as it was asked about. Cancelling ends the action; a confirmation that can't be
-/// shown is refused as the iPhone refuses it. (Play or Cancel only: a confirmation has no third
-/// choice for "Don't Ask Again".)
+/// The same, for an action that can play a scene that flashes, or may (one stored on the bulb, or a
+/// custom scene with numbers of its own): while the iPhone asks before one plays, `intent` asks
+/// first (Shortcuts' or Siri's confirmation, as the iPhone's question words it), then it's sent
+/// again, answered Play, for the iPhone to run as it was asked about. Cancelling ends the action; a
+/// confirmation that can't be shown is refused as the iPhone refuses it. (Play or Cancel only: a
+/// confirmation has no third choice for "Don't Ask Again".)
 @MainActor
 private func relay(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightSnapshot {
     switch try await relayOnce(command, fade: fade) {

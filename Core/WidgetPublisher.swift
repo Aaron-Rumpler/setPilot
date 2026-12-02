@@ -182,9 +182,9 @@ final class WidgetPublisher {
 
     /// The Mac app is quitting: nothing keeps the state current once it's gone, so the widgets and
     /// controls show it as not known (until one of them hears from the bulb itself). The presets
-    /// that flash, and those of the bulb's stored scenes, are listed as asked about whatever the
-    /// setting: it may be turned on on another device meanwhile, which reaches this Mac only once
-    /// the app runs again.
+    /// that flash, and those of the bulb's stored scenes (or of a custom scene with numbers of its
+    /// own), which may, are listed as asked about whatever the setting: it may be turned on on
+    /// another device meanwhile, which reaches this Mac only once the app runs again.
     func appTerminating() {
         publishLibrary(storedAlways: true)
         publishUnknown()
@@ -243,8 +243,9 @@ final class WidgetPublisher {
     }
 
     /// The presets, each with its setPilot ready to send.
-    /// `storedAlways`: the presets that flash, and those of the bulb's stored scenes, listed as
-    /// asked about even with the question off (the Mac app quitting).
+    /// `storedAlways`: the presets that flash, and those of the bulb's stored scenes (or of a
+    /// custom scene with numbers of its own), which may, listed as asked about even with the
+    /// question off (the Mac app quitting).
     func publishLibrary(storedAlways: Bool = false) {
         guard let model else { return }
         SharedStore.save(model.library.presets, SharedStore.presetsKey)
@@ -260,8 +261,9 @@ final class WidgetPublisher {
         }
         SharedStore.defaults.set(params, forKey: SharedStore.presetParamsKey)
         // Those a tap doesn't play itself while "Ask before playing it" is on: it opens the app,
-        // which asks first (a widget can't). Ones that flash, and those of the bulb's stored scenes,
-        // which may (they can't be judged). With the question off, every one plays.
+        // which asks first (a widget can't). Ones that flash, and those of the bulb's stored scenes
+        // or of a custom scene with numbers of its own, which may (they can't be judged). With the
+        // question off, every one plays.
         publishedAsks = Flashing.asks
         // The setting itself too: a refusal for a preset listed with it off (the Mac app quitting)
         // doesn't say to turn it off.

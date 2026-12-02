@@ -37,7 +37,8 @@ enum QuickBulb {
                 guard let preset = SharedStore.presets.first(where: { $0.id == id }) else {
                     throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
                 }
-                // One of the bulb's stored scenes may flash: worded as the app's runner words it.
+                // One of the bulb's stored scenes, or a custom scene with numbers of its own, may
+                // flash: worded as the app's runner words it.
                 let stored = (SharedStore.defaults.stringArray(forKey: SharedStore.storedPresetsKey) ?? []).contains(id.uuidString)
                 // Listed with the question off (the Mac app quitting): not told to turn it off.
                 guard SharedStore.defaults.object(forKey: SharedStore.asksKey) as? Bool ?? true else {

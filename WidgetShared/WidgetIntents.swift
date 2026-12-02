@@ -117,13 +117,14 @@ struct ApplyPresetWidgetIntent: WidgetActionIntent {
     }
 }
 
-/// A preset the app asks about first, from a widget: one that flashes, or one of the bulb's
-/// stored scenes (which may), while "Ask before playing it" is on (SharedStore.asksFirst). A
-/// widget can't ask, so the tap opens the app, which does (as for Spotlight), rather than
-/// failing. (Not the Preset control: it has one action, so it refuses one.) On iPhone this runs
-/// in the app, which it opens (it's in both, as WatchLinkIntent is); the Mac's widgets run their
-/// intents in the extension, so there it opens the app with a link (setpilot://open-preset, with
-/// the App Group's token, taken by the app delegate in setPilot/App.swift), which goes the same way.
+/// A preset the app asks about first, from a widget: one that flashes, or one of the bulb's stored
+/// scenes or a custom scene with numbers of its own (which may), while "Ask before playing it" is
+/// on (SharedStore.asksFirst). A widget can't ask, so the tap opens the app, which does (as for
+/// Spotlight), rather than failing. (Not the Preset control: it has one action, so it refuses one.)
+/// On iPhone this runs in the app, which it opens (it's in both, as WatchLinkIntent is); the Mac's
+/// widgets run their intents in the extension, so there it opens the app with a link
+/// (setpilot://open-preset, with the App Group's token, taken by the app delegate in
+/// setPilot/App.swift), which goes the same way.
 struct OpenPresetWidgetIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Preset"
     static let isDiscoverable = false
