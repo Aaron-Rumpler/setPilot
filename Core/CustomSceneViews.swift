@@ -313,7 +313,7 @@ struct CustomSceneEditor: View {
         var s = scene.wrappedValue
         guard s.steps.count < CustomScene.maxSteps else { return }
         let at = min(max(index, 0), s.steps.count)
-        let start = min(max(s.startStep, 0), max(s.steps.count - 1, 0))
+        let start = sentStart(s)
         s.steps.insert(step, at: at)
         s.startStep = start >= at && at < s.steps.count - 1 ? start + 1 : start
         scene.wrappedValue = s
@@ -321,28 +321,29 @@ struct CustomSceneEditor: View {
     }
 
     /// Deletes the step, never the last one. If it was the chosen one, the step now in its place
-    /// is chosen.
+    /// is chosen. The start stays with the step it starts on as played (`sentStart`).
     private func deleteStep(_ scene: Binding<CustomScene>, _ id: UUID) {
         var s = scene.wrappedValue
         guard s.steps.count > 1, let i = s.steps.firstIndex(where: { $0.id == id }) else { return }
         let chosen = selectedIndex(s).map { s.steps[$0].id }
-        let start = min(max(s.startStep, 0), s.steps.count - 1)
+        let start = sentStart(s)
         s.steps.remove(at: i)
-        s.startStep = min(start > i ? start - 1 : start, s.steps.count - 1)
+        s.startStep = start > i ? start - 1 : min(start, s.steps.count - 1)
         scene.wrappedValue = s
         selected = chosen == id ? s.steps[min(i, s.steps.count - 1)].id : chosen
     }
 
     /// Moves the step to place `to`, the start and the chosen step staying with their steps.
-    /// Whether it moved.
+    /// The start is the step it starts on as played (`sentStart`); moved past the steps played,
+    /// it's the last of them. Whether it moved.
     @discardableResult
     private func moveStep(_ scene: Binding<CustomScene>, _ id: UUID, to: Int) -> Bool {
         var s = scene.wrappedValue
         guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to), to != i else { return false }
-        let start = s.steps[min(max(s.startStep, 0), s.steps.count - 1)].id
+        let start = s.steps[sentStart(s)].id
         let chosen = selectedIndex(s).map { s.steps[$0].id }
         s.steps.insert(s.steps.remove(at: i), at: to)
-        s.startStep = s.steps.firstIndex { $0.id == start } ?? 0
+        s.startStep = min(s.steps.firstIndex { $0.id == start } ?? 0, CustomScene.maxSteps - 1)
         scene.wrappedValue = s
         selected = chosen
         return true
