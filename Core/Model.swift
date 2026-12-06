@@ -2241,7 +2241,8 @@ final class Model {
         library.presets[i].dimming = Int(dimming)
     }
 
-    /// Moves a preset up (-1) or down (1) in the list.
+    /// Swaps a preset with the one `offset` places away (negative: up), as the watch's Move Up and
+    /// Move Down send it (past the next favourite while only favourites show there).
     func movePreset(_ id: UUID, by offset: Int) {
         guard let i = library.presets.firstIndex(where: { $0.id == id }) else { return }
         let j = i + offset
