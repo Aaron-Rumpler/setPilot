@@ -68,9 +68,9 @@ trademark of Signify.
 - **setpilot:// links** (Mac and iPhone), for launchers and automation tools, with x-callback-url:
   `setpilot://power?on=toggle`, `setpilot://scene?name=Ocean&speed=150`,
   `setpilot://x-callback-url/get?x-success=…` (the state as JSON, in `state`, without the bulb's MAC
-  and address; callbacks to `file:` and other non-app schemes aren't opened, and one to Shortcuts
-  (`shortcuts:`, `shortcuts-production:`, `workflow:`) only in the form its Open X-Callback URL
-  adds; one that isn't opened is said in the status line). The actions: `get`,
+  and address; a callback is opened only if it's an `http:` or `https:` link, or the answer
+  Shortcuts' Open X-Callback URL adds itself (under `shortcuts:`, `shortcuts-production:` or
+  `workflow:`); one that isn't opened is said in the status line). The actions: `get`,
   `power` (`on=true|false|toggle`), `brightness` (`level`), `brighter`/`dimmer` (`step`), `colour`
   (`r g b c w`), `temperature` (`kelvin`, `scale` a CCT scale's name or `bulb`), `scene` (`name`,
   `speed`), `custom-scene` (`name`), `speed` (`value`), `preset` (`name`) and `switch` (`bulb`),
