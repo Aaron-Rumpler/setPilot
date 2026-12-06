@@ -202,8 +202,8 @@ final class PhoneRelay: NSObject {
         case let .renamePreset(id, name):
             model.renamePreset(id, to: name)
             return .now(model.snapshot)
-        case let .movePreset(id, offset):
-            model.movePreset(id, by: offset)
+        case let .movePreset(id, step, favouritesOnly):
+            model.movePreset(id, by: step, favouritesOnly: favouritesOnly)
             return .now(model.snapshot)
         case let .favourite(id, on):
             model.setFavourite(id, on)

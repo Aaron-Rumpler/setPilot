@@ -524,11 +524,11 @@ struct PresetEditView: View {
         .holdingQuestions(confirmingUpdate || confirmingDelete || typingName)
     }
 
-    /// Swaps the preset with its neighbour among those the main screen shows, as the iPhone's
-    /// list holds them (the iPhone swaps by the offset in the whole list).
+    /// Swaps the preset with its neighbour among those the main screen shows. The iPhone finds the
+    /// neighbour in its own list, which may be newer than this one.
     private func move(by step: Int) {
-        guard let offset = link.presets.moveOffset(presetID, by: step, favouritesOnly: favouritesOnly) else { return }
-        link.send(.movePreset(presetID, by: offset))
+        guard link.presets.moveOffset(presetID, by: step, favouritesOnly: favouritesOnly) != nil else { return }
+        link.send(.movePreset(presetID, by: step, favouritesOnly: favouritesOnly))
     }
 }
 
