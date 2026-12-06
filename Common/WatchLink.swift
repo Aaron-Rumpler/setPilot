@@ -152,8 +152,9 @@ enum WatchCommand: Codable, Sendable {
     case temperatureScale(UUID?)
     case chooseBulb(address: String, mac: String?)
     case deletePreset(UUID)
-    /// Moves a preset up (-1) or down (1).
-    case movePreset(UUID, by: Int)
+    /// Moves a preset up (-1) or down (1) among the ones the watch shows: with `favouritesOnly`,
+    /// past the next favourite. The iPhone finds the neighbour in its own list.
+    case movePreset(UUID, by: Int, favouritesOnly: Bool)
     /// Stars a preset, or not.
     case favourite(UUID, Bool)
     case controlsFade(FadeChoice, ms: Int)

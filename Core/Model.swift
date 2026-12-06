@@ -2577,13 +2577,11 @@ final class Model {
         library.presets[i].dimming = Int(dimming)
     }
 
-    /// Swaps a preset with the one `offset` places away (negative: up), as the watch's Move Up and
-    /// Move Down send it (past the next favourite while only favourites show there).
-    func movePreset(_ id: UUID, by offset: Int) {
-        guard let i = library.presets.firstIndex(where: { $0.id == id }) else { return }
-        let j = i + offset
-        guard library.presets.indices.contains(j) else { return }
-        library.presets.swapAt(i, j)
+    /// Swaps a preset with its neighbour `step` away (-1: up), as the watch's Move Up and Move Down
+    /// send it: past the next favourite while only favourites show there. The neighbour is found in
+    /// the list as it is now, so quick taps each move it one place.
+    func movePreset(_ id: UUID, by step: Int, favouritesOnly: Bool) {
+        library.presets.swapWithNeighbour(id, by: step, favouritesOnly: favouritesOnly)
     }
 
     /// The device info, in order, for the watch.

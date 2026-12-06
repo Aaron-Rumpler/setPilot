@@ -751,6 +751,14 @@ extension Array where Element == Preset {
               let to = firstIndex(where: { $0.id == shown[i + step].id }) else { return nil }
         return to - from
     }
+
+    /// Swaps a preset with its neighbour `step` away among the ones shown, worked out from this list
+    /// as it is now. Does nothing when it has none.
+    mutating func swapWithNeighbour(_ id: UUID, by step: Int, favouritesOnly: Bool) {
+        guard let offset = moveOffset(id, by: step, favouritesOnly: favouritesOnly),
+              let i = firstIndex(where: { $0.id == id }) else { return }
+        swapAt(i, i + offset)
+    }
 }
 
 enum Favourites {
