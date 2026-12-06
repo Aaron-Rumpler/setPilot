@@ -1509,7 +1509,9 @@ final class CloudLibrary {
             saved.seeding = nil // the account's moved on
             return persist()
         }
-        guard !waiting, !saved.meta.values.contains(where: \.unsent) else { return } // not all gone yet
+        // Not all gone yet. (A newer build's item made here can't go from this build, so it isn't
+        // waited for: it goes once an update can read it.)
+        guard !waiting, !saved.meta.contains(where: { $0.value.unsent && outgoing($0.key) != nil }) else { return }
         let changes = accountChanges
         let marked = await markSeeded(epoch: seeding.epoch, asOf: seeding.asOf, changes: changes)
         // (Changed meanwhile, or not saved: tried again after the next round.)
@@ -2246,23 +2248,20 @@ final class CloudLibrary {
 
     // MARK: Records
 
+    /// What goes to iCloud for a record (record(for:)), and so what's still to go of one that's
+    /// unsent. For a newer build's item this one can't read: only iCloud's version brought from
+    /// the last library (moveKeeping), as it is; nothing of this device's goes over one set
+    /// aside, and one made here goes once an update can read it. Otherwise: the item here, as
+    /// this build reads it. Nil: nothing goes from here.
+    private func outgoing(_ name: String) -> (kind: Kind, meta: Meta, item: Item)? {
+        guard let kind = Self.kind(of: name), let meta = saved.meta[name] else { return nil }
+        if let item = saved.unreadable?[name] { return meta.unsent ? (kind, meta, item) : nil }
+        return current(kind, id: meta.id).map { (kind, meta, $0) }
+    }
+
     private func record(for id: CKRecord.ID) -> CKRecord? {
-        // A newer build's (this one can't read it): nothing of this device's goes over it; brought
-        // from the last library (moveKeeping), it goes to this one as it is.
-        if let item = saved.unreadable?[id.recordName] {
-            guard let kind = Self.kind(of: id.recordName), let meta = saved.meta[id.recordName], meta.unsent else { return nil }
-            // On top of what's there (its change tag), as the normal path does.
-            let kept = meta.systemFields.flatMap(Self.record(fromSystemFields:)).flatMap { $0.recordID == id ? $0 : nil }
-            let record = kept ?? CKRecord(recordType: kind.rawValue, recordID: id)
-            record.encryptedValues["data"] = item.data
-            record.encryptedValues["mac"] = item.mac
-            record["order"] = item.order
-            record["modified"] = meta.modified
-            record["orderModified"] = meta.orderModified
-            return record
-        }
-        guard let kind = Self.kind(of: id.recordName), let meta = saved.meta[id.recordName],
-              let item = current(kind, id: meta.id) else { return nil }
+        guard let out = outgoing(id.recordName) else { return nil }
+        let (kind, meta, item) = out
         // System fields from another zone (kept from before a switch of library) would save there.
         let kept = meta.systemFields.flatMap(Self.record(fromSystemFields:)).flatMap { $0.recordID == id ? $0 : nil }
         let record = kept ?? CKRecord(recordType: kind.rawValue, recordID: id)
@@ -2348,7 +2347,9 @@ final class CloudLibrary {
         // (While only allowed to view the library: kept as unsent, sent once edit access is given.)
         if meta.unsent, !viewOnly { engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)]) }
         if keepContent && keepOrder { return nil }
-        let content = keepContent ? (current(kind, id: id) ?? remote) : remote
+        // This device's edit is newer. One made by a newer build, which this one can't read,
+        // isn't in the list here to move: it stays as it is, not replaced by the older version.
+        guard let content = keepContent ? current(kind, id: id) : remote else { return nil }
         return (kind, id, Item(data: content.data, order: meta.order, mac: content.mac))
     }
 
@@ -2483,11 +2484,12 @@ final class CloudLibrary {
                 saved.meta[name]?.systemFields = Self.systemFields(of: record)
                 saved.meta[name]?.serverModified = record.modificationDate
                 // Changed again while that went (its save was already on its way): sent again. (Against
-                // what would be sent now, as record(for:) builds it: not the bookkeeping.)
-                if let meta = saved.meta[name], let kind = Self.kind(of: name), let now = current(kind, id: meta.id),
-                   let data: Data = record.encryptedValues["data"],
-                   Self.hash(kind, Item(data: data, order: 0, mac: record.encryptedValues["mac"])) != Self.hash(kind, Item(data: now.data, order: 0, mac: now.mac))
-                    || (record["order"] as? Double) != now.order {
+                // what would be sent now, as record(for:) builds it: not the bookkeeping. A newer
+                // build's version brought here goes as it is, so it hasn't changed.)
+                if let out = outgoing(name), let data: Data = record.encryptedValues["data"],
+                   Self.hash(out.kind, Item(data: data, order: 0, mac: record.encryptedValues["mac"]))
+                    != Self.hash(out.kind, Item(data: out.item.data, order: 0, mac: out.item.mac))
+                    || (record["order"] as? Double) != out.item.order {
                     engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
                     continue
                 }
