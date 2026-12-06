@@ -144,7 +144,7 @@ struct PresetsView: View {
                 }
             }
             .navigationTitle("setPilot")
-            .navigationDestination(item: $editing) { preset in PresetEditView(link: link, presetID: preset.id) }
+            .navigationDestination(item: $editing) { preset in PresetEditView(link: link, presetID: preset.id, favouritesOnly: !showAll) }
         }
         // On the stack, not its root list: the list's task would be cancelled while a screen
         // (Controls, say) is pushed over it.
@@ -445,6 +445,8 @@ struct BulbsView: View {
 struct PresetEditView: View {
     let link: PhoneLink
     let presetID: UUID
+    /// The main screen shows only the favourites: Move Up and Move Down step past the next one.
+    let favouritesOnly: Bool
     @State private var name = ""
     /// The preset's name as last seen, for the dialogs as they close after it's deleted.
     @State private var shownName = ""
@@ -485,11 +487,13 @@ struct PresetEditView: View {
                           systemImage: preset.isFavourite ? "star.slash" : "star")
                 }
                 .disabled(locked)
-                let i = link.presets.firstIndex { $0.id == presetID } ?? 0
-                Button { link.send(.movePreset(presetID, by: -1)) } label: { Label("Move Up", systemImage: "arrow.up") }
-                    .disabled(i == 0 || locked)
-                Button { link.send(.movePreset(presetID, by: 1)) } label: { Label("Move Down", systemImage: "arrow.down") }
-                    .disabled(i >= link.presets.count - 1 || locked)
+                // Among the presets the main screen shows, looked up again when tapped.
+                let up = link.presets.moveOffset(presetID, by: -1, favouritesOnly: favouritesOnly)
+                let down = link.presets.moveOffset(presetID, by: 1, favouritesOnly: favouritesOnly)
+                Button { move(by: -1) } label: { Label("Move Up", systemImage: "arrow.up") }
+                    .disabled(up == nil || locked)
+                Button { move(by: 1) } label: { Label("Move Down", systemImage: "arrow.down") }
+                    .disabled(down == nil || locked)
                 Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete", systemImage: "trash") }
                     .disabled(locked)
             } else {
@@ -518,6 +522,13 @@ struct PresetEditView: View {
             }
         }
         .holdingQuestions(confirmingUpdate || confirmingDelete || typingName)
+    }
+
+    /// Swaps the preset with its neighbour among those the main screen shows, as the iPhone's
+    /// list holds them (the iPhone swaps by the offset in the whole list).
+    private func move(by step: Int) {
+        guard let offset = link.presets.moveOffset(presetID, by: step, favouritesOnly: favouritesOnly) else { return }
+        link.send(.movePreset(presetID, by: offset))
     }
 }
 

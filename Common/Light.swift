@@ -741,6 +741,16 @@ extension Preset {
 extension Array where Element == Preset {
     /// The starred ones, in order (none starred: none; the places that show them say so).
     var favourites: [Preset] { filter(\.isFavourite) }
+
+    /// The offset in this whole list that swaps a preset with its neighbour `step` away among the
+    /// ones shown (with only favourites showing, past the next favourite), or nil when it has none.
+    func moveOffset(_ id: UUID, by step: Int, favouritesOnly: Bool) -> Int? {
+        let shown = favouritesOnly ? favourites : self
+        guard let i = shown.firstIndex(where: { $0.id == id }), shown.indices.contains(i + step),
+              let from = firstIndex(where: { $0.id == id }),
+              let to = firstIndex(where: { $0.id == shown[i + step].id }) else { return nil }
+        return to - from
+    }
 }
 
 enum Favourites {

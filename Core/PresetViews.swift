@@ -141,21 +141,18 @@ struct PresetGrid: View {
     }
 
     /// Swaps a preset with its neighbour among the tiles shown (looked up now, by ID).
-    private func move(_ id: UUID, by offset: Int) {
+    private func move(_ id: UUID, by step: Int) {
         let lib = model.library
-        let shown = featuredOnly ? lib.presets.favourites : lib.presets
-        guard let i = shown.firstIndex(where: { $0.id == id }), shown.indices.contains(i + offset) else { return }
-        let other = shown[i + offset].id
-        guard let a = lib.presets.firstIndex(where: { $0.id == id }),
-              let b = lib.presets.firstIndex(where: { $0.id == other }) else { return }
-        lib.presets.swapAt(a, b)
+        guard let offset = lib.presets.moveOffset(id, by: step, favouritesOnly: featuredOnly),
+              let i = lib.presets.firstIndex(where: { $0.id == id }) else { return }
+        lib.presets.swapAt(i, i + offset)
     }
 
     @ViewBuilder private func menu(for preset: Preset) -> some View {
         let lib = model.library
         // Moves among the tiles shown: with only favourites showing, past the next favourite.
-        let shown = featuredOnly ? lib.presets.favourites : lib.presets
-        let i = shown.firstIndex(where: { $0.id == preset.id }) ?? 0
+        let canMoveLeft = lib.presets.moveOffset(preset.id, by: -1, favouritesOnly: featuredOnly) != nil
+        let canMoveRight = lib.presets.moveOffset(preset.id, by: 1, favouritesOnly: featuredOnly) != nil
         // Not while the stored presets are a newer build's: changes here would be lost.
         let locked = !lib.canEdit(Library.presetsKey)
         Button("Rename…") {
@@ -178,8 +175,8 @@ struct PresetGrid: View {
         Divider()
         // By ID, not the index the menu was built with: the presets can change while it's open
         // (iCloud, or the watch).
-        Button("Move Left") { move(preset.id, by: -1) }.disabled(i == 0 || locked)
-        Button("Move Right") { move(preset.id, by: 1) }.disabled(i >= shown.count - 1 || locked)
+        Button("Move Left") { move(preset.id, by: -1) }.disabled(!canMoveLeft || locked)
+        Button("Move Right") { move(preset.id, by: 1) }.disabled(!canMoveRight || locked)
         Divider()
         Button("Delete…", role: .destructive) {
             promptIsRename[preset.id] = false
