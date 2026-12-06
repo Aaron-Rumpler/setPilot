@@ -2536,6 +2536,7 @@ final class CloudLibrary {
                         // It was in iCloud, and another device has deleted it since: deleted here
                         // too, not brought back by a change made here meanwhile (a reorder, say).
                         saved.meta[name] = nil
+                        saved.unreadable?.removeValue(forKey: name)
                         changes[kind, default: [:]].updateValue(nil, forKey: key)
                     } else {
                         // Never in iCloud (or its record lost): saved afresh.
