@@ -1854,16 +1854,18 @@ final class Model {
     /// while parts are chosen and Advanced Light Options is on; none otherwise, as always.
     private var pilotRead: [String: Any] { AdvancedLight.pilotRead(parts: sentParts) }
 
-    /// Advanced Light Options as last seen (`advancedLightChanged`).
-    @ObservationIgnored private var advancedWasOn = AdvancedLight.isOn
+    /// Advanced Light Options as last seen (`advancedLightChanged`). Observed (the setting itself
+    /// isn't), so what depends on it, such as Compose's preview and the watch's snapshot, follows
+    /// it being turned on or off.
+    private(set) var advancedOn = AdvancedLight.isOn
 
     /// Advanced Light Options turned on or off. Off, the parts chosen are forgotten, so they
     /// aren't used again unseen if it's turned back on, and the controls, which followed the
     /// first of them, follow the first part again: read quietly if that's another.
     private func advancedLightChanged() {
         let on = AdvancedLight.isOn
-        guard on != advancedWasOn else { return }
-        advancedWasOn = on
+        guard on != advancedOn else { return }
+        advancedOn = on
         guard !on, let parts = devicesOverride else { return }
         devicesOverride = nil
         if AdvancedLight.trackedPart(parts) != 0 { followedPartChanged() }
@@ -2431,6 +2433,7 @@ final class Model {
         s.status = mismatch ?? status
         s.pending = pending
         s.owedSpeed = owedSpeed
+        _ = advancedOn // (observed: the snapshot goes again when the option is turned on or off)
         s.advancedLight = AdvancedLight.isOn ? true : nil
         s.sentParts = sentParts
         s.mismatch = mismatch

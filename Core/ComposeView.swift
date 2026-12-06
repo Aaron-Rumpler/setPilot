@@ -100,8 +100,12 @@ extension Model {
     }
 
     /// The speed a custom scene's setPilot carries without one of its own (the controls'), while
-    /// Advanced Light Options is on; nil while it's off.
-    private var draftSceneSpeed: Int? { AdvancedLight.isOn ? Int(speed) : nil }
+    /// Advanced Light Options is on; nil while it's off. (`advancedOn` is read so the preview and
+    /// note follow the option being turned on or off: the setting itself isn't observed.)
+    private var draftSceneSpeed: Int? {
+        _ = advancedOn
+        return AdvancedLight.isOn ? Int(speed) : nil
+    }
 
     var draftNote: String? {
         draftAllZero ? LightChange.allZeroNote : draftChange.note(isOn: isOn, sceneSpeed: draftSceneSpeed)
