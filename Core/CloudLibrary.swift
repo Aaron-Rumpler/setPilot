@@ -86,10 +86,14 @@ final class CloudLibrary {
         var serverModified: Date? = nil
     }
 
-    /// An item held here (Saved.held): its content as held, and when it last changed.
+    /// An item held here (Saved.held): its content as held, and when it last changed. For a newer
+    /// build's item this one can't read (unreadableHere), its place and bulb too, as it isn't in
+    /// the library to read them from.
     private struct ChangeStamp: Codable, Equatable {
         var hash: Data
         var at: Date
+        var order: Double? = nil
+        var mac: String? = nil
     }
 
     private struct Saved: Codable {
@@ -336,12 +340,13 @@ final class CloudLibrary {
             pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
         }
         let prefix = kind.rawValue + "."
-        // A held item deleted here: no longer one to ask about.
+        let kept = undecodedHere(kind)
+        // A held item deleted here: no longer one to ask about. (One this build can't read isn't
+        // in `now`, and can't be deleted here.)
         if let list = held {
             let names = Set(now.keys.map { Self.recordName(kind, $0) })
-            for name in list.keys where name.hasPrefix(prefix) && !names.contains(name) { held?[name] = nil }
+            for name in list.keys where name.hasPrefix(prefix) && !names.contains(name) && !kept.contains(name) { held?[name] = nil }
         }
-        let kept = undecodedHere(kind)
         for (name, meta) in saved.meta where name.hasPrefix(prefix) && now[meta.id] == nil && unreadable[name] == nil && !kept.contains(name) {
             saved.meta.removeValue(forKey: name)
             saved.deleting.insert(name)
@@ -1268,12 +1273,13 @@ final class CloudLibrary {
                     let hash = Self.hash(kind, item)
                     // (iCloud's time only with a cut-off.) iCloud's version set aside as unreadable
                     // here has its hash and place in meta: the older one kept here isn't an edit
-                    // made here, and nor is its place here.
+                    // made here, and nor is its place here. Nor is it what's late: iCloud's own
+                    // version is, brought below.
                     let setAside = saved.unreadable?[name] != nil
                     entry.synced = HouseholdPlan.Synced(edited: meta.hash != hash && !setAside, order: setAside ? item.order : meta.order,
                                                         modified: meta.modified,
                                                         orderModified: meta.orderModified, unsent: meta.unsent,
-                                                        serverModified: late == nil ? nil : meta.serverModified)
+                                                        serverModified: late == nil || setAside ? nil : meta.serverModified)
                 }
                 here[name] = entry
             }
@@ -1284,12 +1290,28 @@ final class CloudLibrary {
             if let moved = pick.orderModified { out.orders[name] = moved }
         }
         guard known else { return out }
-        if all {
-            for (name, item) in saved.unreadable ?? [:] {
-                if let meta = saved.meta[name] { out.unreadable[name] = (item, meta) }
-            }
+        // A newer build's items as iCloud has them: all, or those it had later than the cut-off.
+        for (name, item) in saved.unreadable ?? [:] {
+            guard let meta = saved.meta[name] else { continue }
+            if all || late.map({ (meta.serverModified ?? .distantPast) > $0 }) == true { out.unreadable[name] = (item, meta) }
         }
         out.deleting = saved.deleting
+        return out
+    }
+
+    /// Items a newer build made or changed here that haven't reached iCloud, which this build
+    /// can't read (so they're not in `current`, or carried): this device's own, by record name.
+    private func unreadableHere() -> [String: ChangeStamp] {
+        var out: [String: ChangeStamp] = [:]
+        for kind in Kind.allCases {
+            let undecoded = undecodedHere(kind)
+            guard !undecoded.isEmpty else { continue }
+            let here = current(kind)
+            for (name, meta) in saved.meta where undecoded.contains(name) && meta.unsent && here[meta.id] == nil
+                && saved.unreadable?[name] == nil && saved.held?[name] == nil {
+                out[name] = ChangeStamp(hash: meta.hash, at: meta.modified, order: meta.order, mac: meta.mac)
+            }
+        }
         return out
     }
 
@@ -1301,6 +1323,10 @@ final class CloudLibrary {
               let plan = HouseholdPlan.follow(state, base: saved.base, chooser: chooser, arrival: saved.arrival,
                                               fetchedAsOf: saved.fetchedAsOf) else { return }
         let target = state.target
+        // Asked about: a newer build's items made here and not sent are held and asked about too
+        // (from `meta`, so found before a reset).
+        var unreadable: [String: ChangeStamp] = [:]
+        if case .ask = plan.action { unreadable = unreadableHere() }
         if plan.reset {
             saved.base = nil
             saved.meta = [:]
@@ -1320,10 +1346,10 @@ final class CloudLibrary {
             moveKeeping(carried(all: plan.all, after: plan.after), to: target, adding: true, known: true)
         case .ask:
             let mine = carried(all: plan.all, after: plan.after)
-            if mine.count == 0 {
+            if mine.count == 0, unreadable.isEmpty {
                 moveKeeping(Carried(), to: target, adding: false)
             } else {
-                moveKeeping(mine, to: target, adding: true, holding: true)
+                moveKeeping(mine, to: target, adding: true, holding: true, alsoHeld: unreadable)
                 askHeld()
             }
         case .merge:
@@ -1339,11 +1365,13 @@ final class CloudLibrary {
     /// changed, so the later change wins); the rest comes from the library, fetched afresh.
     /// `adding`: the library's data this build can't read stays too (what's here is added or
     /// kept, not replaced). `holding`: kept here and not sent, until the question about it is
-    /// answered; that data doesn't stay then, as neither answer brings the old library.
+    /// answered; that data doesn't stay then, as neither answer brings the old library, but for
+    /// `alsoHeld`, a newer build's items made here (unreadableHere), held with them.
     /// `known`: kept here as if already there, not sent until changed.
     /// What's kept of sync is saved first, then the library here cut down to it: a quit in
     /// between is finished at launch (`finishSwitch`).
-    private func moveKeeping(_ mine: Carried, to target: Base, adding: Bool, holding: Bool = false, known: Bool = false) {
+    private func moveKeeping(_ mine: Carried, to target: Base, adding: Bool, holding: Bool = false,
+                             alsoHeld: [String: ChangeStamp] = [:], known: Bool = false) {
         // (Not while "another Apple ID" is open: the switch would drop the question unanswered.)
         guard saved.switchPending != true else { return }
         var next = Saved()
@@ -1358,6 +1386,7 @@ final class CloudLibrary {
         next.finishSwitch = keepUnreadable
         let zone = Self.zone(of: target.home)
         var pending: [CKSyncEngine.PendingRecordZoneChange] = []
+        if holding, !alsoHeld.isEmpty { next.held = alsoHeld }
         for (kind, list) in mine.items {
             for (id, (item, modified)) in list {
                 let name = Self.recordName(kind, id)
@@ -1587,9 +1616,24 @@ final class CloudLibrary {
     /// stays either way.
     private func releaseHeld(keeping: Bool) {
         guard let held = saved.held else { return }
+        // A newer build's items made here (unreadableHere), by ID: not in `current`.
+        var unreadable: [String: String] = [:]
+        for kind in Kind.allCases {
+            let undecoded = undecodedHere(kind)
+            guard !undecoded.isEmpty else { continue }
+            let here = current(kind)
+            for name in held.keys where undecoded.contains(name) {
+                if let id = itemID(name, kind), here[id] == nil { unreadable[name] = id }
+            }
+        }
         saved.held = nil
         guard keeping else {
             dropAllHere { held[$0] != nil }
+            if let model, !unreadable.isEmpty {
+                applying = true
+                model.library.takeFromCloud { $0.dropUnreadable(Set(unreadable.values)) }
+                applying = false
+            }
             persist()
             resume()
             return
@@ -1605,6 +1649,13 @@ final class CloudLibrary {
                 saved.deleting.remove(name)
                 pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
             }
+        }
+        // Those this build can't read stay unsent, and go once it can (after an update).
+        for (name, id) in unreadable {
+            guard let stamp = held[name] else { continue }
+            saved.meta[name] = Meta(id: id, hash: stamp.hash, order: stamp.order ?? 0, modified: stamp.at,
+                                    orderModified: stamp.at, mac: stamp.mac)
+            saved.deleting.remove(name)
         }
         persist()
         // (Not sent yet: they're unsent, and go when it is.)
@@ -1882,12 +1933,14 @@ final class CloudLibrary {
     }
 
     /// The library here cut down to what's kept of sync (`meta`, or held), after a switch of
-    /// library. `adding`: data this build can't read stays (clearLibraryHere).
+    /// library. `adding`: data this build can't read stays (clearLibraryHere); otherwise only
+    /// what's held of it does.
     private func cutDownHere(adding: Bool) {
         dropAllHere { saved.meta[$0] == nil && saved.held?[$0] == nil }
         guard !adding, let model else { return }
+        let held = Set((saved.held ?? [:]).keys.compactMap { name in Self.kind(of: name).flatMap { itemID(name, $0) } })
         applying = true
-        model.library.takeFromCloud { $0.forgetUnreadable() }
+        model.library.takeFromCloud { $0.forgetUnreadable(keeping: held) }
         applying = false
     }
 

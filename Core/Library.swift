@@ -135,25 +135,43 @@ final class Library {
     }
 
     /// Stops keeping undecodable elements with these IDs (deleted in iCloud), which go from what's
-    /// stored at the list's next save; or all of them, and every list is saved again at once, so
-    /// nothing a newer build stored here comes back at the next launch. The newer-build fields of
-    /// items still in the lists stay with them. (Called within `takeFromCloud`, so those saves
-    /// aren't sent.)
-    func forgetUnreadable(_ ids: Set<String>? = nil) {
-        guard let ids else {
-            unreadable = [:]
-            unparsed = [:]
-            rawScales = [:]
-            let listed = Set(presets.map(\.id.uuidString) + customScenes.map(\.id.uuidString)
-                             + cctScales.values.flatMap { $0.map(\.id.uuidString) })
-            extras = extras.filter { listed.contains($0.key) }
-            save(presets, Self.presetsKey)
-            save(customScenes, Self.customScenesKey)
-            save(cctScales, Self.cctScalesKey)
-            return
-        }
+    /// stored at the list's next save.
+    func forgetUnreadable(_ ids: Set<String>) {
         for key in unreadable.keys { unreadable[key]?.removeAll { $0.id.map(ids.contains) == true } }
         for id in ids { extras[id] = nil }
+    }
+
+    /// Stops keeping what a newer build stored here, but for the items with IDs in `keep` (this
+    /// device's own, not in iCloud yet): a list or a bulb's scales this build can't read at all
+    /// stays whole if one of them is in it. Every list is saved again at once, so nothing
+    /// forgotten comes back at the next launch. The newer-build fields of items still in the
+    /// lists stay with them. (Called within `takeFromCloud`, so those saves aren't sent.)
+    func forgetUnreadable(keeping keep: Set<String> = []) {
+        for key in unreadable.keys { unreadable[key]?.removeAll { $0.id.map(keep.contains) != true } }
+        unreadable = unreadable.filter { !$0.value.isEmpty }
+        unparsed = unparsed.filter { !$0.value.isDisjoint(with: keep) }
+        rawScales = rawScales.filter { !Self.ids(in: $0.value).isDisjoint(with: keep) }
+        let listed = keep.union(presets.map(\.id.uuidString) + customScenes.map(\.id.uuidString)
+                                + cctScales.values.flatMap { $0.map(\.id.uuidString) })
+        extras = extras.filter { listed.contains($0.key) }
+        saveLists()
+    }
+
+    /// Stops keeping a newer build's items with these IDs (this device's own, left out when asked
+    /// about), and a list or a bulb's scales this build can't read at all that holds one: gone
+    /// from what's stored at once. (Called within `takeFromCloud`, so those saves aren't sent.)
+    func dropUnreadable(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        forgetUnreadable(ids)
+        unparsed = unparsed.filter { $0.value.isDisjoint(with: ids) }
+        rawScales = rawScales.filter { Self.ids(in: $0.value).isDisjoint(with: ids) }
+        saveLists()
+    }
+
+    private func saveLists() {
+        save(presets, Self.presetsKey)
+        save(customScenes, Self.customScenesKey)
+        save(cctScales, Self.cctScalesKey)
     }
 
     /// For a bulb whose stored CCT scales aren't a list (a newer build's): why some may be
