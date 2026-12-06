@@ -40,7 +40,7 @@ struct CCTScalesWindow: View {
                     } description: {
                         Text(model.library.newerNote(forScalesOf: model.chosenMAC) ?? (model.chosenMAC == nil
                              ? "Connect to a bulb first: scales are kept per bulb."
-                             : "A scale turns kelvin into RGBCW, for Temperature's Scale choice. Start from the bulb's own table and change it, or extend it below 2200 K."))
+                             : "A scale turns kelvin into RGBCW, for Temperature's CCT Scale choice. Start from the bulb's own table and change it, or extend it below 2200 K."))
                     } actions: {
                         Button("New Scale") { selection = model.newScale()?.id }
                             .disabled(model.chosenMAC == nil || !model.library.canEdit(Library.cctScalesKey))
