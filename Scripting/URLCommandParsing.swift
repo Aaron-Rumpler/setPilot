@@ -11,7 +11,8 @@ import Foundation
 //
 // With x-callback-url, x-success gets `state` (the light as JSON, as `setpilot get --json`
 // prints it), or for list links `items` (bulbs without their addresses); x-error gets
-// `errorCode` and `errorMessage`.
+// `errorCode` and `errorMessage`. A callback is opened only if it's an http or https link or the
+// answer Shortcuts' Open X-Callback URL adds itself; any other isn't (`callbackAnswer`).
 
 enum URLCommands {
     /// The command a URL asks for, or why it isn't one.
@@ -146,14 +147,12 @@ enum URLCommands {
         queryItems(url).first { $0.name.lowercased() == "fade" }?.value.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
     }
 
-    /// Schemes a callback may not open: a link (from a web page, say) mustn't use setPilot to open
-    /// files or connect to servers without the prompt the browser would give.
-    static let refusedCallbackSchemes: Set<String> = [
-        "file", "ftp", "sftp", "smb", "afp", "nfs", "vnc", "ssh", "telnet", "x-man-page",
-        "facetime", "facetime-audio", "tel", "sms", "mailto", "javascript", "data",
-        // Nor setPilot itself (a page chaining several changes from one prompt).
-        "setpilot",
-    ]
+    /// Callbacks are an allowlist: setPilot opens an x-success or x-error only if it's a web link
+    /// (http or https, with a host) or the answer Shortcuts' Open X-Callback URL adds itself
+    /// (`isShortcutsCallback`). Every other callback isn't opened.
+    static func isWebCallback(_ callback: URLComponents, scheme: String) -> Bool {
+        (scheme == "http" || scheme == "https") && !(callback.host ?? "").isEmpty
+    }
 
     /// The Shortcuts app's schemes, and those of the Workflow app it grew from ("shortcuts",
     /// "shortcuts-production", "workflow" and any other "shortcuts-…" or "workflow-…"): a callback
@@ -204,11 +203,12 @@ enum URLCommands {
         guard var callback = URLComponents(string: target), let scheme = callback.scheme?.lowercased() else {
             return .refused("The \(key) link wasn't opened. It isn't a link setPilot can open.")
         }
-        if refusedCallbackSchemes.contains(scheme) {
-            return .refused("The \(key) link wasn't opened. setPilot doesn't open \(scheme): links as callbacks.")
-        }
-        if isShortcutsScheme(scheme), !isShortcutsCallback(callback, key: key) {
-            return .refused("The \(key) link wasn't opened. setPilot opens a \(scheme): link only as the answer Shortcuts' Open X-Callback URL adds itself.")
+        if isShortcutsScheme(scheme) {
+            guard isShortcutsCallback(callback, key: key) else {
+                return .refused("The \(key) link wasn't opened. setPilot opens a \(scheme): link only as the answer Shortcuts' Open X-Callback URL adds itself.")
+            }
+        } else if !isWebCallback(callback, scheme: scheme) {
+            return .refused("The \(key) link wasn't opened. setPilot opens only web links (http or https) and Shortcuts' own answers as callbacks.")
         }
         var extra: [URLQueryItem] = []
         if let error = result.error {

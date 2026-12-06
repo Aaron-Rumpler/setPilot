@@ -40,13 +40,42 @@ final class URLCommandTests: XCTestCase {
         XCTAssertEqual(encoded(command("setpilot://list?what=presets")), encoded(.list(.presets)))
     }
 
-    func testCallbacksRefuseFileURLs() {
-        let url = URL(string: "setpilot://get?x-success=file:///Applications/Calculator.app")!
+    func testCallbacksOpenOnlyWebLinksAndShortcuts() throws {
         let state = LightState(bulb: .init(name: "Desk", mac: "aabbcc000001", address: "192.168.1.2"), link: "connected", on: true, mode: "rgbcw", dimming: 50)
-        XCTAssertNil(URLCommands.callback(for: url, result: ScriptResult(state: state)))
-        let ok = URLCommands.callback(for: URL(string: "setpilot://get?x-success=app://ok")!, result: ScriptResult(state: state))
-        XCTAssertFalse(ok?.absoluteString.contains("aabbcc000001") ?? true, "no MAC in callbacks")
-        XCTAssertFalse(ok?.absoluteString.contains("192.168") ?? true, "no address in callbacks")
+        let done = ScriptResult(state: state)
+        let failed = ScriptResult(error: ScriptError(code: .notFound, message: "No"))
+        func link(_ success: String, _ error: String) -> URL {
+            var c = URLComponents(string: "setpilot://x-callback-url/get")!
+            c.queryItems = [URLQueryItem(name: "x-success", value: success), URLQueryItem(name: "x-error", value: error)]
+            return c.url!
+        }
+        // Web links are opened, for either key and in any letter case.
+        for target in ["http://example.com/done", "https://example.com/done?from=setpilot", "HTTPS://Example.com/done"] {
+            let back = try XCTUnwrap(URLCommands.callback(for: link(target, target), result: done), target)
+            XCTAssertNotNil(URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }, target)
+            XCTAssertNotNil(URLCommands.callback(for: link(target, target), result: failed), target)
+        }
+        let ok = try XCTUnwrap(URLCommands.callback(for: link("https://ok", "https://err"), result: done))
+        XCTAssertFalse(ok.absoluteString.contains("aabbcc000001"), "no MAC in callbacks")
+        XCTAssertFalse(ok.absoluteString.contains("192.168"), "no address in callbacks")
+        // Every other scheme isn't, setPilot's own and other apps' included.
+        for other in ["mailto:someone@example.com",
+                      "file:///Applications/Calculator.app",
+                      "data:text/html,hello",
+                      "javascript:void(0)",
+                      "setpilot://power?on=toggle",
+                      "SETPILOT://x-callback-url/get",
+                      "drafts://x-callback-url/create?text=Example",
+                      "ftp://example.com/a",
+                      "http:/example.com",
+                      "https:example.com"] {
+            XCTAssertNil(URLCommands.callback(for: link(other, other), result: done), other)
+            XCTAssertNil(URLCommands.callback(for: link(other, other), result: failed), other)
+            guard case .refused(let reason) = URLCommands.callbackAnswer(for: link(other, other), result: done) else {
+                XCTFail(other); continue
+            }
+            XCTAssertTrue(reason.contains("http or https"), "\(other): \(reason)")
+        }
     }
 
     func testShortcutsCallbacksTakeOnlyTheFormShortcutsAdds() throws {
@@ -54,7 +83,7 @@ final class URLCommandTests: XCTestCase {
         let done = ScriptResult(state: state)
         let failed = ScriptResult(error: ScriptError(code: .notFound, message: "No"))
         let id = "0F3C2A64-1B7E-4C55-9D0A-7A1E5B2C9D11"
-        func link(_ success: String, _ error: String = "app://err") -> URL {
+        func link(_ success: String, _ error: String = "https://err") -> URL {
             var c = URLComponents(string: "setpilot://x-callback-url/get")!
             c.queryItems = [URLQueryItem(name: "x-success", value: success), URLQueryItem(name: "x-error", value: error)]
             return c.url!
@@ -64,12 +93,12 @@ final class URLCommandTests: XCTestCase {
         XCTAssertEqual(ok.host(), "x-callback-url")
         XCTAssertTrue(ok.path().hasPrefix("/ic-success/"))
         XCTAssertNotNil(URLComponents(url: ok, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" })
-        XCTAssertNotNil(URLCommands.callback(for: link("app://ok", "shortcuts://x-callback-url/ic-error/\(id)"), result: failed))
+        XCTAssertNotNil(URLCommands.callback(for: link("https://ok", "shortcuts://x-callback-url/ic-error/\(id)"), result: failed))
         XCTAssertNotNil(URLCommands.callback(for: link("SHORTCUTS://X-Callback-URL/ic-success/\(id.lowercased())"), result: done))
         // The same form under Shortcuts' other schemes.
         for scheme in ["shortcuts-production", "workflow"] {
             XCTAssertNotNil(URLCommands.callback(for: link("\(scheme)://x-callback-url/ic-success/\(id)"), result: done), scheme)
-            XCTAssertNotNil(URLCommands.callback(for: link("app://ok", "\(scheme)://x-callback-url/ic-error/\(id)"), result: failed), scheme)
+            XCTAssertNotNil(URLCommands.callback(for: link("https://ok", "\(scheme)://x-callback-url/ic-error/\(id)"), result: failed), scheme)
         }
         // Anything else under shortcuts:// isn't opened.
         for other in ["shortcuts://run-shortcut?name=Example",
@@ -89,8 +118,8 @@ final class URLCommandTests: XCTestCase {
                       "shortcuts://x-callback-url/ic-error/\(id)"] {
             XCTAssertNil(URLCommands.callback(for: link(other), result: done), other)
         }
-        XCTAssertNil(URLCommands.callback(for: link("app://ok", "shortcuts://x-callback-url/ic-success/\(id)"), result: failed))
-        XCTAssertNil(URLCommands.callback(for: link("app://ok", "shortcuts://run-shortcut?name=Example"), result: failed))
+        XCTAssertNil(URLCommands.callback(for: link("https://ok", "shortcuts://x-callback-url/ic-success/\(id)"), result: failed))
+        XCTAssertNil(URLCommands.callback(for: link("https://ok", "shortcuts://run-shortcut?name=Example"), result: failed))
         // Nor under the app's other schemes (any letter case), or one named like them.
         for scheme in ["shortcuts-production", "workflow", "Shortcuts-Production", "WORKFLOW", "shortcuts-dev", "workflow-production"] {
             for other in ["\(scheme)://run-shortcut?name=Example",
@@ -105,8 +134,8 @@ final class URLCommandTests: XCTestCase {
                           "\(scheme)://x-callback-url/ic-error/\(id)"] {
                 XCTAssertNil(URLCommands.callback(for: link(other), result: done), other)
             }
-            XCTAssertNil(URLCommands.callback(for: link("app://ok", "\(scheme)://run-shortcut?name=Example"), result: failed), scheme)
-            XCTAssertNil(URLCommands.callback(for: link("app://ok", "\(scheme)://x-callback-url/ic-success/\(id)"), result: failed), scheme)
+            XCTAssertNil(URLCommands.callback(for: link("https://ok", "\(scheme)://run-shortcut?name=Example"), result: failed), scheme)
+            XCTAssertNil(URLCommands.callback(for: link("https://ok", "\(scheme)://x-callback-url/ic-success/\(id)"), result: failed), scheme)
         }
     }
 
@@ -120,17 +149,18 @@ final class URLCommandTests: XCTestCase {
         XCTAssertEqual(answer("setpilot://get", done), .absent)
         XCTAssertEqual(answer("setpilot://get?x-success=", done), .absent)
         // Only the key that goes counts: a failure with no x-error has none, whatever x-success is.
-        XCTAssertEqual(answer("setpilot://get?x-success=app://ok", failed), .absent)
-        if case .open(let back) = answer("setpilot://get?x-success=app://ok", done) {
+        XCTAssertEqual(answer("setpilot://get?x-success=https://ok", failed), .absent)
+        if case .open(let back) = answer("setpilot://get?x-success=https://ok", done) {
             XCTAssertEqual(back.host(), "ok")
         } else {
-            XCTFail("an app's callback is opened")
+            XCTFail("a web callback is opened")
         }
         let refused: [(String, ScriptResult, [String])] = [
             ("setpilot://get?x-success=shortcuts://run-shortcut?name=Example", done, ["x-success", "shortcuts:", "Open X-Callback URL"]),
             ("setpilot://get?x-success=shortcuts-production://x-callback-url/run-shortcut?name=Example", done, ["x-success", "shortcuts-production:"]),
             ("setpilot://get?x-error=workflow://run-workflow?name=Example", failed, ["x-error", "workflow:"]),
-            ("setpilot://get?x-success=file:///Applications/Calculator.app", done, ["x-success", "file:"]),
+            ("setpilot://get?x-success=file:///Applications/Calculator.app", done, ["x-success", "http or https", "Shortcuts"]),
+            ("setpilot://get?x-error=drafts://x-callback-url/create", failed, ["x-error", "http or https", "Shortcuts"]),
             ("setpilot://get?x-success=nothing", done, ["x-success", "isn't a link"]),
         ]
         for (link, result, words) in refused {
@@ -195,7 +225,7 @@ final class URLCommandTests: XCTestCase {
     }
 
     func testCallbacks() throws {
-        let url = URL(string: "setpilot://x-callback-url/get?x-success=app://ok&x-error=app://err")!
+        let url = URL(string: "setpilot://x-callback-url/get?x-success=https://ok&x-error=https://err")!
         let state = LightState(bulb: .init(name: "Desk", mac: nil, address: nil), link: "connected", on: true, mode: "rgbcw", dimming: 50)
         let ok = try XCTUnwrap(URLCommands.callback(for: url, result: ScriptResult(state: state)))
         XCTAssertEqual(ok.host(), "ok")
@@ -209,7 +239,7 @@ final class URLCommandTests: XCTestCase {
         XCTAssertTrue(plus.absoluteString.contains("Red%2BBlue"))
         XCTAssertNil(URLCommands.callback(for: URL(string: "setpilot://get")!, result: ScriptResult(state: state)))
         // Its name is matched without regard to case, like every other parameter.
-        let upper = URL(string: "setpilot://x-callback-url/get?X-Success=app://ok&X-ERROR=app://err")!
+        let upper = URL(string: "setpilot://x-callback-url/get?X-Success=https://ok&X-ERROR=https://err")!
         XCTAssertEqual(URLCommands.callback(for: upper, result: ScriptResult(state: state))?.host(), "ok")
         XCTAssertEqual(URLCommands.callback(for: upper, result: ScriptResult(error: ScriptError(code: .notFound, message: "No")))?.host(), "err")
     }
