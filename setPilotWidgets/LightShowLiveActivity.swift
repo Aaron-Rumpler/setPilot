@@ -62,8 +62,10 @@ private struct LightShowActivityView: View {
                     // Stale (the app's gone, say): not shown as still playing.
                     if context.isStale {
                         Text("Not playing").font(.caption2).foregroundStyle(.secondary)
-                    } else if let note = context.state.note {
-                        Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    } else if context.state.note != nil {
+                        // Away from the iPhone (the watch, CarPlay), "Open setPilot" would read as
+                        // the app there: the note (only ever that Play needs the app) says where.
+                        Text("Open setPilot on your iPhone to play it: it asks first").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                     } else {
                         LightShowProgress(state: context.state)
                     }

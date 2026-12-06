@@ -27,9 +27,20 @@ extension URLCommands {
             result = r
         case .failure(let error): result = ScriptResult(state: nil, error: error)
         }
-        // Without a callback, a failure shows as the status (there's nowhere else to say it).
-        if let error = result.error, callback(for: url, result: result) == nil { model.report(BulbReasons.statusLine(error.message), since: mark) }
-        guard let back = callback(for: url, result: result) else { return }
+        let back: URL
+        switch callbackAnswer(for: url, result: result) {
+        case .open(let link): back = link
+        case .absent:
+            // Without a callback, a failure shows as the status (there's nowhere else to say it).
+            if let error = result.error { model.report(BulbReasons.statusLine(error.message), since: mark) }
+            return
+        case .refused(let reason):
+            // One given but not opened: said, after the failure if there was one, so a shortcut
+            // left waiting for its answer has a reason shown.
+            let failure = result.error.map { $0.message.hasSuffix(".") ? $0.message + " " : $0.message + ". " } ?? ""
+            model.report(BulbReasons.statusLine(failure + reason), since: mark)
+            return
+        }
         #if os(macOS)
         NSWorkspace.shared.open(back)
         #else

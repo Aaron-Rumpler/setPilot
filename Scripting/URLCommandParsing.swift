@@ -155,9 +155,17 @@ enum URLCommands {
         "setpilot",
     ]
 
-    /// Whether a shortcuts:// callback is the one the Shortcuts app's Open X-Callback URL adds
-    /// itself (shortcuts://x-callback-url/ic-success/<UUID>, or ic-error for x-error), so that
-    /// action gets its answer. Any other shortcuts:// link isn't opened.
+    /// The Shortcuts app's schemes, and those of the Workflow app it grew from ("shortcuts",
+    /// "shortcuts-production", "workflow" and any other "shortcuts-…" or "workflow-…"): a callback
+    /// under any of them is opened only in the form `isShortcutsCallback` takes.
+    static func isShortcutsScheme(_ scheme: String) -> Bool {
+        let s = scheme.lowercased()
+        return s == "shortcuts" || s == "workflow" || s.hasPrefix("shortcuts-") || s.hasPrefix("workflow-")
+    }
+
+    /// Whether a callback under one of Shortcuts' schemes is the one its Open X-Callback URL adds
+    /// itself (<scheme>://x-callback-url/ic-success/<UUID>, or ic-error for x-error), so that
+    /// action gets its answer. Any other link under those schemes isn't opened.
     static func isShortcutsCallback(_ callback: URLComponents, key: String) -> Bool {
         let step = key == "x-success" ? "ic-success" : "ic-error"
         guard callback.host?.lowercased() == "x-callback-url",
@@ -168,17 +176,40 @@ enum URLCommands {
             && UUID(uuidString: String(parts[2])) != nil
     }
 
+    /// What becomes of a link's x-success or x-error.
+    enum Callback: Equatable {
+        /// The link gave none.
+        case absent
+        /// It gave one that isn't opened; the reason is written as sentences, for the status line.
+        case refused(String)
+        /// The URL to open, with the result added.
+        case open(URL)
+    }
+
     /// The x-success or x-error URL with the result added, if the link gave one (and it may be
     /// opened). The state goes without the bulb's MAC and address: a web page needn't learn them.
     /// Its name is matched without regard to case, as every other parameter is (its value is
     /// taken as it is, without reading "+" as a space, so a callback keeps its own query).
     static func callback(for url: URL, result: ScriptResult) -> URL? {
+        if case .open(let back) = callbackAnswer(for: url, result: result) { return back }
+        return nil
+    }
+
+    /// As `callback(for:result:)`, telling a callback not given from one that isn't opened.
+    static func callbackAnswer(for url: URL, result: ScriptResult) -> Callback {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let key = result.error == nil ? "x-success" : "x-error"
         guard let target = items.first(where: { $0.name.lowercased() == key })?.value,
-              var callback = URLComponents(string: target),
-              let scheme = callback.scheme?.lowercased(), !refusedCallbackSchemes.contains(scheme),
-              scheme != "shortcuts" || isShortcutsCallback(callback, key: key) else { return nil }
+              !target.trimmingCharacters(in: .whitespaces).isEmpty else { return .absent }
+        guard var callback = URLComponents(string: target), let scheme = callback.scheme?.lowercased() else {
+            return .refused("The \(key) link wasn't opened. It isn't a link setPilot can open.")
+        }
+        if refusedCallbackSchemes.contains(scheme) {
+            return .refused("The \(key) link wasn't opened. setPilot doesn't open \(scheme): links as callbacks.")
+        }
+        if isShortcutsScheme(scheme), !isShortcutsCallback(callback, key: key) {
+            return .refused("The \(key) link wasn't opened. setPilot opens a \(scheme): link only as the answer Shortcuts' Open X-Callback URL adds itself.")
+        }
         var extra: [URLQueryItem] = []
         if let error = result.error {
             extra = [URLQueryItem(name: "errorCode", value: error.code.rawValue),
@@ -207,6 +238,7 @@ enum URLCommands {
                          value: item.value?.addingPercentEncoding(withAllowedCharacters: allowed))
         }
         callback.percentEncodedQueryItems = (callback.percentEncodedQueryItems ?? []) + encoded
-        return callback.url
+        guard let back = callback.url else { return .refused("The \(key) link wasn't opened. It isn't a link setPilot can open.") }
+        return .open(back)
     }
 }

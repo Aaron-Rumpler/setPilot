@@ -136,14 +136,17 @@ final class Library {
 
     /// Stops keeping undecodable elements with these IDs (deleted in iCloud), which go from what's
     /// stored at the list's next save; or all of them, and every list is saved again at once, so
-    /// nothing a newer build stored here comes back at the next launch. (Called within
-    /// `takeFromCloud`, so those saves aren't sent.)
+    /// nothing a newer build stored here comes back at the next launch. The newer-build fields of
+    /// items still in the lists stay with them. (Called within `takeFromCloud`, so those saves
+    /// aren't sent.)
     func forgetUnreadable(_ ids: Set<String>? = nil) {
         guard let ids else {
             unreadable = [:]
             unparsed = [:]
             rawScales = [:]
-            extras = [:]
+            let listed = Set(presets.map(\.id.uuidString) + customScenes.map(\.id.uuidString)
+                             + cctScales.values.flatMap { $0.map(\.id.uuidString) })
+            extras = extras.filter { listed.contains($0.key) }
             save(presets, Self.presetsKey)
             save(customScenes, Self.customScenesKey)
             save(cctScales, Self.cctScalesKey)

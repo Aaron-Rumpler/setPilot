@@ -66,6 +66,11 @@ final class URLCommandTests: XCTestCase {
         XCTAssertNotNil(URLComponents(url: ok, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" })
         XCTAssertNotNil(URLCommands.callback(for: link("app://ok", "shortcuts://x-callback-url/ic-error/\(id)"), result: failed))
         XCTAssertNotNil(URLCommands.callback(for: link("SHORTCUTS://X-Callback-URL/ic-success/\(id.lowercased())"), result: done))
+        // The same form under Shortcuts' other schemes.
+        for scheme in ["shortcuts-production", "workflow"] {
+            XCTAssertNotNil(URLCommands.callback(for: link("\(scheme)://x-callback-url/ic-success/\(id)"), result: done), scheme)
+            XCTAssertNotNil(URLCommands.callback(for: link("app://ok", "\(scheme)://x-callback-url/ic-error/\(id)"), result: failed), scheme)
+        }
         // Anything else under shortcuts:// isn't opened.
         for other in ["shortcuts://run-shortcut?name=Example",
                       "shortcuts://x-callback-url/run-shortcut?name=Example",
@@ -86,6 +91,52 @@ final class URLCommandTests: XCTestCase {
         }
         XCTAssertNil(URLCommands.callback(for: link("app://ok", "shortcuts://x-callback-url/ic-success/\(id)"), result: failed))
         XCTAssertNil(URLCommands.callback(for: link("app://ok", "shortcuts://run-shortcut?name=Example"), result: failed))
+        // Nor under the app's other schemes (any letter case), or one named like them.
+        for scheme in ["shortcuts-production", "workflow", "Shortcuts-Production", "WORKFLOW", "shortcuts-dev", "workflow-production"] {
+            for other in ["\(scheme)://run-shortcut?name=Example",
+                          "\(scheme)://x-callback-url/run-shortcut?name=Example",
+                          "\(scheme)://x-callback-url/run-workflow?name=Example",
+                          "\(scheme)://run-workflow?name=Example",
+                          "\(scheme)://open-shortcut?name=Example",
+                          "\(scheme)://import-shortcut?url=https://example.com/a",
+                          "\(scheme):run-shortcut?name=Example",
+                          "\(scheme)://",
+                          "\(scheme)://x-callback-url/ic-success/\(id)?name=Example",
+                          "\(scheme)://x-callback-url/ic-error/\(id)"] {
+                XCTAssertNil(URLCommands.callback(for: link(other), result: done), other)
+            }
+            XCTAssertNil(URLCommands.callback(for: link("app://ok", "\(scheme)://run-shortcut?name=Example"), result: failed), scheme)
+            XCTAssertNil(URLCommands.callback(for: link("app://ok", "\(scheme)://x-callback-url/ic-success/\(id)"), result: failed), scheme)
+        }
+    }
+
+    func testRefusedCallbacksAreToldApartFromNone() {
+        let state = LightState(bulb: .init(name: "Desk"), link: "connected", on: true, mode: "rgbcw", dimming: 50)
+        let done = ScriptResult(state: state)
+        let failed = ScriptResult(error: ScriptError(code: .notFound, message: "No"))
+        func answer(_ link: String, _ result: ScriptResult) -> URLCommands.Callback {
+            URLCommands.callbackAnswer(for: URL(string: link)!, result: result)
+        }
+        XCTAssertEqual(answer("setpilot://get", done), .absent)
+        XCTAssertEqual(answer("setpilot://get?x-success=", done), .absent)
+        // Only the key that goes counts: a failure with no x-error has none, whatever x-success is.
+        XCTAssertEqual(answer("setpilot://get?x-success=app://ok", failed), .absent)
+        if case .open(let back) = answer("setpilot://get?x-success=app://ok", done) {
+            XCTAssertEqual(back.host(), "ok")
+        } else {
+            XCTFail("an app's callback is opened")
+        }
+        let refused: [(String, ScriptResult, [String])] = [
+            ("setpilot://get?x-success=shortcuts://run-shortcut?name=Example", done, ["x-success", "shortcuts:", "Open X-Callback URL"]),
+            ("setpilot://get?x-success=shortcuts-production://x-callback-url/run-shortcut?name=Example", done, ["x-success", "shortcuts-production:"]),
+            ("setpilot://get?x-error=workflow://run-workflow?name=Example", failed, ["x-error", "workflow:"]),
+            ("setpilot://get?x-success=file:///Applications/Calculator.app", done, ["x-success", "file:"]),
+            ("setpilot://get?x-success=nothing", done, ["x-success", "isn't a link"]),
+        ]
+        for (link, result, words) in refused {
+            guard case .refused(let reason) = answer(link, result) else { XCTFail(link); continue }
+            for word in words { XCTAssertTrue(reason.contains(word), "\(link): \(reason)") }
+        }
     }
 
     func testBadLinks() {

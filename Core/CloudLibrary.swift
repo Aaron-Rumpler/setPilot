@@ -1267,8 +1267,11 @@ final class CloudLibrary {
                 if entry.held == nil, known, let meta = saved.meta[name] {
                     let hash = Self.hash(kind, item)
                     // (iCloud's time only with a cut-off.) iCloud's version set aside as unreadable
-                    // here has its hash in meta: the older one kept here isn't an edit made here.
-                    entry.synced = HouseholdPlan.Synced(edited: meta.hash != hash && saved.unreadable?[name] == nil, order: meta.order, modified: meta.modified,
+                    // here has its hash and place in meta: the older one kept here isn't an edit
+                    // made here, and nor is its place here.
+                    let setAside = saved.unreadable?[name] != nil
+                    entry.synced = HouseholdPlan.Synced(edited: meta.hash != hash && !setAside, order: setAside ? item.order : meta.order,
+                                                        modified: meta.modified,
                                                         orderModified: meta.orderModified, unsent: meta.unsent,
                                                         serverModified: late == nil ? nil : meta.serverModified)
                 }
@@ -1336,7 +1339,8 @@ final class CloudLibrary {
     /// changed, so the later change wins); the rest comes from the library, fetched afresh.
     /// `adding`: the library's data this build can't read stays too (what's here is added or
     /// kept, not replaced). `holding`: kept here and not sent, until the question about it is
-    /// answered. `known`: kept here as if already there, not sent until changed.
+    /// answered; that data doesn't stay then, as neither answer brings the old library.
+    /// `known`: kept here as if already there, not sent until changed.
     /// What's kept of sync is saved first, then the library here cut down to it: a quit in
     /// between is finished at launch (`finishSwitch`).
     private func moveKeeping(_ mine: Carried, to target: Base, adding: Bool, holding: Bool = false, known: Bool = false) {
@@ -1350,7 +1354,8 @@ final class CloudLibrary {
         next.pendingHousehold = saved.pendingHousehold
         if saved.base == target { next.seeding = saved.seeding } // (the same library, after a question)
         next.seeded = true
-        next.finishSwitch = adding
+        let keepUnreadable = adding && !holding
+        next.finishSwitch = keepUnreadable
         let zone = Self.zone(of: target.home)
         var pending: [CKSyncEngine.PendingRecordZoneChange] = []
         for (kind, list) in mine.items {
@@ -1380,7 +1385,7 @@ final class CloudLibrary {
         persist()
         // Only what isn't kept is taken out (`mine` is what's here already): a quit part way
         // leaves nothing missing here that's known as synced, which would go as a deletion.
-        cutDownHere(adding: adding)
+        cutDownHere(adding: keepUnreadable)
         saved.finishSwitch = nil
         persist()
         progress.householdQuestion = nil // answered by this, or moot

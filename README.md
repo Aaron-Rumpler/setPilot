@@ -68,8 +68,9 @@ trademark of Signify.
 - **setpilot:// links** (Mac and iPhone), for launchers and automation tools, with x-callback-url:
   `setpilot://power?on=toggle`, `setpilot://scene?name=Ocean&speed=150`,
   `setpilot://x-callback-url/get?x-success=…` (the state as JSON, in `state`, without the bulb's MAC
-  and address; callbacks to `file:` and other non-app schemes aren't opened, and a `shortcuts:` one
-  only in the form the Shortcuts app's Open X-Callback URL adds). The actions: `get`,
+  and address; callbacks to `file:` and other non-app schemes aren't opened, and one to Shortcuts
+  (`shortcuts:`, `shortcuts-production:`, `workflow:`) only in the form its Open X-Callback URL
+  adds; one that isn't opened is said in the status line). The actions: `get`,
   `power` (`on=true|false|toggle`), `brightness` (`level`), `brighter`/`dimmer` (`step`), `colour`
   (`r g b c w`), `temperature` (`kelvin`, `scale` a CCT scale's name or `bulb`), `scene` (`name`,
   `speed`), `custom-scene` (`name`), `speed` (`value`), `preset` (`name`) and `switch` (`bulb`),
@@ -305,11 +306,11 @@ The Watch app's main screen is power and the presets (tap to apply). Below them:
 
 **Complications and Smart Stack** (watch): the bulb's status, a preset (tap to apply; pick from the
 suggestions when adding it, favourites first), and power (tap to switch). They open the app to act,
-since watch widgets can't reach the iPhone themselves. watchOS doesn't let apps send UDP (only while streaming
-audio), so the watch sends every command to the iPhone app over WatchConnectivity, which talks to
-the bulb and replies with its state. The iPhone has to be in Bluetooth or Wi-Fi range of the watch;
-the iPhone app doesn't need to be open. The presets and last state are cached on the watch for when
-it isn't.
+since watch widgets can't reach the iPhone themselves. watchOS doesn't let apps send UDP (only while
+streaming audio), so the watch sends every command to the iPhone app over WatchConnectivity, which
+talks to the bulb and replies with its state. The iPhone has to be in Bluetooth or Wi-Fi range of
+the watch; the iPhone app doesn't need to be open. The presets and last state are cached on the
+watch for when it isn't.
 
 Both run on iOS 26 and watchOS 26. Free signing lasts 7 days, so reinstall from Xcode weekly.
 
@@ -402,8 +403,10 @@ Pushes to any branch and pull requests are built on GitHub Actions (macOS 26): t
 iPhone app with the watch app (unsigned, to check it compiles). The Mac app is uploaded as an
 artifact. When the owner's certificate is in the repository's secrets (`MAC_SIGNING_P12`, a .p12 in
 base64, and `MAC_SIGNING_PASSWORD`), CI re-signs it with that, so its identity stays the same from
-build to build; otherwise it's signed ad hoc. Either way it isn't notarised, so after downloading it
-you'll need to clear the quarantine flag or approve it in System Settings › Privacy & Security:
+build to build; otherwise it's signed ad hoc. It's built without a development team either way, so
+its widgets and command-line tool have no App Group to share through: build it with your team for
+those. It isn't notarised, so after downloading it you'll need to clear the quarantine flag or
+approve it in System Settings › Privacy & Security:
 
 ```bash
 xattr -dr com.apple.quarantine setPilot.app
