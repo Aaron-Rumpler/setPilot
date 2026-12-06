@@ -26,7 +26,7 @@ trademark of Signify.
   Custom Scenes list, Compose with Power set, a light show, and the console (its `setPilot` unless
   Don't switch on is set, its `setState`, and Raw messages as typed) change it.
 - Three modes, by the same names everywhere: **RGBCW**, **Temperature** and **Scenes** (with speed).
-  Temperature's Scale is the bulb's own (`temp`) or one of your CCT scales (Custom CCT, below); the
+  Temperature's CCT Scale is the bulb's own (`temp`) or one of your CCT scales (Custom CCT, below); the
   kelvin carries over when you switch. The slider's track shows the colour of each temperature,
   uses a mired scale so warm whites get more room, and snaps to 50 K on the bulb's own.
 - **Menu bar item**: a lightbulb (lit inside when the bulb is on) with a panel holding the power
@@ -176,7 +176,7 @@ trademark of Signify.
 - **Export and import** (Settings, on the Mac and iPhone): presets, custom scenes and CCT scales as
   one JSON file, to copy them between devices without iCloud. Importing adds to what's there and
   updates items exported from there before.
-- **Custom CCT** (a Scale under Temperature): kelvin through a colour-temperature scale of your
+- **Custom CCT** (a CCT Scale under Temperature): kelvin through a colour-temperature scale of your
   own, kept per bulb (several per bulb; Window › CCT Scales). A new scale starts as the bulb's own
   table, rebuilt from `getModelConfig` (`cctRange`, `renderFactor`) exactly as firmware 1.38.0
   builds it, with the same interpolation, so it gives what `temp` gives until you change it. Edit

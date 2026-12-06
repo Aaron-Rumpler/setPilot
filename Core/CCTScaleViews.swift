@@ -49,7 +49,7 @@ extension Model {
     var usableScales: [CCTScale] { library.scales(for: chosenMAC).filter { $0.range != nil } }
 }
 
-/// Temperature's Scale picker: the bulb's own, or one of your CCT scales.
+/// Temperature's CCT Scale picker: the bulb's own, or one of your CCT scales.
 struct TemperatureScalePicker: View {
     let model: Model
 
