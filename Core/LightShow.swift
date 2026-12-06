@@ -463,11 +463,13 @@ final class LightShowPlayer {
     /// A speed the show cues may change the scene the bulb was playing (see LightShow.speeds):
     /// whether that flashes at the fastest of them (as the console judges a speed), or can't be
     /// judged (a stored scene, an inline one setPilot doesn't know, or a custom scene whose
-    /// timing can't be: its raw values).
+    /// timing can't be: its raw values, at a speed faster than it's on).
     private var playingBefore: (flashes: Bool, unknown: Bool) {
         guard let fastest = show?.speeds.max() else { return (false, false) }
-        if Scripting.playingCantJudge(at: fastest, model) { return (false, true) }
-        if Scripting.playingFlashes(at: fastest, model) != nil { return (true, false) }
+        if Scripting.playingFlashes(at: fastest, model) != nil {
+            let unknown = Scripting.playingCantJudge(at: fastest, model)
+            return (!unknown, unknown)
+        }
         return (false, Scripting.playingUnjudged(model) != nil)
     }
 
