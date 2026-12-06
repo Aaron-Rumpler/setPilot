@@ -218,10 +218,10 @@ enum Scripting {
             // With a fade of its own: as Compose sends a switch; otherwise as the power switch does.
             if fade != nil { try send(LightChange(power: on), fade, model) } else { model.power(on) }
         case .brightness(let level):
-            guard (1...100).contains(level) else { throw bad("Brightness is 1–100.") }
+            if let message = ScriptRanges.brightness(level) { throw bad(message) }
             if fade != nil { try send(LightChange(dimming: level), fade, model) } else { model.setDimming(Double(level)) }
         case .adjustBrightness(let step):
-            guard step != 0, abs(step) <= 100 else { throw bad("The step is −100 to 100, and not 0.") }
+            if let message = ScriptRanges.step(step) { throw bad(message) }
             if fade != nil {
                 let level = Int(min(max(model.dimming + Double(step), model.minDimming), 100))
                 try send(LightChange(dimming: level), fade, model)
@@ -315,10 +315,8 @@ enum Scripting {
     }
 
     private static func rgbcw(_ values: [Int]) throws -> LightColour {
-        guard (3...5).contains(values.count) else { throw bad("A colour is r, g, b, and optionally c and w.") }
+        if let message = ScriptRanges.colour(values) { throw bad(message) }
         let v = values + Array(repeating: 0, count: 5 - values.count)
-        guard v.allSatisfy({ ItemLimits.channel.contains($0) }) else { throw bad("Each channel is \(ItemLimits.channel.lowerBound)–\(ItemLimits.channel.upperBound).") }
-        guard v.contains(where: { $0 > 0 }) else { throw bad("At least one channel has to be above 0 (the bulb refuses all zeros).") }
         return .rgbcw(r: v[0], g: v[1], b: v[2], c: v[3], w: v[4])
     }
 
@@ -359,7 +357,7 @@ enum Scripting {
             try speedSendable(model, speed: speed)
             speedOnly = speed
         }
-        if let b = c.brightness, !(1...100).contains(b) { throw bad("Brightness is 1–100.") }
+        if let b = c.brightness, let message = ScriptRanges.brightness(b) { throw bad(message) }
         guard colour != nil || speedOnly != nil || c.brightness != nil || c.power != nil else { throw bad("Nothing to set.") }
         return (LightChange(colour: colour, dimming: c.brightness, power: c.power), speedOnly)
     }
@@ -381,7 +379,8 @@ enum Scripting {
         case .set(let c):
             if let error = shapeError(c) { return error }
             if let s = c.speed, !ItemLimits.speed.contains(s) { return bad(speedRange) }
-            if let b = c.brightness, !(1...100).contains(b) { return bad("Brightness is 1–100.") }
+            if let v = c.rgbcw, let message = ScriptRanges.colour(v) { return bad(message) }
+            if let b = c.brightness, let message = ScriptRanges.brightness(b) { return bad(message) }
             let speedOnly = c.speed != nil && c.rgbcw == nil && c.temp == nil && c.scene == nil && c.customScene == nil
             if fade != nil, speedOnly, c.brightness == nil, c.power == nil { return bad("A speed change can't have a fade.") }
             return nil
@@ -390,6 +389,12 @@ enum Scripting {
         case .speed(let speed):
             guard ItemLimits.speed.contains(speed) else { return bad(speedRange) }
             return fade == nil ? nil : bad("A speed change can't have a fade.")
+        case .brightness(let level):
+            return ScriptRanges.brightness(level).map(bad)
+        case .adjustBrightness(let step):
+            return ScriptRanges.step(step).map(bad)
+        case let .colour(r, g, b, c, w, _):
+            return ScriptRanges.colour([r, g, b, c, w]).map(bad)
         default:
             return nil
         }

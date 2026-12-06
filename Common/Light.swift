@@ -164,6 +164,29 @@ enum ItemLimits {
     static let scalePoints = 256
 }
 
+/// A script's numbers that are wrong whatever the light: each check gives what's said about one
+/// out of range, or nil. Checked before a command waits for the bulb, and again as it goes.
+enum ScriptRanges {
+    static func brightness(_ level: Int) -> String? {
+        (1...100).contains(level) ? nil : "Brightness is 1–100."
+    }
+
+    /// A step for brighter or dimmer.
+    static func step(_ step: Int) -> String? {
+        step != 0 && (-100...100).contains(step) ? nil : "The step is −100 to 100, and not 0."
+    }
+
+    /// r, g, b, and optionally c and w.
+    static func colour(_ values: [Int]) -> String? {
+        guard (3...5).contains(values.count) else { return "A colour is r, g, b, and optionally c and w." }
+        guard values.allSatisfy({ ItemLimits.channel.contains($0) }) else {
+            return "Each channel is \(ItemLimits.channel.lowerBound)–\(ItemLimits.channel.upperBound)."
+        }
+        guard values.contains(where: { $0 > 0 }) else { return "At least one channel has to be above 0 (the bulb refuses all zeros)." }
+        return nil
+    }
+}
+
 extension ClosedRange {
     /// `value`, kept within the range.
     func clamp(_ value: Bound) -> Bound { Swift.min(Swift.max(value, lowerBound), upperBound) }

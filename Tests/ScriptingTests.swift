@@ -255,6 +255,29 @@ final class ScriptProtocolTests: XCTestCase {
         XCTAssertEqual(try encoder.encode(back), data)
     }
 
+    /// Checked before a command waits for the bulb, so a wrong number is said at once (exit 2),
+    /// not taken for a bulb that isn't answering.
+    func testArgumentRanges() {
+        XCTAssertNil(ScriptRanges.brightness(1))
+        XCTAssertNil(ScriptRanges.brightness(100))
+        XCTAssertEqual(ScriptRanges.brightness(0), "Brightness is 1–100.")
+        XCTAssertEqual(ScriptRanges.brightness(500), "Brightness is 1–100.")
+
+        XCTAssertNil(ScriptRanges.step(-100))
+        XCTAssertNil(ScriptRanges.step(100))
+        for step in [0, 101, -101, Int.max, Int.min] {
+            XCTAssertEqual(ScriptRanges.step(step), "The step is −100 to 100, and not 0.")
+        }
+
+        XCTAssertNil(ScriptRanges.colour([255, 0, 0]))
+        XCTAssertNil(ScriptRanges.colour([0, 0, 0, 0, 1]))
+        XCTAssertEqual(ScriptRanges.colour([1, 2]), "A colour is r, g, b, and optionally c and w.")
+        XCTAssertEqual(ScriptRanges.colour([1, 2, 3, 4, 5, 6]), "A colour is r, g, b, and optionally c and w.")
+        XCTAssertEqual(ScriptRanges.colour([300, 0, 0]), "Each channel is 0–255.")
+        XCTAssertEqual(ScriptRanges.colour([0, 0, 0, -1, 0]), "Each channel is 0–255.")
+        XCTAssertEqual(ScriptRanges.colour([0, 0, 0]), "At least one channel has to be above 0 (the bulb refuses all zeros).")
+    }
+
     func testExitCodesAreDistinct() {
         let codes: [ScriptError.Code] = [.notAnswering, .refused, .notApplied, .noBulb, .notFound, .badArguments, .appUnavailable]
         let exits = codes.map { ScriptError(code: $0, message: "").exitCode }
