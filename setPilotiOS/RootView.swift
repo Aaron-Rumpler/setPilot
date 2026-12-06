@@ -293,7 +293,7 @@ struct RootView: View {
             }
         } footer: {
             if !model.library.presets.isEmpty {
-                Text("Touch and hold a preset to rename, update, move or delete it.")
+                Text("Touch and hold a preset to rename, update, move, share or delete it, or add it to your favourites.")
             }
         }
     }
