@@ -258,8 +258,8 @@ The Watch app's main screen is power and the presets (tap to apply). Below them:
 - Changes from the Crown go to the bulb as you turn: the first at once, then the latest each time
   the iPhone answers the one before, so nothing queues up behind you.
 - **Presets**: tap to apply; swipe one, then Edit, to rename it, star it as a favourite (the main
-  screen shows only the favourites once any are starred), update it to the current light, move it
-  earlier or later, or delete it.
+  screen shows only the favourites; All Presets shows the rest), update it to the current light,
+  move it earlier or later, or delete it.
 - **Custom Scenes** to play, with speed and brightness for the one playing; **Save Current Light**
   as a preset; and **Bulb** to switch between the iPhone's bulbs (swipe one to name it), with the
   bulb's details and its device info.
