@@ -108,6 +108,7 @@ final class CloudLibrary {
         var switchPending: Bool?
         /// iCloud's versions this build can't read (from a newer build), by record name: neither
         /// taken nor overwritten nor deleted here, and tried again at launch (after an update).
+        /// One brought from the last library and held (`held`) has no `meta` until it's answered.
         var unreadable: [String: Item]?
         /// The library what's here is synced with (`meta` is of it), and the account's epoch then.
         /// Nil: none yet (a first launch, another Apple ID, or removed on signing out), so all
@@ -342,10 +343,11 @@ final class CloudLibrary {
         let prefix = kind.rawValue + "."
         let kept = undecodedHere(kind)
         // A held item deleted here: no longer one to ask about. (One this build can't read isn't
-        // in `now`, and can't be deleted here.)
+        // in `now`, and can't be deleted here; nor can iCloud's version of one, kept as it is.)
         if let list = held {
             let names = Set(now.keys.map { Self.recordName(kind, $0) })
-            for name in list.keys where name.hasPrefix(prefix) && !names.contains(name) && !kept.contains(name) { held?[name] = nil }
+            for name in list.keys where name.hasPrefix(prefix) && !names.contains(name) && !kept.contains(name)
+                && unreadable[name] == nil { held?[name] = nil }
         }
         for (name, meta) in saved.meta where name.hasPrefix(prefix) && now[meta.id] == nil && unreadable[name] == nil && !kept.contains(name) {
             saved.meta.removeValue(forKey: name)
@@ -1264,9 +1266,13 @@ final class CloudLibrary {
         let known = saved.base != nil
         var here: [String: HouseholdPlan.Here] = [:]
         var items: [String: (Kind, String, Item)] = [:]
+        // A newer build's version brought from the last library and not sent yet, or held: that
+        // version is what's taken (unreadableHere), not the older copy here.
+        let newer = Set((saved.unreadable ?? [:]).keys.filter { saved.held?[$0] != nil || saved.meta[$0]?.unsent == true })
         for kind in Kind.allCases {
             for (id, item) in current(kind) {
                 let name = Self.recordName(kind, id)
+                guard !newer.contains(name) else { continue }
                 items[name] = (kind, id, item)
                 var entry = HouseholdPlan.Here(order: item.order, held: saved.held?[name]?.at)
                 if entry.held == nil, known, let meta = saved.meta[name] {
@@ -1291,25 +1297,50 @@ final class CloudLibrary {
         }
         guard known else { return out }
         // A newer build's items as iCloud has them: all, or those it had later than the cut-off.
+        // (One brought here and not sent yet is only here: unreadableHere.)
         for (name, item) in saved.unreadable ?? [:] {
-            guard let meta = saved.meta[name] else { continue }
+            guard let meta = saved.meta[name], !meta.unsent else { continue }
             if all || late.map({ (meta.serverModified ?? .distantPast) > $0 }) == true { out.unreadable[name] = (item, meta) }
         }
         out.deleting = saved.deleting
         return out
     }
 
-    /// Items a newer build made or changed here that haven't reached iCloud, which this build
-    /// can't read (so they're not in `current`, or carried): this device's own, by record name.
-    private func unreadableHere() -> [String: ChangeStamp] {
-        var out: [String: ChangeStamp] = [:]
+    /// A newer build's item that's only on this device (unreadableHere): its key, its stamp, and
+    /// for one of iCloud's versions, that version as it is.
+    private struct OnlyHere {
+        var id: String
+        var stamp: ChangeStamp
+        var item: Item? = nil
+    }
+
+    /// A newer build's items that are only on this device, which this build can't read (so
+    /// they're not in `current`, or carried), by record name: made or changed here and not sent
+    /// (from `meta`, or held from an earlier question), and iCloud's versions brought from the
+    /// last library and not sent yet (or held).
+    private func unreadableHere() -> [String: OnlyHere] {
+        var out: [String: OnlyHere] = [:]
+        let held = saved.held ?? [:]
+        let brought = saved.unreadable ?? [:]
         for kind in Kind.allCases {
             let undecoded = undecodedHere(kind)
             guard !undecoded.isEmpty else { continue }
             let here = current(kind)
             for (name, meta) in saved.meta where undecoded.contains(name) && meta.unsent && here[meta.id] == nil
-                && saved.unreadable?[name] == nil && saved.held?[name] == nil {
-                out[name] = ChangeStamp(hash: meta.hash, at: meta.modified, order: meta.order, mac: meta.mac)
+                && brought[name] == nil && held[name] == nil {
+                out[name] = OnlyHere(id: meta.id, stamp: ChangeStamp(hash: meta.hash, at: meta.modified, order: meta.order, mac: meta.mac))
+            }
+            for (name, stamp) in held where undecoded.contains(name) && brought[name] == nil {
+                if let id = itemID(name, kind), here[id] == nil { out[name] = OnlyHere(id: id, stamp: stamp) }
+            }
+        }
+        for (name, item) in brought {
+            guard let kind = Self.kind(of: name) else { continue }
+            if let stamp = held[name] {
+                if let id = kind.hashed ? stamp.mac : itemID(name, kind) { out[name] = OnlyHere(id: id, stamp: stamp, item: item) }
+            } else if let meta = saved.meta[name], meta.unsent {
+                out[name] = OnlyHere(id: meta.id, stamp: ChangeStamp(hash: meta.hash, at: meta.modified, order: meta.order, mac: meta.mac),
+                                     item: item)
             }
         }
         return out
@@ -1323,10 +1354,9 @@ final class CloudLibrary {
               let plan = HouseholdPlan.follow(state, base: saved.base, chooser: chooser, arrival: saved.arrival,
                                               fetchedAsOf: saved.fetchedAsOf) else { return }
         let target = state.target
-        // Asked about: a newer build's items made here and not sent are held and asked about too
-        // (from `meta`, so found before a reset).
-        var unreadable: [String: ChangeStamp] = [:]
-        if case .ask = plan.action { unreadable = unreadableHere() }
+        // A newer build's items only here (found before a reset): held and asked about with the
+        // rest, or kept with what's added.
+        let unreadable = unreadableHere()
         if plan.reset {
             saved.base = nil
             saved.meta = [:]
@@ -1343,17 +1373,17 @@ final class CloudLibrary {
         case .replace:
             moveKeeping(Carried(), to: target, adding: false)
         case .keepHereOnly:
-            moveKeeping(carried(all: plan.all, after: plan.after), to: target, adding: true, known: true)
+            moveKeeping(carried(all: plan.all, after: plan.after), to: target, adding: true, alsoKept: unreadable, known: true)
         case .ask:
             let mine = carried(all: plan.all, after: plan.after)
             if mine.count == 0, unreadable.isEmpty {
                 moveKeeping(Carried(), to: target, adding: false)
             } else {
-                moveKeeping(mine, to: target, adding: true, holding: true, alsoHeld: unreadable)
+                moveKeeping(mine, to: target, adding: true, holding: true, alsoKept: unreadable)
                 askHeld()
             }
         case .merge:
-            moveKeeping(carried(all: plan.all, after: plan.after), to: target, adding: true)
+            moveKeeping(carried(all: plan.all, after: plan.after), to: target, adding: true, alsoKept: unreadable)
             if let seeding = plan.seeding {
                 saved.seeding = seeding
                 persist()
@@ -1366,12 +1396,14 @@ final class CloudLibrary {
     /// `adding`: the library's data this build can't read stays too (what's here is added or
     /// kept, not replaced). `holding`: kept here and not sent, until the question about it is
     /// answered; that data doesn't stay then, as neither answer brings the old library, but for
-    /// `alsoHeld`, a newer build's items made here (unreadableHere), held with them.
+    /// `alsoKept`, a newer build's items only here (unreadableHere), held with them.
+    /// Not holding, `alsoKept` stays tracked as unsent, to go up once an update can read it (one
+    /// of iCloud's versions goes as it is, now).
     /// `known`: kept here as if already there, not sent until changed.
     /// What's kept of sync is saved first, then the library here cut down to it: a quit in
     /// between is finished at launch (`finishSwitch`).
     private func moveKeeping(_ mine: Carried, to target: Base, adding: Bool, holding: Bool = false,
-                             alsoHeld: [String: ChangeStamp] = [:], known: Bool = false) {
+                             alsoKept: [String: OnlyHere] = [:], known: Bool = false) {
         // (Not while "another Apple ID" is open: the switch would drop the question unanswered.)
         guard saved.switchPending != true else { return }
         var next = Saved()
@@ -1386,7 +1418,6 @@ final class CloudLibrary {
         next.finishSwitch = keepUnreadable
         let zone = Self.zone(of: target.home)
         var pending: [CKSyncEngine.PendingRecordZoneChange] = []
-        if holding, !alsoHeld.isEmpty { next.held = alsoHeld }
         for (kind, list) in mine.items {
             for (id, (item, modified)) in list {
                 let name = Self.recordName(kind, id)
@@ -1409,6 +1440,17 @@ final class CloudLibrary {
             }
             next.deleting = mine.deleting
             pending += mine.deleting.map { .deleteRecord(CKRecord.ID(recordName: $0, zoneID: zone)) }
+        }
+        // (After the rest: a newer build's version wins over an older copy here of the same item.)
+        for (name, only) in alsoKept where adding {
+            if let item = only.item { next.unreadable = (next.unreadable ?? [:]).merging([name: item]) { $1 } }
+            if holding {
+                next.held = (next.held ?? [:]).merging([name: only.stamp]) { $1 }
+                continue
+            }
+            next.meta[name] = Meta(id: only.id, hash: only.stamp.hash, order: only.stamp.order ?? only.item?.order ?? 0,
+                                   modified: only.stamp.at, orderModified: only.stamp.at, unsent: !known, mac: only.stamp.mac)
+            if only.item != nil, !known { pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zone))) }
         }
         saved = next
         persist()
@@ -1616,19 +1658,22 @@ final class CloudLibrary {
     /// stays either way.
     private func releaseHeld(keeping: Bool) {
         guard let held = saved.held else { return }
+        // iCloud's versions of a newer build's items, brought from the last library (kept as they are).
+        let brought = held.filter { saved.unreadable?[$0.key] != nil }
         // A newer build's items made here (unreadableHere), by ID: not in `current`.
         var unreadable: [String: String] = [:]
         for kind in Kind.allCases {
             let undecoded = undecodedHere(kind)
             guard !undecoded.isEmpty else { continue }
             let here = current(kind)
-            for name in held.keys where undecoded.contains(name) {
+            for name in held.keys where undecoded.contains(name) && brought[name] == nil {
                 if let id = itemID(name, kind), here[id] == nil { unreadable[name] = id }
             }
         }
         saved.held = nil
         guard keeping else {
             dropAllHere { held[$0] != nil }
+            for name in brought.keys { saved.unreadable?.removeValue(forKey: name) }
             if let model, !unreadable.isEmpty {
                 applying = true
                 model.library.takeFromCloud { $0.dropUnreadable(Set(unreadable.values)) }
@@ -1642,7 +1687,7 @@ final class CloudLibrary {
         for kind in Kind.allCases {
             for (id, item) in current(kind) {
                 let name = Self.recordName(kind, id)
-                guard let stamp = held[name] else { continue }
+                guard let stamp = held[name], brought[name] == nil else { continue }
                 saved.meta[name] = Meta(id: id, hash: Self.hash(kind, item), order: item.order, modified: stamp.at,
                                         orderModified: stamp.at, systemFields: saved.meta[name]?.systemFields, mac: item.mac,
                                         serverModified: saved.meta[name]?.serverModified)
@@ -1656,6 +1701,14 @@ final class CloudLibrary {
             saved.meta[name] = Meta(id: id, hash: stamp.hash, order: stamp.order ?? 0, modified: stamp.at,
                                     orderModified: stamp.at, mac: stamp.mac)
             saved.deleting.remove(name)
+        }
+        // iCloud's versions go now, as they are (record(for:)).
+        for (name, stamp) in brought {
+            guard let kind = Self.kind(of: name), let id = kind.hashed ? stamp.mac : itemID(name, kind) else { continue }
+            saved.meta[name] = Meta(id: id, hash: stamp.hash, order: stamp.order ?? saved.unreadable?[name]?.order ?? 0,
+                                    modified: stamp.at, orderModified: stamp.at, mac: stamp.mac)
+            saved.deleting.remove(name)
+            pending.append(.saveRecord(CKRecord.ID(recordName: name, zoneID: zoneID)))
         }
         persist()
         // (Not sent yet: they're unsent, and go when it is.)
@@ -1914,7 +1967,9 @@ final class CloudLibrary {
             requeueUnsent()
         } else {
             saved.meta = [:]
-            saved.unreadable = nil
+            // (But a newer build's version that's held: it's only here.)
+            let held = saved.held ?? [:]
+            saved.unreadable = saved.unreadable?.filter { held[$0.key] != nil }
             saved.deleting = []
             saved.seeded = false
             persist()
