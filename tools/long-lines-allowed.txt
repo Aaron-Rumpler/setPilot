@@ -201,3 +201,5 @@ setpilotCLI/main.swift:badArguments("\(verb) takes \(most == 0 ? "nothing after 
 setpilotCLI/main.swift:fail(ScriptError(code: .appUnavailable, message: "This build has no App Group (it needs a development team), so the app can't be reached."))
 setpilotCLI/main.swift:fail(ScriptError(code: .appUnavailable, message: "Couldn't reach the setPilot app (is it installed, and built with App Groups?)."))
 setpilotCLI/main.swift:fail(ScriptError(code: .appUnavailable, message: "The setPilot app closed the connection without an answer (did it quit, or is it a different version?)."))
+Core/CloudLibrary.swift:progress.notice = "Some of this device's items haven't reached iCloud yet, so it can't join replacing them: they'd be lost. Join adding yours, or first answer the question about them."
+setPilotWatch/WatchIntents.swift:? "Brightness \(Int(s.dimming))%, for when the bulb's switched on (it's off)."

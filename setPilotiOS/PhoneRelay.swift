@@ -261,7 +261,7 @@ final class PhoneRelay: NSObject {
         }
         // Ready, but with too little of its time left for a try and its answer: not sent.
         let deadline = asked.addingTimeInterval(Model.answerTimeout)
-        // nothing sent
+        // Commands that only read: nothing is sent, so they're never too late.
         let reads = switch command { case .sync, .deviceInfo, .updatePreset: true; default: false }
         if deadline.timeIntervalSinceNow < BulbTiming.tryWaits[0], !reads {
             return .scripted(ScriptResult(state: Scripting.state(of: model),
