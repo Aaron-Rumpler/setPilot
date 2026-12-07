@@ -6,9 +6,9 @@ import Foundation
 /// parameters, which ones to ask about first, and the controls' fade). The Mac's actions always
 /// send it themselves; the iPhone's only when the system runs the action in the extension. On the
 /// Mac, also the token its widgets' links to the app carry and why a tap did nothing; on the watch,
-/// how presets are used, for the complications' relevance. Without the App Group (it needs the
-/// entitlement) this falls back to the process's own defaults, and widgets just show nothing
-/// useful.
+/// how presets are used (for the complications' relevance) and the controls' taps still waiting to
+/// be sent (`WatchLinkInbox`). Without the App Group (it needs the entitlement) this falls back to
+/// the process's own defaults, and widgets just show nothing useful.
 enum SharedStore {
     #if os(macOS)
     /// On the Mac, Team-ID prefixed (no provisioning profile needed), from the Info.plist key the

@@ -6,9 +6,11 @@ import Observation
 import WidgetKit
 
 /// Keeps what the widgets and controls show (and, for ones that send themselves, what they send)
-/// in the App Group: the state, the presets with their ready-made requests, the address, the
-/// signing key and the controls' fade. Reloads them only when something they show changes (they
-/// have a reload budget). The iPhone app and the Mac app each run one.
+/// in the App Group: the state, the presets with their ready-made requests and their custom
+/// scenes' swatches, which presets to ask about first (with the setting that was made with), the
+/// address, the signing key (in its keychain access group), the controls' fade and, on the Mac, the
+/// open token. Reloads them only when something they show changes (they have a reload budget). The
+/// iPhone app and the Mac app each run one.
 @MainActor
 final class WidgetPublisher {
     static let shared = WidgetPublisher()
