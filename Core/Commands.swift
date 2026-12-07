@@ -1,9 +1,11 @@
 import Foundation
 
 // Runs what scripting asks for (the types are in Scripting/ScriptProtocol.swift, shared with the
-// command-line tool): Shortcuts (App Intents), the setpilot:// URL scheme and, on the Mac, the
-// command-line tool. Only what the app's own controls do (no raw methods), on the chosen bulb, with
-// a bulb's answer (a refusal, no answer, or a change it didn't apply) reported as an error.
+// command-line tool): Shortcuts (App Intents), widgets and controls, the setpilot:// URL scheme,
+// Spotlight, the flashing question's Play, and, on the Mac, AppleScript and the command-line tool;
+// on iPhone, quick actions and the watch. Only what the app's own controls do (no raw methods), on
+// the chosen bulb, with a bulb's answer (a refusal, no answer, or a change it didn't apply)
+// reported as an error.
 
 @MainActor
 enum Scripting {
