@@ -1,6 +1,6 @@
-# Lines tools/check-line-length.py lets go over 100 characters: string literals shown to
-# people that can't be split cleanly, and the like. One per line, as path:line, the line
-# without its indentation.
+# Lines tools/check-line-length.py lets go over 100 characters: lines that can't be split
+# cleanly, usually strings shown to people. One per line, as path:line, the line without its
+# indentation; a line that appears twice in a file is listed twice.
 Common/BulbTiming.swift:return "\(scene) \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
 Common/BulbTiming.swift:"“\(name)” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from \(here(fromWatch)) (or turn off \(askSetting) in \(settings(fromWatch)))."
 Common/BulbTiming.swift:return "setPilot can't tell which custom scene each of the light's parts is playing (its changes go to only some of them), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first, or start it with no part ticked (or turn off \(askSetting) in \(settings(fromWatch)))."

@@ -419,7 +419,8 @@ repository secrets (a paid account's Developer ID certificate) it's signed, and 
 `NOTARY_APPLE_ID` and `NOTARY_PASSWORD` too, notarised; without them it's the same ad-hoc build.
 The CI also builds and runs the unit tests, renders the widgets (uploaded as `widget-snapshots`)
 and runs the Mac UI tests. Run it by hand with "variants" to compile with iCloud on and App Groups
-off as well.
+off as well. It also fails on a line over 100 characters (`tools/check-line-length.py`), unless
+the line is listed in `tools/long-lines-allowed.txt`.
 
 The TestFlight workflow (by hand) archives the iPhone app with the watch app, signs it for the App
 Store with an App Store Connect API key and uploads it; the secrets it needs are listed at the top
