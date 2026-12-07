@@ -4,7 +4,8 @@ import Foundation
 /// JSON file): the home's signing key, its rooms, and its devices by MAC. Only what setPilot uses
 /// is read; IDs are used only to put devices in rooms, and none are kept.
 struct WiZHomeExport: Decodable, Sendable {
-    // Everything optional: one odd entry (a remote, a group) mustn't make the whole export unreadable.
+    // Everything optional: one odd entry (a remote, a group) mustn't make
+    // the whole export unreadable.
     struct Room: Decodable, Sendable {
         var room_id: Int?
         var name: String?
@@ -56,11 +57,15 @@ struct HomeImportNaming: Equatable, Sendable {
         let device = device?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         let room = room?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         var parts: [String] = []
-        if prefixHome, let home = home?.trimmingCharacters(in: .whitespaces).nilIfEmpty { parts.append(home) }
+        if prefixHome, let home = home?.trimmingCharacters(in: .whitespaces).nilIfEmpty {
+            parts.append(home)
+        }
         if let room { parts.append(room) }
         if let device, !(room != nil && aloneInRoom && roomOnlyWhenAlone) { parts.append(device) }
         // The home's name alone says nothing about the bulb.
-        if parts.isEmpty || (parts.count == 1 && prefixHome && room == nil && device == nil) { return nil }
+        if parts.isEmpty || (parts.count == 1 && prefixHome && room == nil && device == nil) {
+            return nil
+        }
         return parts.joined(separator: " - ")
     }
 }
@@ -86,13 +91,15 @@ struct HomeImportPlan: Equatable, Sendable {
     var key: String?
 
     /// Lights only (the export has plugs and the like too), named per `naming`.
-    init(_ export: WiZHomeExport, naming: HomeImportNaming, currentNames: [String: String], knownMACs: Set<String>,
+    init(_ export: WiZHomeExport, naming: HomeImportNaming, currentNames: [String: String],
+         knownMACs: Set<String>,
          currentKeys: [String: String] = [:]) {
         homeName = export.name
         let homeKey = export.udp_signing_key.flatMap(RequestSigning.normalised)
         key = homeKey
-        let rooms = Dictionary((export.rooms ?? []).compactMap { r in r.room_id.flatMap { id in r.name.map { (id, $0) } } },
-                               uniquingKeysWith: { a, _ in a })
+        let rooms = Dictionary((export.rooms ?? []).compactMap { r in
+            r.room_id.flatMap { id in r.name.map { (id, $0) } }
+        }, uniquingKeysWith: { a, _ in a })
         let lights = export.devices.filter { ($0.type ?? "light") == "light" }
         var perRoom: [Int: Int] = [:]
         for d in lights { if let r = d.room_id { perRoom[r, default: 0] += 1 } }
@@ -103,15 +110,18 @@ struct HomeImportPlan: Equatable, Sendable {
             let room = d.room_id.flatMap { rooms[$0] }
             let alone = d.room_id.map { perRoom[$0] == 1 } ?? false
             return HomeImportItem(mac: mac,
-                                  newName: naming.name(home: export.name, room: room, device: d.name, aloneInRoom: alone),
+                                  newName: naming.name(home: export.name, room: room,
+                                                       device: d.name, aloneInRoom: alone),
                                   currentName: currentNames[mac],
                                   known: knownMACs.contains(mac),
-                                  otherKey: homeKey != nil && (currentKeys[mac].map { $0 != homeKey } ?? false))
+                                  otherKey: homeKey != nil
+                                      && (currentKeys[mac].map { $0 != homeKey } ?? false))
         }
         // Bulbs used here first, then by name.
         items.sort { a, b in
             if a.known != b.known { return a.known }
-            return (a.newName ?? a.mac).localizedStandardCompare(b.newName ?? b.mac) == .orderedAscending
+            return (a.newName ?? a.mac)
+                .localizedStandardCompare(b.newName ?? b.mac) == .orderedAscending
         }
     }
 }

@@ -13,7 +13,8 @@ final class CloudDocuments {
     func start() {
         #if WIZ_ICLOUD
         Task.detached(priority: .utility) {
-            guard let base = FileManager.default.url(forUbiquityContainerIdentifier: CloudLibrary.containerID) else { return }
+            guard let base = FileManager.default.url(
+                      forUbiquityContainerIdentifier: CloudLibrary.containerID) else { return }
             let docs = base.appendingPathComponent("Documents", isDirectory: true)
             try? FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
             await MainActor.run { CloudDocuments.shared.folder = docs }
@@ -39,7 +40,9 @@ enum LastShow {
 
     /// Its path within the iCloud Drive folder, if it's there.
     static func relative(_ url: URL) -> String? {
-        guard let folder = CloudDocuments.shared.folder?.standardizedFileURL.path else { return nil }
+        guard let folder = CloudDocuments.shared.folder?.standardizedFileURL.path else {
+            return nil
+        }
         let path = url.standardizedFileURL.path
         guard path.hasPrefix(folder + "/") else { return nil }
         return String(path.dropFirst(folder.count + 1))
@@ -47,7 +50,8 @@ enum LastShow {
 
     /// Only a file in the iCloud Drive folder: a path with ".." that leads out of it gives nil.
     static func resolve(_ relative: String?) -> URL? {
-        guard let relative, !relative.isEmpty, let folder = CloudDocuments.shared.folder else { return nil }
+        guard let relative, !relative.isEmpty,
+              let folder = CloudDocuments.shared.folder else { return nil }
         let url = folder.appendingPathComponent(relative).standardizedFileURL
         guard Self.relative(url) != nil else { return nil }
         // In iCloud but not downloaded here yet: ask for it (it opens once it's down).
@@ -62,7 +66,8 @@ enum LastShow {
     static func downloaded(_ url: URL) async {
         for _ in 0..<60 where !Task.isCancelled {
             if FileManager.default.fileExists(atPath: url.path) { return }
-            let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus
+            let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+                .ubiquitousItemDownloadingStatus
             if status == nil || status == .current || status == .downloaded { return }
             try? await Task.sleep(for: .milliseconds(500))
         }

@@ -8,8 +8,8 @@ struct FadeSetting: View {
 
     var body: some View {
         // The controls' fade may be this setting, and on iPhone the widgets' ready-made preset
-        // requests and the watch carry it: pass the change on, as for a change to the presets.
-        // (On the rows' first, not a Group, which would give each row its own and pass it on twice.)
+        // requests and the watch carry it: pass the change on, as for a change to the presets. (On
+        // the rows' first, not a Group, which would give each row its own and pass it on twice.)
         rows
     }
 
@@ -60,7 +60,8 @@ struct FadeRow: View {
 
     /// "The setting" isn't offered while there's no fade time setting; it then means none.
     private var shown: Binding<FadeChoice> {
-        Binding(get: { choice == .setting && setting == nil ? .none : choice }, set: { choice = $0 })
+        Binding(get: { choice == .setting && setting == nil ? .none : choice },
+                set: { choice = $0 })
     }
 
     var body: some View {

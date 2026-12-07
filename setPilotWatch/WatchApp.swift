@@ -7,10 +7,12 @@ struct SetPilotWatchApp: App {
 
     init() {
         PhoneLink.shared.start()
-        // The controls' links (Common/WatchControls.swift), now and from before the app was running.
+        // The controls' links (Common/WatchControls.swift), now and from before
+        // the app was running.
         WatchLinkInbox.handler = { PhoneLink.shared.open($0) }
         for link in WatchLinkInbox.take() { PhoneLink.shared.open(link.url, at: link.at) }
-        WatchShortcuts.updateAppShortcutParameters() // the preset names Siri knows, from the last context
+        // the preset names Siri knows, from the last context
+        WatchShortcuts.updateAppShortcutParameters()
     }
 
     var body: some Scene {
@@ -68,7 +70,8 @@ struct PresetsView: View {
                             .foregroundStyle(.secondary)
                     }
                     // Not while locked: starring them can't be done then.
-                    if !showAll, !link.presetsLocked, !link.presets.isEmpty, link.presets.favourites.isEmpty {
+                    if !showAll, !link.presetsLocked, !link.presets.isEmpty,
+                       link.presets.favourites.isEmpty {
                         Text("No favourites yet. Star presets from their edit screen (swipe one, then Edit).")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -92,7 +95,9 @@ struct PresetsView: View {
                         .accessibilityValue(colourName(preset.colour))
                         .accessibilityHint("Applies the preset")
                         .swipeActions {
-                            Button { editing = preset } label: { Label("Edit", systemImage: "pencil") }
+                            Button {
+                                editing = preset
+                            } label: { Label("Edit", systemImage: "pencil") }
                                 .tint(.blue)
                                 .disabled(link.presetsLocked)
                         }
@@ -121,8 +126,8 @@ struct PresetsView: View {
                         Label("Custom Scenes", systemImage: "sparkles")
                     }
                     .disabled(link.scenes.isEmpty)
-                    // A screen of its own, not a TextFieldLink: that one's text input gives no word of
-                    // being up, so a question about flashing light couldn't wait for it.
+                    // A screen of its own, not a TextFieldLink: that one's text input gives no word
+                    // of being up, so a question about flashing light couldn't wait for it.
                     NavigationLink {
                         SavePresetView(link: link)
                     } label: {
@@ -144,7 +149,9 @@ struct PresetsView: View {
                 }
             }
             .navigationTitle("setPilot")
-            .navigationDestination(item: $editing) { preset in PresetEditView(link: link, presetID: preset.id, favouritesOnly: !showAll) }
+            .navigationDestination(item: $editing) { preset in
+                PresetEditView(link: link, presetID: preset.id, favouritesOnly: !showAll)
+            }
         }
         // On the stack, not its root list: the list's task would be cancelled while a screen
         // (Controls, say) is pushed over it.
@@ -157,11 +164,14 @@ struct PresetsView: View {
         // then is put back, rather than left set where it can't be answered (which would hold up
         // every one after it).
         .onChange(of: phase) { _, now in if now == .active { askNext() } else { putBack() } }
-        .onChange(of: link.presentations > 0) { _, held in if held { putBack() } else { askNext() } }
+        .onChange(of: link.presentations > 0) { _, held in
+            if held { putBack() } else { askNext() }
+        }
         .alert(title(asking ?? shown),
                isPresented: Binding(get: { asking != nil }, set: {
                    guard !$0 else { return }
-                   if let q = asking { link.answered(q) } // dismissed: answered, as far as asking goes
+                   // dismissed: answered, as far as asking goes
+                   if let q = asking { link.answered(q) }
                    asking = nil
                }),
                presenting: asking) { q in
@@ -207,7 +217,9 @@ struct PresetsView: View {
     }
 
     private func swatch(_ colour: LightColour) -> RGB? {
-        if case let .custom(id, _) = colour { return link.scenes.first { $0.id == id }?.swatch ?? nil }
+        if case let .custom(id, _) = colour {
+            return link.scenes.first { $0.id == id }?.swatch ?? nil
+        }
         return colour.swatch
     }
 }
@@ -296,7 +308,8 @@ struct PowerRow: View {
             switch s.isOn {
             case true?: return "On · \(Int(s.dimming))%"
             case false?: return "Off"
-            case nil: return "Reading…" // answering, its state not known yet (as the complications say)
+            // answering, its state not known yet (as the complications say)
+            case nil: return "Reading…"
             }
         }
     }
@@ -311,7 +324,8 @@ struct Swatch: View {
             .fill((rgb?.color ?? .gray).gradient)
             .overlay {
                 if isScene {
-                    Image(systemName: "sparkles").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "sparkles").font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
                 }
             }
             .frame(width: 24, height: 24)
@@ -337,7 +351,8 @@ struct CustomScenesView: View {
                         if link.pending.contains(scene.id.uuidString) {
                             ProgressView().accessibilityLabel("Starting")
                         } else if s?.customScene == scene.id {
-                            Image(systemName: "play.fill").foregroundStyle(.secondary).accessibilityLabel("Playing")
+                            Image(systemName: "play.fill").foregroundStyle(.secondary)
+                                .accessibilityLabel("Playing")
                         }
                     }
                 }
@@ -345,10 +360,13 @@ struct CustomScenesView: View {
                 .accessibilityValue(scene.swatch.map { ColourNames.name($0) } ?? "")
             }
             // While one of these is playing: the two settings that apply to it.
-            if let s, s.canControl, let id = s.customScene, link.scenes.contains(where: { $0.id == id }) {
+            if let s, s.canControl, let id = s.customScene,
+               link.scenes.contains(where: { $0.id == id }) {
                 Section("Playing") {
-                    ValueRow(label: "Speed", value: binding(s, \.speed, .speed), range: ItemLimits.speed.asDouble)
-                    ValueRow(label: "Brightness", value: binding(s, \.dimming, .dimming), range: s.minDimming...100, unit: "%")
+                    ValueRow(label: "Speed", value: binding(s, \.speed, .speed),
+                             range: ItemLimits.speed.asDouble)
+                    ValueRow(label: "Brightness", value: binding(s, \.dimming, .dimming),
+                             range: s.minDimming...100, unit: "%")
                 }
             }
         }
@@ -356,7 +374,8 @@ struct CustomScenesView: View {
         .onChange(of: link.liveSettled) { pending = nil }
     }
 
-    private func binding(_ s: LightSnapshot, _ kp: WritableKeyPath<LightValues, Double>, _ field: PilotField) -> Binding<Double> {
+    private func binding(_ s: LightSnapshot, _ kp: WritableKeyPath<LightValues, Double>,
+                         _ field: PilotField) -> Binding<Double> {
         // The snapshot as it is when asked, not as it was when drawn: a pushed editor may keep
         // the binding (as for the controls' fade time).
         Binding(
@@ -387,7 +406,8 @@ struct BulbsView: View {
 
     var body: some View {
         let s = link.snapshot
-        let bulbs = (s?.bulbs ?? []).filter { !$0.address.isEmpty } // ones not found yet (WiZ import) need the iPhone
+        // ones not found yet (WiZ import) need the iPhone
+        let bulbs = (s?.bulbs ?? []).filter { !$0.address.isEmpty }
         List {
             ErrorRow(link: link)
             ForEach(bulbs) { bulb in
@@ -396,12 +416,14 @@ struct BulbsView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(bulb.name ?? bulb.address).lineLimit(1)
                             if bulb.name != nil {
-                                Text(bulb.address).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Text(bulb.address).font(.caption2).foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                         }
                         Spacer()
                         if bulb.address == s?.address {
-                            Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In use")
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                                .accessibilityLabel("In use")
                         }
                     }
                 }
@@ -414,8 +436,9 @@ struct BulbsView: View {
             }
             // Naming needs a MAC: a typed address that never answered has no swipe.
             Text(bulbs.isEmpty ? "Add a bulb in setPilot on your iPhone."
-                 : bulbs.contains { $0.mac != nil } ? "Swipe a bulb to name it. Add bulbs in setPilot on your iPhone."
-                 : "Add bulbs in setPilot on your iPhone.")
+                 : bulbs.contains { $0.mac != nil }
+                     ? "Swipe a bulb to name it. Add bulbs in setPilot on your iPhone."
+                     : "Add bulbs in setPilot on your iPhone.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .listRowBackground(Color.clear)
@@ -423,7 +446,8 @@ struct BulbsView: View {
                 Section("This Bulb") {
                     LabeledContent("Connection", value: connectionText(s))
                     if s.link == .connected {
-                        LabeledContent("Live updates", value: s.live != true ? "Off" : s.pushSeen == true ? "On" : "On (none yet)")
+                        LabeledContent("Live updates", value: s.live != true ? "Off"
+                                           : s.pushSeen == true ? "On" : "On (none yet)")
                     }
                     LabeledContent("MAC", value: s.mac ?? "—")
                     LabeledContent("Module", value: s.module ?? "—")
@@ -461,7 +485,9 @@ struct PresetEditView: View {
         List {
             ErrorRow(link: link)
             if let preset {
-                Button { link.send(.applyPreset(preset.id)) } label: { Label("Apply", systemImage: "play.fill") }
+                Button {
+                    link.send(.applyPreset(preset.id))
+                } label: { Label("Apply", systemImage: "play.fill") }
                 // Stored by a newer build on the iPhone: applied, but not edited (as Edit's swipe).
                 let locked = link.presetsLocked
                 // Why the rest is dimmed (said as in Presets), VoiceOver included.
@@ -473,9 +499,12 @@ struct PresetEditView: View {
                 TextField("Name", text: $name)
                     .focused($typingName)
                     .onSubmit {
-                        guard !link.presetsLocked else { return } // locked while typing: as Save checks
+                        // locked while typing: as Save checks
+                        guard !link.presetsLocked else { return }
                         let n = name.trimmingCharacters(in: .whitespaces)
-                        if !n.isEmpty, n != preset.name { link.send(.renamePreset(preset.id, name: n)) }
+                        if !n.isEmpty, n != preset.name {
+                            link.send(.renamePreset(preset.id, name: n))
+                        }
                     }
                     .disabled(locked)
                 Button { confirmingUpdate = true } label: {
@@ -494,7 +523,9 @@ struct PresetEditView: View {
                     .disabled(up == nil || locked)
                 Button { move(by: 1) } label: { Label("Move Down", systemImage: "arrow.down") }
                     .disabled(down == nil || locked)
-                Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete", systemImage: "trash") }
+                Button(role: .destructive) {
+                    confirmingDelete = true
+                } label: { Label("Delete", systemImage: "trash") }
                     .disabled(locked)
             } else {
                 Text(BulbReasons.presetGone).foregroundStyle(.secondary)
@@ -511,11 +542,13 @@ struct PresetEditView: View {
             if name == shownName { name = n } // renamed elsewhere, and not edited here
             shownName = n
         }
-        .confirmationDialog("Replace “\(preset?.name ?? shownName)” with the current light?", isPresented: $confirmingUpdate,
+        .confirmationDialog("Replace “\(preset?.name ?? shownName)” with the current light?",
+                            isPresented: $confirmingUpdate,
                             titleVisibility: .visible) {
             Button("Update") { link.send(.updatePreset(presetID)) }
         }
-        .confirmationDialog("Delete “\(preset?.name ?? shownName)”?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmationDialog("Delete “\(preset?.name ?? shownName)”?",
+                            isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 link.send(.deletePreset(presetID))
                 dismiss()
@@ -527,7 +560,8 @@ struct PresetEditView: View {
     /// Swaps the preset with its neighbour among those the main screen shows. The iPhone finds the
     /// neighbour in its own list, which may be newer than this one.
     private func move(by step: Int) {
-        guard link.presets.moveOffset(presetID, by: step, favouritesOnly: favouritesOnly) != nil else { return }
+        guard link.presets.moveOffset(presetID, by: step,
+                                      favouritesOnly: favouritesOnly) != nil else { return }
         link.send(.movePreset(presetID, by: step, favouritesOnly: favouritesOnly))
     }
 }
@@ -584,7 +618,8 @@ struct BulbNameView: View {
                     save()
                 }
             }
-            Text(bulb.address).font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+            Text(bulb.address).font(.footnote).foregroundStyle(.secondary)
+                .listRowBackground(Color.clear)
         }
         .navigationTitle("Name")
         .onAppear { name = bulb.name ?? "" }

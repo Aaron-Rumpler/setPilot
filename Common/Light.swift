@@ -82,17 +82,20 @@ enum Scenes {
         return LightColour.rgbcw(r: c[0], g: c[1], b: c[2], c: c[4], w: c[3]).swatch
     }
 
-    private static let sceneKelvin: [Int: Double] = [11: 2700, 12: 4200, 13: 6500, 34: 4200, 40: 4200]
+    private static let sceneKelvin: [Int: Double] =
+        [11: 2700, 12: 4200, 13: 6500, 34: 4200, 40: 4200]
     /// R, G, B, warm, cool.
     private static let sceneColour: [Int: [Int]] = [
         1: [8, 255, 107, 0, 0], 2: [255, 20, 60, 0, 0], 3: [200, 0, 0, 20, 0], 4: [255, 0, 0, 0, 0],
-        5: [255, 135, 0, 1, 0], 6: [255, 0, 0, 200, 0], 7: [0, 100, 0, 100, 0], 8: [255, 0, 0, 80, 0],
-        9: [30, 0, 0, 0, 5], 10: [255, 60, 0, 125, 0], 14: [2, 0, 0, 5, 0], 15: [230, 230, 0, 0, 240],
-        16: [90, 0, 90, 150, 0], 17: [255, 64, 0, 255, 0], 18: [0, 0, 55, 5, 0], 19: [255, 0, 255, 120, 0],
-        20: [255, 202, 253, 0, 0], 21: [255, 215, 0, 120, 0], 22: [255, 15, 0, 60, 0], 23: [8, 3, 255, 0, 0],
-        24: [50, 255, 0, 0, 0], 25: [0, 255, 0, 0, 100], 26: [255, 80, 0, 5, 0], 27: [0, 205, 0, 0, 0],
-        28: [255, 200, 0, 8, 0], 29: [155, 60, 0, 42, 0], 30: [0, 0, 0, 255, 0], 31: [0, 0, 0, 255, 0],
-        32: [80, 0, 0, 165, 0], 33: [255, 90, 0, 120, 0], 35: [0, 0, 0, 255, 255], 36: [0, 190, 225, 0, 130],
+        5: [255, 135, 0, 1, 0], 6: [255, 0, 0, 200, 0], 7: [0, 100, 0, 100, 0],
+        8: [255, 0, 0, 80, 0], 9: [30, 0, 0, 0, 5], 10: [255, 60, 0, 125, 0], 14: [2, 0, 0, 5, 0],
+        15: [230, 230, 0, 0, 240], 16: [90, 0, 90, 150, 0], 17: [255, 64, 0, 255, 0],
+        18: [0, 0, 55, 5, 0], 19: [255, 0, 255, 120, 0], 20: [255, 202, 253, 0, 0],
+        21: [255, 215, 0, 120, 0], 22: [255, 15, 0, 60, 0], 23: [8, 3, 255, 0, 0],
+        24: [50, 255, 0, 0, 0], 25: [0, 255, 0, 0, 100], 26: [255, 80, 0, 5, 0],
+        27: [0, 205, 0, 0, 0], 28: [255, 200, 0, 8, 0], 29: [155, 60, 0, 42, 0],
+        30: [0, 0, 0, 255, 0], 31: [0, 0, 0, 255, 0], 32: [80, 0, 0, 165, 0],
+        33: [255, 90, 0, 120, 0], 35: [0, 0, 0, 255, 255], 36: [0, 190, 225, 0, 130],
     ]
 }
 
@@ -125,16 +128,22 @@ enum LightColour: Codable, Hashable, Sendable {
     var swatch: RGB? {
         switch self {
         case let .rgbcw(r, g, b, c, w):
-            func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-            let boost = Double(c) + Double(w) > 0 ? 4.0 : 1.0 // (as Doubles: no sum of Ints to overflow)
-            let cool = ColourTemperature.rgb(kelvin: 6500), warm = ColourTemperature.rgb(kelvin: 2700)
+            func lin(_ v: Double) -> Double {
+                v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            // (as Doubles: no sum of Ints to overflow)
+            let boost = Double(c) + Double(w) > 0 ? 4.0 : 1.0
+            let cool = ColourTemperature.rgb(kelvin: 6500),
+                warm = ColourTemperature.rgb(kelvin: 2700)
             let cw = Double(c), ww = Double(w)
             var mix = [Double(r) * boost, Double(g) * boost, Double(b) * boost]
             for (i, k) in [\RGB.r, \RGB.g, \RGB.b].enumerated() {
                 mix[i] += cw * lin(cool[keyPath: k]) + ww * lin(warm[keyPath: k])
             }
             guard let peak = mix.max(), peak > 0 else { return nil }
-            func enc(_ v: Double) -> Double { v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055 }
+            func enc(_ v: Double) -> Double {
+                v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
+            }
             return RGB(r: enc(mix[0] / peak), g: enc(mix[1] / peak), b: enc(mix[2] / peak))
         case let .temp(k):
             return ColourTemperature.rgb(kelvin: Double(k))
@@ -178,11 +187,15 @@ enum ScriptRanges {
 
     /// r, g, b, and optionally c and w.
     static func colour(_ values: [Int]) -> String? {
-        guard (3...5).contains(values.count) else { return "A colour is r, g, b, and optionally c and w." }
+        guard (3...5).contains(values.count) else {
+            return "A colour is r, g, b, and optionally c and w."
+        }
         guard values.allSatisfy({ ItemLimits.channel.contains($0) }) else {
             return "Each channel is \(ItemLimits.channel.lowerBound)–\(ItemLimits.channel.upperBound)."
         }
-        guard values.contains(where: { $0 > 0 }) else { return "At least one channel has to be above 0 (the bulb refuses all zeros)." }
+        guard values.contains(where: { $0 > 0 }) else {
+            return "At least one channel has to be above 0 (the bulb refuses all zeros)."
+        }
         return nil
     }
 }
@@ -203,7 +216,8 @@ extension LightColour {
         let ch = ItemLimits.channel, k = ItemLimits.kelvin, sp = ItemLimits.speed
         switch self {
         case let .rgbcw(r, g, b, c, w):
-            return .rgbcw(r: ch.clamp(r), g: ch.clamp(g), b: ch.clamp(b), c: ch.clamp(c), w: ch.clamp(w))
+            return .rgbcw(r: ch.clamp(r), g: ch.clamp(g), b: ch.clamp(b), c: ch.clamp(c),
+                          w: ch.clamp(w))
         case let .temp(t):
             return .temp(k.clamp(t))
         case let .scene(id, speed):
@@ -504,7 +518,10 @@ enum Flashing {
     static func judgedSpeed(_ value: Any?) -> Int? {
         guard let d = (value as? NSNumber)?.doubleValue else { return nil }
         let fastest = ItemLimits.speed.upperBound
-        guard d.isFinite, d >= Double(ItemLimits.speed.lowerBound), d == d.rounded() else { return fastest } // can't be judged: the fastest
+        // can't be judged: the fastest
+        guard d.isFinite, d >= Double(ItemLimits.speed.lowerBound), d == d.rounded() else {
+            return fastest
+        }
         return Int(min(d, Double(fastest)))
     }
 
@@ -599,9 +616,13 @@ enum Flashing {
             let jitter = step.count > 10 ? step[10].intValue : 0
             let holds = CustomScene.Step.holdJitters, fades = CustomScene.Step.fadeJitters
             let h = jitter >> 2 & 7, f = jitter >> 5 & 7
-            // The times as Doubles: any number a file or the console holds, without an Int to overflow.
-            return StepTime(look: Array(step.prefix(8).map(\.intValue)), hold: step[8].doubleValue, fade: step[9].doubleValue,
-                            holdJitter: h < holds.count ? holds[h] : 100, fadeJitter: f < fades.count ? fades[f] : 100) // unknown: at its widest
+            // The times as Doubles: any number a file or the console holds, without
+            // an Int to overflow.
+            return StepTime(look: Array(step.prefix(8).map(\.intValue)), hold: step[8].doubleValue,
+                            fade: step[9].doubleValue,
+                            // unknown: at its widest
+                            holdJitter: h < holds.count ? holds[h] : 100,
+                            fadeJitter: f < fades.count ? fades[f] : 100)
         }
         return flashes(timing: timing, steps: parsed, speed: speed)
     }
@@ -621,7 +642,8 @@ enum Flashing {
             case .slow: (1500, 1500)
             case .quick: (400, 500)
             }
-            return max(h, 0) * (1 - Double(holdJitter) / 100) + max(f, 0) * (1 - Double(fadeJitter) / 100)
+            return max(h, 0) * (1 - Double(holdJitter) / 100)
+                   + max(f, 0) * (1 - Double(fadeJitter) / 100)
         }
     }
 
@@ -668,8 +690,11 @@ extension CustomScene {
 }
 
 extension CustomScene.Step {
-    /// What it looks like (not its timing), to tell steps that change the light from ones that don't.
-    fileprivate var look: [Int] { dark ? [0] : useTemp ? [1, temp, level] : [2, r, g, b, c, w, level] }
+    /// What it looks like (not its timing), to tell steps that change the light
+    /// from ones that don't.
+    fileprivate var look: [Int] {
+        dark ? [0] : useTemp ? [1, temp, level] : [2, r, g, b, c, w, level]
+    }
 }
 
 /// Limits on a fade (`trans`, ms). Up to a day can be asked for; whether a bulb takes fades that
@@ -681,7 +706,9 @@ enum Fade {
     /// ("1 h", "90 s", "1500 ms").
     static func text(_ ms: Int) -> String {
         let units: [(size: Int, name: String)] = [(3_600_000, "h"), (60_000, "min"), (1000, "s")]
-        if let u = units.first(where: { ms >= $0.size && ms % $0.size == 0 }) { return "\(ms / u.size) \(u.name)" }
+        if let u = units.first(where: { ms >= $0.size && ms % $0.size == 0 }) {
+            return "\(ms / u.size) \(u.name)"
+        }
         return "\(ms) ms"
     }
 }
@@ -693,7 +720,9 @@ enum FadeChoice: String, Codable, Hashable, Sendable {
 
     /// The choices that mean different things: without a fade setting, "the setting" and "none"
     /// would both send no `trans`, so only "none" is offered.
-    static func options(setting: Int?) -> [FadeChoice] { setting == nil ? [.none, .custom] : [.setting, .none, .custom] }
+    static func options(setting: Int?) -> [FadeChoice] {
+        setting == nil ? [.none, .custom] : [.setting, .none, .custom]
+    }
 
     func title(setting: Int?) -> String {
         switch self {
@@ -719,15 +748,16 @@ struct Preset: Codable, Hashable, Identifiable, Sendable {
     var name: String
     var colour: LightColour
     var dimming: Int
-    /// Starred: the presets the watch's main screen, the quick actions, the Dock and menu bar,
-    /// and the Presets widget (with none chosen) show. None in a shared preset (left out of its JSON).
+    /// Starred: the presets the watch's main screen, the quick actions, the Dock and menu bar, and
+    /// the Presets widget (with none chosen) show. None in a shared preset (left out of its JSON).
     var favourite: Bool? = nil
 
     var isFavourite: Bool { favourite == true }
 }
 
 extension Preset {
-    // As synthesised, with the brightness kept to 0–100 (its colour keeps its own numbers in range).
+    // As synthesised, with the brightness kept to 0–100 (its colour keeps its
+    // own numbers in range).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -752,8 +782,8 @@ extension Array where Element == Preset {
         return to - from
     }
 
-    /// Swaps a preset with its neighbour `step` away among the ones shown, worked out from this list
-    /// as it is now. Does nothing when it has none.
+    /// Swaps a preset with its neighbour `step` away among the ones shown, worked out from this
+    /// list as it is now. Does nothing when it has none.
     mutating func swapWithNeighbour(_ id: UUID, by step: Int, favouritesOnly: Bool) {
         guard let offset = moveOffset(id, by: step, favouritesOnly: favouritesOnly),
               let i = firstIndex(where: { $0.id == id }) else { return }
@@ -817,8 +847,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         var hold = 1000
         /// How long the fade into the next step takes, in ms: 0 or more, with no upper limit.
         var fade = 1000
-        /// Random variation of the hold and the fade, at most this many percent either way, on
-        /// this percentage of the times the step plays. The bulb takes only the values in the lists.
+        /// Random variation of the hold and the fade, at most this many percent either way, on this
+        /// percentage of the times the step plays. The bulb takes only the values in the lists.
         var holdJitter = 0
         var fadeJitter = 0
         var jitterChance = 100
@@ -902,9 +932,11 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             return (raw ?? [:]).allSatisfy { !plain.indices.contains($0.key) || plain[$0.key] == $0.value }
         }
 
-        init(useTemp: Bool = false, r: Int = 255, g: Int = 0, b: Int = 0, c: Int = 0, w: Int = 0, temp: Int = 2700,
+        init(useTemp: Bool = false, r: Int = 255, g: Int = 0, b: Int = 0, c: Int = 0, w: Int = 0,
+             temp: Int = 2700,
              level: Int = 100, hold: Int = 1000, fade: Int = 1000) {
-            (self.useTemp, self.r, self.g, self.b, self.c, self.w, self.temp) = (useTemp, r, g, b, c, w, temp)
+            (self.useTemp, self.r, self.g, self.b, self.c, self.w, self.temp) =
+                (useTemp, r, g, b, c, w, temp)
             (self.level, self.hold, self.fade) = (level, hold, fade)
         }
 
@@ -937,8 +969,10 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
-    init(id: UUID = UUID(), name: String, steps: [Step], startStep: Int = 0, timing: Timing = .steps) {
-        (self.id, self.name, self.steps, self.startStep, self.timing) = (id, name, steps, startStep, timing)
+    init(id: UUID = UUID(), name: String, steps: [Step], startStep: Int = 0,
+         timing: Timing = .steps) {
+        (self.id, self.name, self.steps, self.startStep, self.timing) =
+            (id, name, steps, startStep, timing)
     }
 
     // As synthesised, with the start one of the steps (as elm sends it).
@@ -1101,7 +1135,8 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         /// The same, with its numbers kept to ItemLimits (as it's read, it is).
         var inRange: Point {
             let ch = ItemLimits.channel
-            return Point(id: id, kelvin: ItemLimits.kelvin.clamp(kelvin), r: ch.clamp(r), g: ch.clamp(g), b: ch.clamp(b),
+            return Point(id: id, kelvin: ItemLimits.kelvin.clamp(kelvin), r: ch.clamp(r),
+                         g: ch.clamp(g), b: ch.clamp(b),
                          c: ch.clamp(c), w: ch.clamp(w))
         }
     }
@@ -1116,7 +1151,9 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
 
     /// Sorted by kelvin (the firmware expects ascending points; equal ones are allowed).
     var sorted: [Point] {
-        points.enumerated().sorted { ($0.element.kelvin, $0.offset) < ($1.element.kelvin, $1.offset) }.map(\.element)
+        points.enumerated().sorted {
+            ($0.element.kelvin, $0.offset) < ($1.element.kelvin, $1.offset)
+        }.map(\.element)
     }
 
     /// Within ItemLimits.kelvin, as the points are worked with (inRange).
@@ -1130,12 +1167,15 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
     /// above `kelvin`, and step each channel from the one before with C integer division.
     /// Worked out from the points kept in range, so the arithmetic can't overflow on one that
     /// isn't (from memory; as read, they are).
-    func channels(at kelvin: Int) -> Channels? { Self.channels(at: kelvin, sorted: sorted.map(\.inRange)) }
+    func channels(at kelvin: Int) -> Channels? {
+        Self.channels(at: kelvin, sorted: sorted.map(\.inRange))
+    }
 
     private static func channels(at kelvin: Int, sorted pts: [Point]) -> Channels? {
         guard let first = pts.first, let last = pts.last else { return nil }
         let t = min(max(kelvin, first.kelvin), last.kelvin)
-        guard pts.count > 1, let i = pts.indices.dropFirst().first(where: { pts[$0].kelvin >= t }) else {
+        guard pts.count > 1,
+              let i = pts.indices.dropFirst().first(where: { pts[$0].kelvin >= t }) else {
             return first.channels
         }
         return between(pts[i - 1], pts[i], at: t)
@@ -1144,8 +1184,11 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
     /// At `t` on the line from `a` to `b` (`t` within their kelvins), as the firmware steps it.
     private static func between(_ a: Point, _ b: Point, at t: Int) -> Channels {
         if a.kelvin == b.kelvin { return a.channels }
-        func lerp(_ x: Int, _ y: Int) -> Int { x + (y - x) * (t - a.kelvin) / (b.kelvin - a.kelvin) }
-        return Channels(r: lerp(a.r, b.r), g: lerp(a.g, b.g), b: lerp(a.b, b.b), c: lerp(a.c, b.c), w: lerp(a.w, b.w))
+        func lerp(_ x: Int, _ y: Int) -> Int {
+            x + (y - x) * (t - a.kelvin) / (b.kelvin - a.kelvin)
+        }
+        return Channels(r: lerp(a.r, b.r), g: lerp(a.g, b.g), b: lerp(a.b, b.b), c: lerp(a.c, b.c),
+                        w: lerp(a.w, b.w))
     }
 
     /// The kelvin value that gives exactly these channels, nearest to `near`; nil if none does.
@@ -1154,7 +1197,8 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         // alongside: each value is worked out in one step, however many points (up to
         // ItemLimits.scalePoints), as channels(at:) would.
         guard let range else { return nil }
-        let pts = sorted.map(\.inRange) // once, not for each of the thousands of kelvin values tried
+        // once, not for each of the thousands of kelvin values tried
+        let pts = sorted.map(\.inRange)
         guard pts.count > 1 else { return nil } // (a range needs two)
         if range.contains(near), Self.channels(at: near, sorted: pts) == ch { return near }
         var best: Int?
@@ -1173,7 +1217,9 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
         guard cctRange.count >= 4, renderFactor.count >= 10 else { return nil }
         // renderFactor index → the firmware's colour-calibration byte X[n]
         var X = [Int](repeating: 0, count: 12)
-        for (k, n) in [0, 1, 5, 4, 9, 10, 6, 7, 8, 11].enumerated() { X[n] = renderFactor[k] & 0xFF }
+        for (k, n) in [0, 1, 5, 4, 9, 10, 6, 7, 8, 11].enumerated() {
+            X[n] = renderFactor[k] & 0xFF
+        }
         let extLo = cctRange[0], lo = cctRange[1], hi = cctRange[2], extHi = cctRange[3]
         guard lo > 999, lo < hi, hi <= 12000 else { return nil } // also keeps 2 * lo * hi small
         var s1: Int, s4: Int
@@ -1182,7 +1228,9 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
             s4 = 4200
         } else {
             s1 = (X[6] * 100) & 0xFFFF
-            if s1 == 0 || s1 > hi || s1 < lo { s1 = ((2 * lo * hi) / (lo + hi) + ((lo + hi) >> 1)) >> 1 }
+            if s1 == 0 || s1 > hi || s1 < lo {
+                s1 = ((2 * lo * hi) / (lo + hi) + ((lo + hi) >> 1)) >> 1
+            }
             var a5 = 4200
             if s1 > 4200 { (a5, s1) = (s1, 4200) }
             s4 = min(a5, hi)
@@ -1205,7 +1253,8 @@ struct CCTScale: Codable, Hashable, Identifiable, Sendable {
     /// the two lowest points until it reaches 255 (about 1540 K on the ESP25_SHRGB_01).
     func extendedDownwards() -> CCTScale? {
         let pts = sorted.map(\.inRange)
-        guard pts.count >= 2, pts[0].kelvin < pts[1].kelvin, pts[0].r > pts[1].r, pts[0].r < 255 else { return nil }
+        guard pts.count >= 2, pts[0].kelvin < pts[1].kelvin, pts[0].r > pts[1].r,
+              pts[0].r < 255 else { return nil }
         let a = pts[1], b = pts[0]
         // Kelvin where red reaches 255 on the line through a and b.
         let k = a.kelvin - (255 - a.r) * (a.kelvin - b.kelvin) / (b.r - a.r)
@@ -1264,7 +1313,8 @@ enum Stepping {
     }
 
     /// The next multiple of `step` above or below `value` (37 → 40 → 50), within `range`.
-    static func next(_ value: Double, up: Bool, by step: Double, in range: ClosedRange<Double>) -> Double {
+    static func next(_ value: Double, up: Bool, by step: Double,
+                     in range: ClosedRange<Double>) -> Double {
         // A value a hair off a step (a slider's position mapped back, 3400.0000000000005) counts as
         // on it, or rounding the wrong way would leave it where it is.
         var q = value / step

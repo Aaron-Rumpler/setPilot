@@ -6,7 +6,8 @@ struct DeviceInfoView: View {
     let model: Model
     @State private var expanded = BulbAPI.deviceInfoExpanded
 
-    /// The ones the bulb answered first; ones it errored on (or didn't answer) after them, in order.
+    /// The ones the bulb answered first; ones it errored on (or didn't answer)
+    /// after them, in order.
     private var methods: [String] { BulbAPI.deviceInfo.erroredLast(model.infoErrors) }
     private var allExpanded: Bool { methods.allSatisfy(expanded.contains) }
 

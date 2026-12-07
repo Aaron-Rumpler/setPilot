@@ -59,7 +59,9 @@ class SetPilotCommand: NSScriptCommand {
 
 @objc(SetPilotChangeBrightnessCommand) final class ChangeBrightnessCommand: SetPilotCommand {
     override func command() -> ScriptCommand? {
-        guard let by = evaluatedArguments?["by"] as? Int else { return refuse("By how much? For example: change brightness by 10") }
+        guard let by = evaluatedArguments?["by"] as? Int else {
+            return refuse("By how much? For example: change brightness by 10")
+        }
         return .adjustBrightness(by)
     }
 }
@@ -71,15 +73,20 @@ class SetPilotCommand: NSScriptCommand {
             rgbcw: (a["rgb"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue },
             temp: a["temperature"] as? Int, scale: a["scale"] as? String,
             scene: a["scene"] as? String, customScene: a["customScene"] as? String,
-            speed: a["speed"] as? Int, brightness: a["brightness"] as? Int, power: a["power"] as? Bool)
-        if change == ScriptChange() { return refuse("Nothing to set: give a colour, temperature, scene, brightness or power.") }
+            speed: a["speed"] as? Int, brightness: a["brightness"] as? Int,
+            power: a["power"] as? Bool)
+        if change == ScriptChange() {
+            return refuse("Nothing to set: give a colour, temperature, scene, brightness or power.")
+        }
         return .set(change)
     }
 }
 
 @objc(SetPilotSwitchBulbCommand) final class SwitchBulbCommand: SetPilotCommand {
     override func command() -> ScriptCommand? {
-        guard let bulb = text, !bulb.isEmpty else { return refuse("Which bulb? Give its name, MAC or address.") }
+        guard let bulb = text, !bulb.isEmpty else {
+            return refuse("Which bulb? Give its name, MAC or address.")
+        }
         return .switchBulb(bulb)
     }
 }
@@ -115,38 +122,52 @@ extension AppDelegate {
         "scriptCustomSceneNames", "scriptSceneNames", "scriptBulbNames",
     ]
 
-    func application(_ sender: NSApplication, delegateHandlesKey key: String) -> Bool { Self.scriptKeys.contains(key) }
+    func application(_ sender: NSApplication, delegateHandlesKey key: String) -> Bool {
+        Self.scriptKeys.contains(key)
+    }
 
     // (Optional: read with the others while the light isn't known, missing value.)
     @objc var scriptPower: NSNumber? {
         get { readForScript("scriptPower") { NSNumber(value: $0.isOn == true) } as? NSNumber }
-        set { if let newValue { runForScript(.power(newValue.boolValue)) } else { refuseForScript("Set power to true or false.") } }
+        set {
+            if let newValue {
+                runForScript(.power(newValue.boolValue))
+            } else { refuseForScript("Set power to true or false.") }
+        }
     }
 
     @objc var scriptBrightness: NSNumber? {
         get { readForScript("scriptBrightness") { NSNumber(value: Int($0.dimming)) } as? NSNumber }
-        set { if let newValue { runForScript(.brightness(newValue.intValue)) } else { refuseForScript("Set brightness to a number, for example 60.") } }
+        set {
+            if let newValue {
+                runForScript(.brightness(newValue.intValue))
+            } else { refuseForScript("Set brightness to a number, for example 60.") }
+        }
     }
 
     /// A property read by a script. Known (the bulb has answered lately): at once. Not yet (just
     /// launched, not answering, or not heard from for a while with live updates off): the script
     /// waits while the bulb is tried and read again (as long as the app's own read retries,
     /// Model.answerTimeout), as the commands do, then gets the value, or the not-answering error
-    /// rather than a made-up or out-of-date value (`set power to not power` would go the wrong way).
-    /// `key`: the property's; read as part of something else (`properties`, which reads every
+    /// rather than a made-up or out-of-date value (`set power to not power` would go the wrong
+    /// way). `key`: the property's; read as part of something else (`properties`, which reads every
     /// property in one command that can't be suspended once per property), it's what's known now.
     /// `unknown`: what's given when it isn't known, instead of the error (the light state).
-    private func readForScript(_ key: String, unknown: ((Model) -> Any)? = nil, _ value: @escaping (Model) -> Any) -> Any {
+    private func readForScript(_ key: String, unknown: ((Model) -> Any)? = nil,
+                               _ value: @escaping (Model) -> Any) -> Any {
         let model = Shared.model
         // Answering, and heard from within the time after which the app reads it again.
-        if model.canControl, model.heardSince(.now.addingTimeInterval(-Model.staleAfter)) { return value(model) }
+        if model.canControl, model.heardSince(.now.addingTimeInterval(-Model.staleAfter)) {
+            return value(model)
+        }
         let command = NSScriptCommand.current()
         guard (command?.receiversSpecifier as? NSPropertySpecifier)?.key == key else {
             // Read with the others (`properties`): not known, missing value, not one made up.
             return model.canControl ? value(model) : unknown?(model) ?? NSNull()
         }
         func fail(_ code: ScriptError.Code, _ message: String) {
-            command?.scriptErrorNumber = 1000 + Int(ScriptError(code: code, message: message).exitCode)
+            command?.scriptErrorNumber =
+                1000 + Int(ScriptError(code: code, message: message).exitCode)
             command?.scriptErrorString = message
         }
         // The same reasons, in the same order, as the commands (Scripting.ready).
@@ -198,12 +219,15 @@ extension AppDelegate {
     }
 
     @objc var scriptLightState: NSDictionary {
-        readForScript("scriptLightState", unknown: { LightStateRecord.unknown(Scripting.state(of: $0)) }) {
+        readForScript("scriptLightState",
+                      unknown: { LightStateRecord.unknown(Scripting.state(of: $0)) }) {
             LightStateRecord.dictionary(Scripting.state(of: $0))
         } as? NSDictionary ?? [:]
     }
     @objc var scriptPresetNames: [String] { Scripting.items(.presets, Shared.model).map(\.name) }
-    @objc var scriptCustomSceneNames: [String] { Scripting.items(.customScenes, Shared.model).map(\.name) }
+    @objc var scriptCustomSceneNames: [String] {
+        Scripting.items(.customScenes, Shared.model).map(\.name)
+    }
     @objc var scriptSceneNames: [String] { Scripting.items(.scenes, Shared.model).map(\.name) }
     @objc var scriptBulbNames: [String] { Scripting.items(.bulbs, Shared.model).map(\.name) }
 }

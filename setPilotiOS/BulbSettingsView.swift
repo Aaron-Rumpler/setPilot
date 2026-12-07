@@ -39,7 +39,8 @@ struct BulbSettingsView: View {
             }
 
             // Also for one from the WiZ import alone, whose address is entered here.
-            if model.knownBulbs.count > 1 || (model.knownBulbs.first.map { $0.address != saved } ?? false)
+            if model.knownBulbs.count > 1
+               || (model.knownBulbs.first.map { $0.address != saved } ?? false)
                 || model.knownBulbs.contains(where: { $0.address.isEmpty }) {
                 Section {
                     ForEach(model.namedBulbs) { bulb in
@@ -52,21 +53,26 @@ struct BulbSettingsView: View {
                                 return
                             }
                             address = bulb.address
-                            // With its MAC, so a different bulb that now has the address isn't used.
+                            // With its MAC, so a different bulb that now has
+                            // the address isn't used.
                             use(bulb.address, mac: bulb.mac)
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(bulb.name ?? bulb.address).foregroundStyle(.primary)
                                     if bulb.address.isEmpty {
-                                        Text("Address not known yet: tap to enter it").font(.caption).foregroundStyle(.secondary)
+                                        Text("Address not known yet: tap to enter it")
+                                            .font(.caption).foregroundStyle(.secondary)
                                     } else if bulb.name != nil {
-                                        Text(bulb.address).font(.caption).foregroundStyle(.secondary)
+                                        Text(bulb.address).font(.caption)
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
                                 Spacer()
                                 if bulb.address == saved {
-                                    Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In use") // as on the watch
+                                    // as on the watch
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                        .accessibilityLabel("In use")
                                 }
                             }
                         }
@@ -79,7 +85,9 @@ struct BulbSettingsView: View {
                 } footer: {
                     Text("Bulbs you've used. Tap one to switch to it; the watch can switch too.")
                 }
-                .alert("Address of \(locatingName)", isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } })) {
+                .alert("Address of \(locatingName)",
+                       isPresented: Binding(get: { locating != nil },
+                                            set: { if !$0 { locating = nil } })) {
                     TextField("IP address or DNS name", text: $locatingAddress)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -87,7 +95,8 @@ struct BulbSettingsView: View {
                         let a = locatingAddress.trimmingCharacters(in: .whitespacesAndNewlines)
                         if let bulb = locating, !a.isEmpty {
                             address = a
-                            use(a, mac: bulb.mac) // its MAC: a different bulb at that address isn't taken for it
+                            // its MAC: a different bulb at that address isn't taken for it
+                            use(a, mac: bulb.mac)
                         }
                         locating = nil
                     }
@@ -106,7 +115,9 @@ struct BulbSettingsView: View {
                             Text(model.linkText)
                         }
                     }
-                    if let detail = model.addressDetail { LabeledContent("Also known as", value: detail) }
+                    if let detail = model.addressDetail {
+                        LabeledContent("Also known as", value: detail)
+                    }
                     LabeledContent("Live updates") {
                         Text(!model.live ? "Off" : model.pushSeen ? "On" : "On (none yet)")
                     }
@@ -233,7 +244,8 @@ struct SigningKeyView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var valid: Bool {
-        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || RequestSigning.normalised(draft) != nil
+        draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty || RequestSigning.normalised(draft) != nil
     }
 
     var body: some View {

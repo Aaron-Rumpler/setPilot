@@ -6,8 +6,9 @@ import SwiftUI
 enum JSONHighlighter {
     enum Kind { case key, string, number, literal, punctuation }
 
-    /// The colour runs of `json`, as UTF-16 offsets (so they map straight onto NSRange). Works on
-    /// UTF-16 code units: everything JSON gives meaning to is ASCII; anything else is inside a string.
+    /// The colour runs of `json`, as UTF-16 offsets (so they map straight onto NSRange).
+    /// Works on UTF-16 code units: everything JSON gives meaning to is ASCII; anything else
+    /// is inside a string.
     static func tokens(_ json: String) -> [(range: Range<Int>, kind: Kind)] {
         let u = Array(json.utf16)
         func isDigit(_ c: UInt16) -> Bool { c >= 48 && c <= 57 }
@@ -39,7 +40,9 @@ enum JSONHighlighter {
                 i = j
             } else {
                 var j = i + 1
-                while j < u.count, u[j] != quote, u[j] != minus, !isDigit(u[j]), !isLetter(u[j]) { j += 1 }
+                while j < u.count, u[j] != quote, u[j] != minus, !isDigit(u[j]), !isLetter(u[j]) {
+                    j += 1
+                }
                 out.append((i..<j, .punctuation))
                 i = j
             }
@@ -80,7 +83,8 @@ enum JSONText {
         string(value, [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])
     }
 
-    private static func string(_ value: Any, _ options: JSONSerialization.WritingOptions) -> String {
+    private static func string(_ value: Any,
+                               _ options: JSONSerialization.WritingOptions) -> String {
         guard JSONSerialization.isValidJSONObject([value]),
               let data = try? JSONSerialization.data(withJSONObject: value, options: options)
         else { return "\(value)" }
@@ -93,8 +97,11 @@ enum JSONText {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return .success([:]) }
         do {
-            let value = try JSONSerialization.jsonObject(with: Data(trimmed.utf8), options: [.fragmentsAllowed])
-            guard let object = value as? [String: Any] else { return .failure(ParamsError(message: "Params must be a JSON object: { … }")) }
+            let value = try JSONSerialization.jsonObject(with: Data(trimmed.utf8),
+                                                         options: [.fragmentsAllowed])
+            guard let object = value as? [String: Any] else {
+                return .failure(ParamsError(message: "Params must be a JSON object: { … }"))
+            }
             return .success(object)
         } catch {
             let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String

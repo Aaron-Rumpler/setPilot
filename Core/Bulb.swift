@@ -8,7 +8,8 @@ final class Bulb {
     /// Replies seen per method; retry loops stop once this changes.
     private var replyCount: [String: Int] = [:]
     var onReply: (([String: Any]) -> Void)?
-    /// Every request as sent (once, not each retry) and every message received, as text, for the log.
+    /// Every request as sent (once, not each retry) and every message received, as
+    /// text, for the log.
     var onSent: ((String, String) -> Void)?
     var onReceived: ((String) -> Void)?
     /// The failed request's method (nil for the connection itself), a message to show, and the
@@ -54,7 +55,8 @@ final class Bulb {
         blocked = false
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { return }
-        let c = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: Net.port)!, using: .udp)
+        let c = NWConnection(host: NWEndpoint.Host(host),
+                             port: NWEndpoint.Port(rawValue: Net.port)!, using: .udp)
         conn = c
         Bulb.receive(c) { [weak self] data, error in
             let text = data.map { String(decoding: $0, as: UTF8.self) }
@@ -62,10 +64,14 @@ final class Bulb {
                 guard let self, c === self.conn else { return }
                 if let text { self.onReceived?(text) }
                 if let obj = text.flatMap({ Net.json(Data($0.utf8)) }) {
-                    if let method = obj["method"] as? String { self.replyCount[method, default: 0] += 1 }
+                    if let method = obj["method"] as? String {
+                        self.replyCount[method, default: 0] += 1
+                    }
                     self.onReply?(obj)
                 }
-                if let error { self.onError?(nil, "Lost the connection to the bulb (\(error))", nil) }
+                if let error {
+                    self.onError?(nil, "Lost the connection to the bulb (\(error))", nil)
+                }
             }
         }
         // Failed, or left waiting (no route: the network changed or went away, Local Network
@@ -102,11 +108,14 @@ final class Bulb {
     /// `params` nil leaves the key out of the request altogether.
     /// `tag`: the change it's for, given back with an error about it.
     /// `until`: no try goes after it.
-    func send(_ method: String, _ params: [String: Any]? = [:], retry: Bool = false, tag: Int? = nil, until: Date? = nil) {
+    func send(_ method: String, _ params: [String: Any]? = [:], retry: Bool = false,
+              tag: Int? = nil, until: Date? = nil) {
         let key = signingKey
         // Signed as each try goes: sigTs is in whole seconds, so a retry a second or more after the
         // last carries a newer one, and tries within the same second go out the same.
-        transmit(method: method, retry: retry, tag: tag, until: until) { RequestSigning.message(method, params: params, key: key) }
+        transmit(method: method, retry: retry, tag: tag, until: until) {
+            RequestSigning.message(method, params: params, key: key)
+        }
     }
 
     /// Sends `text` exactly as given (the console's raw mode: it needn't even be valid JSON, and
@@ -119,12 +128,16 @@ final class Bulb {
     }
 
     /// `message` makes the bytes to send, for each try (the log shows the first).
-    private func transmit(method: String?, retry: Bool, tag: Int?, until: Date?, message: @escaping () -> Data?) {
+    private func transmit(method: String?, retry: Bool, tag: Int?, until: Date?,
+                          message: @escaping () -> Data?) {
         guard let conn, let data = message() else { return }
         let name = method ?? "Raw message"
         // Not queued on a connection that can't send now (see `blocked`): failed straight away.
         guard !blocked else {
-            Task { @MainActor [weak self] in self?.onError?(method ?? "", "\(name): couldn't send (no way to reach the bulb right now)", tag) }
+            Task { @MainActor [weak self] in
+                self?.onError?(method ?? "",
+                               "\(name): couldn't send (no way to reach the bulb right now)", tag)
+            }
             return
         }
         onSent?(method ?? "", String(decoding: data, as: UTF8.self))
@@ -153,10 +166,13 @@ final class Bulb {
                       self.retryGenerations[method, default: 0] == generation else { return }
                 guard !self.blocked else {
                     // Can't go now: say so, not "no reply after 5 tries".
-                    self.onError?(method, "\(method): couldn't send (no way to reach the bulb right now)", tag)
+                    self.onError?(method,
+                                  "\(method): couldn't send (no way to reach the bulb right now)",
+                                  tag)
                     return
                 }
-                if let until, Date.now >= until { return } // its time's up: no more tries (and no error: it was cut off, not unanswered)
+                // its time's up: no more tries (and no error: it was cut off, not unanswered)
+                if let until, Date.now >= until { return }
                 guard let bytes = attempt == 0 ? data : message() else { return }
                 conn.send(content: bytes, completion: .idempotent)
                 self.triesSent[method, default: 0] += 1
@@ -234,7 +250,8 @@ final class PushListener {
         }
     }
 
-    nonisolated private static func run(_ l: NWListener, _ handler: @escaping @Sendable (Event) -> Void) {
+    nonisolated private static func run(_ l: NWListener,
+                                        _ handler: @escaping @Sendable (Event) -> Void) {
         let queue = DispatchQueue(label: "wiz.push")
         l.stateUpdateHandler = { state in
             if case .failed(let error) = state {
@@ -249,9 +266,12 @@ final class PushListener {
         l.start(queue: queue)
     }
 
-    nonisolated private static func receive(_ c: NWConnection, _ handler: @escaping @Sendable (Event) -> Void) {
+    nonisolated private static func receive(_ c: NWConnection,
+                                            _ handler: @escaping @Sendable (Event) -> Void) {
         c.receiveMessage { data, _, _, error in
-            if let data, let obj = Net.json(data) { handler(.message(obj, String(decoding: data, as: UTF8.self))) }
+            if let data, let obj = Net.json(data) {
+                handler(.message(obj, String(decoding: data, as: UTF8.self)))
+            }
             if error == nil { PushListener.receive(c, handler) } else { c.cancel() }
         }
     }

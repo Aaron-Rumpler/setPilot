@@ -4,8 +4,11 @@ import Foundation
 final class Model {
     /// Remembered, so the window opens with the controls the bulb was last in and doesn't
     /// change size when it first reports its state.
-    var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: Model.modeKey) ?? "") ?? .rgbcw {
-        didSet { if mode != oldValue { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) } }
+    var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: Model.modeKey) ?? "")
+                     ?? .rgbcw {
+        didSet {
+            if mode != oldValue { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) }
+        }
     }
     static let modeKey = "mode"
     // One per line: @Observable can't expand multi-variable declarations.
@@ -17,7 +20,8 @@ final class Model {
     var dimming = 100.0
     var temp = 2700.0
     /// Kelvin on the active custom CCT scale (Custom CCT mode).
-    var customKelvin = UserDefaults.standard.object(forKey: Model.customKelvinKey) as? Double ?? 2700 {
+    var customKelvin = UserDefaults.standard.object(forKey: Model.customKelvinKey) as? Double
+                       ?? 2700 {
         didSet { UserDefaults.standard.set(customKelvin, forKey: Self.customKelvinKey) }
     }
     static let customKelvinKey = "customKelvin"
@@ -27,7 +31,8 @@ final class Model {
     /// The app's own custom scene, while the bulb reports setPilot's inline scene ID: the one
     /// started again on coming back to Scene mode. Not what speed and flashing are judged by
     /// (knownCustomScene): it's set as it's sent, and the console may have replaced it since.
-    var customSceneId: UUID? = UserDefaults.standard.string(forKey: Model.customSceneKey).flatMap(UUID.init) {
+    var customSceneId: UUID? =
+        UserDefaults.standard.string(forKey: Model.customSceneKey).flatMap(UUID.init) {
         didSet {
             UserDefaults.standard.set(customSceneId?.uuidString, forKey: Self.customSceneKey)
             // Another one (or none): not known to play until it's answered.
@@ -38,7 +43,9 @@ final class Model {
     /// Which custom scene the bulb plays (SceneTracker): told what's sent and heard. Not observed
     /// itself: only what it knows is shown (knownCustomScene).
     @ObservationIgnored private var sceneTracker = SceneTracker() {
-        didSet { if sceneTracker.known != knownCustomScene { knownCustomScene = sceneTracker.known } }
+        didSet {
+            if sceneTracker.known != knownCustomScene { knownCustomScene = sceneTracker.known }
+        }
     }
     /// The custom scene the bulb's inline scene is known to be, as it was sent: what its speed and
     /// flashing are judged by, and what's shown as playing. Nil if none, or it isn't known (not
@@ -47,8 +54,10 @@ final class Model {
     /// What the controls show, for the tracker to tell a read or push from a change made elsewhere.
     /// Busy while values not sent yet (a slider's, coalescing) would differ from the bulb's.
     private var trackedControls: SceneTracker.Controls {
-        SceneTracker.Controls(busy: pending || !unsent.isEmpty || sendScheduled, pushesUnseen: pushesUnseen,
-                              sceneId: mode == .scene ? sceneId : nil, speed: Int(speed), speedOwed: speedOwed,
+        SceneTracker.Controls(busy: pending || !unsent.isEmpty || sendScheduled,
+                              pushesUnseen: pushesUnseen,
+                              sceneId: mode == .scene ? sceneId : nil, speed: Int(speed),
+                              speedOwed: speedOwed,
                               dimming: Int(dimming), isOn: isOn)
     }
     /// The fade a change takes: its own `trans`, else the bulb's own (getUserConfig) if known.
@@ -61,21 +70,27 @@ final class Model {
     /// The fade time setting, in ms (`trans`): the default the controls' Fade and Compose offer;
     /// nil (-1 stored) when there isn't one.
     static var fade: Int? {
-        get { (UserDefaults.standard.object(forKey: fadeKey) as? Int).flatMap { $0 >= 0 ? $0 : nil } }
-        set { UserDefaults.standard.set(newValue ?? -1, forKey: fadeKey) } // as FadeSetting stores it
+        get {
+            (UserDefaults.standard.object(forKey: fadeKey) as? Int).flatMap { $0 >= 0 ? $0 : nil }
+        }
+        // as FadeSetting stores it
+        set { UserDefaults.standard.set(newValue ?? -1, forKey: fadeKey) }
     }
     static let fadeKey = "fadeMs"
 
     /// The fade for changes made with the main controls (sliders, presets, brighter or dimmer, the
     /// power switch): the setting above, none, or a value of their own, as in Compose. Remembered.
-    var controlsFade = FadeChoice(rawValue: UserDefaults.standard.string(forKey: Model.controlsFadeKey) ?? "") ?? .setting {
+    var controlsFade =
+        FadeChoice(rawValue: UserDefaults.standard.string(forKey: Model.controlsFadeKey) ?? "")
+            ?? .setting {
         didSet {
             UserDefaults.standard.set(controlsFade.rawValue, forKey: Self.controlsFadeKey)
             library.onChange?() // widgets' ready-made preset requests carry it
         }
     }
     static let controlsFadeKey = "controlsFade"
-    var controlsFadeMs = UserDefaults.standard.object(forKey: Model.controlsFadeMsKey) as? Int ?? 1000 {
+    var controlsFadeMs = UserDefaults.standard.object(forKey: Model.controlsFadeMsKey) as? Int
+                         ?? 1000 {
         didSet {
             UserDefaults.standard.set(controlsFadeMs, forKey: Self.controlsFadeMsKey)
             library.onChange?()
@@ -125,7 +140,8 @@ final class Model {
         guard !retry else { return }
         let request = consoleRequest
         Task {
-            try? await Task.sleep(for: .seconds(BulbTiming.answerTimeout)) // as long as anything waits
+            // as long as anything waits
+            try? await Task.sleep(for: .seconds(BulbTiming.answerTimeout))
             guard consoleRequest == request, consoleWaiting != nil else { return }
             consoleWaiting = nil
             consoleFailure = "No reply within \(Int(BulbTiming.answerTimeout.rounded())) s (sent once: Retry was off, or the message has no method to retry by)"
@@ -140,7 +156,8 @@ final class Model {
             // Answering: the bulb your other devices are offered (BulbNudge), through iCloud.
             if link == .connected, oldValue != .connected, let mac = chosenMAC,
                let address = UserDefaults.standard.string(forKey: Self.addressKey) {
-                UserDefaults.standard.set(BulbNudge.value(mac: mac, address: address), forKey: BulbNudge.key)
+                UserDefaults.standard.set(BulbNudge.value(mac: mac, address: address),
+                                          forKey: BulbNudge.key)
             }
         }
     }
@@ -197,7 +214,8 @@ final class Model {
         statusAnnouncements.countIfNothingSince(mark)
         status = line
     }
-    /// Shows `line` without saying it: a moment's progress ("Applying “Party”…"), or "" to clear it.
+    /// Shows `line` without saying it: a moment's progress ("Applying “Party”…"), or
+    /// "" to clear it.
     func setStatusQuietly(_ line: String) {
         statusQuiet = true
         status = line
@@ -207,7 +225,8 @@ final class Model {
     /// apps show how to turn it on (LocalNetworkHelp).
     var localNetworkDenied = false
     var liveStatus = "Live updates off"
-    /// The last command's params as JSON, and its method (setPilot; setState only from the console).
+    /// The last command's params as JSON, and its method (setPilot; setState
+    /// only from the console).
     var lastSent = ""
     var lastMethod = "setPilot"
     /// The last command as a whole request, for copying.
@@ -227,10 +246,11 @@ final class Model {
     /// Set once connecting (or the first-launch search) has started this launch.
     @ObservationIgnored var started = false
 
-    /// Connects to the saved bulb, once per launch. With no saved bulb this does nothing; the window
-    /// runs the first-launch search instead.
+    /// Connects to the saved bulb, once per launch. With no saved bulb this does nothing; the
+    /// window runs the first-launch search instead.
     func startIfSaved() {
-        guard !started, let ip = UserDefaults.standard.string(forKey: Self.addressKey), !ip.isEmpty else { return }
+        guard !started, let ip = UserDefaults.standard.string(forKey: Self.addressKey),
+              !ip.isEmpty else { return }
         started = true
         connect(ip)
     }
@@ -291,7 +311,8 @@ final class Model {
     /// answered, its read-back being this one's now; otherwise not known to be done).
     private func startChange() {
         statusAnnouncements.countAction() // its outcome is news, even the same as the last one's
-        mismatch = nil // an earlier change's (shown in the status's place): this one's read-back says
+        // an earlier change's (shown in the status's place): this one's read-back says
+        mismatch = nil
         if ticket > 0, results[ticket] == nil {
             // Its scene answered but its speed not gone (or not answered): not known either.
             let speedOutstanding = delayedSpeed != nil || speedAwaited
@@ -302,14 +323,16 @@ final class Model {
         changeStarted = .now
         // Its tries end with its time: the one timeout, or sooner if it was asked for earlier (a
         // Shortcut or watch tap that waited for the bulb).
-        changeEnd = min(changeStarted.addingTimeInterval(BulbTiming.replyWindow), changeDeadline ?? .distantFuture)
+        changeEnd = min(changeStarted.addingTimeInterval(BulbTiming.replyWindow),
+                        changeDeadline ?? .distantFuture)
         changeDeadline = nil
         // A late answer to an earlier setPilot (any kind: retried or not, a cue, the console's)
         // can still come, and would be taken for this one's first (replies carry no ID).
         // A scene followed by its speed: the count left is the speed's (each retried send starts
         // it again), so the scene's going more than once is taken from sceneRetried.
         let tries = bulb.triesSent["setPilot", default: 0]
-        sceneTracker.changeStarted(previousAnswered: pilotAnswered, previousTries: sceneRetried ? max(tries, 2) : tries,
+        sceneTracker.changeStarted(previousAnswered: pilotAnswered,
+                                   previousTries: sceneRetried ? max(tries, 2) : tries,
                                    end: changeEnd, at: changeStarted)
         sceneRetried = false // set again if this change's scene has a speed to follow it
         readBackEnd = .distantPast
@@ -339,17 +362,21 @@ final class Model {
     }
 
     /// A change whose time ran out before it could go (or be answered), the bulb answering.
-    static let tooLate = "That came too late to send (it waited too long before the bulb could take it); try again."
+    static let tooLate =
+        "That came too late to send (it waited too long before the bulb could take it); try again."
     /// A change that waited its turn behind another until its time was up.
     static let behindAnother = "The bulb was still answering an earlier change, so this one wasn't sent (it would have been late)."
     /// A change that took its time to reach setPilot.
     static let arrivedLate = "That took too long to reach setPilot (it may have been starting up), so it wasn't sent; try again."
     /// A change sent with little of its time left, and not answered within it.
-    static let timeRanOut = "Its time ran out before the bulb answered, so it isn't known whether it took the change."
+    static let timeRanOut =
+        "Its time ran out before the bulb answered, so it isn't known whether it took the change."
 
     /// The latest change, unanswered so far (or its read-back unanswered): as no answer.
     private var unanswered: ChangeResult {
-        pilotAnswered ? .notAnswered("The bulb took the change but didn't answer the read-back.") : .notAnswered("The bulb didn't answer.")
+        pilotAnswered
+            ? .notAnswered("The bulb took the change but didn't answer the read-back.")
+            : .notAnswered("The bulb didn't answer.")
     }
 
     /// Waits for what became of change `t`: answered and read back as asked (done), not applied,
@@ -357,20 +384,29 @@ final class Model {
     /// by the bulb's own retries giving up, so the wait is a backstop.
     func result(of t: Int, timeout: Double = BulbTiming.answerTimeout * 2) async -> ChangeResult {
         // Let go of already (many changes since): long settled, but what as isn't kept.
-        if t <= forgottenUpTo, results[t] == nil { return .notKnown("Many changes followed, so what became of this one isn't known.") }
+        if t <= forgottenUpTo, results[t] == nil {
+            return .notKnown("Many changes followed, so what became of this one isn't known.")
+        }
         // At least until the latest change's read-back has had its own time (it may go as late
         // as the change's end), with a moment over.
         var end = Date().addingTimeInterval(timeout)
         if t == ticket { end = max(end, changeEnd.addingTimeInterval(Self.answerTimeout + 1)) }
-        // A read-back asked again on a fresh connection (readBackEnd) is waited for too.
-        // Stops if the waiter is cancelled (Task.sleep then throws at once, so the loop would spin).
-        while results[t] == nil, t > forgottenUpTo, !Task.isCancelled, Date() < (t == ticket ? max(end, readBackEnd) : end) {
+        // A read-back asked again on a fresh connection (readBackEnd) is waited for too. Stops if
+        // the waiter is cancelled (Task.sleep then throws at once, so the loop would spin).
+        while results[t] == nil, t > forgottenUpTo, !Task.isCancelled,
+              Date() < (t == ticket ? max(end, readBackEnd) : end) {
             try? await Task.sleep(for: .milliseconds(100))
         }
         // A cancelled waiter doesn't settle the change: its own wait goes on as before.
-        if Task.isCancelled, results[t] == nil { return .notKnown("The wait was stopped, so what became of this change isn't known.") }
-        if t <= forgottenUpTo, results[t] == nil { return .notKnown("Many changes followed, so what became of this one isn't known.") }
-        if results[t] == nil { settle(t, t == ticket ? unanswered : .notAnswered("The bulb didn't answer.")) }
+        if Task.isCancelled, results[t] == nil {
+            return .notKnown("The wait was stopped, so what became of this change isn't known.")
+        }
+        if t <= forgottenUpTo, results[t] == nil {
+            return .notKnown("Many changes followed, so what became of this one isn't known.")
+        }
+        if results[t] == nil {
+            settle(t, t == ticket ? unanswered : .notAnswered("The bulb didn't answer."))
+        }
         return results[t] ?? .notAnswered("The bulb didn't answer.")
     }
 
@@ -381,7 +417,10 @@ final class Model {
         changeNote = nil // a show taking over, or another bulb: not said for what follows
         // Done only if all of it was answered (a scene's speed too). Any change still unsettled
         // (a raw one isn't pending, but waits for its answer).
-        if ticket > 0, results[ticket] == nil { settle(ticket, pilotAnswered && delayedSpeed == nil && !speedAwaited ? .done : .notKnown(why)) }
+        if ticket > 0, results[ticket] == nil {
+            settle(ticket,
+                   pilotAnswered && delayedSpeed == nil && !speedAwaited ? .done : .notKnown(why))
+        }
         verifyTask?.cancel()
         verifyingSeq = nil
         pending = false
@@ -419,7 +458,9 @@ final class Model {
             guard let self else { return }
             // Any setPilot (retried or not, a cue, the console's; raw text that may be one): its
             // answer can still come, and would be taken for the next change's.
-            if method == "setPilot" || (method.isEmpty && text.contains("setPilot")) { sceneTracker.pilotWentOut(at: .now) }
+            if method == "setPilot" || (method.isEmpty && text.contains("setPilot")) {
+                sceneTracker.pilotWentOut(at: .now)
+            }
             appendLog(.sent, method: method, text: text)
         }
         bulb.onReceived = { [weak self] text in
@@ -428,7 +469,8 @@ final class Model {
             let method = obj?["method"] as? String ?? ""
             appendLog(.received, method: method, text: text)
             // Waiting on "" (a raw message without a method): anything but the 20 s registration.
-            if let waiting = consoleWaiting, waiting.isEmpty ? method != "registration" : method == waiting {
+            if let waiting = consoleWaiting,
+               waiting.isEmpty ? method != "registration" : method == waiting {
                 consoleWaiting = nil
                 consoleReply = text
             }
@@ -444,7 +486,8 @@ final class Model {
                 infoReading.remove(method)
             }
             // Waiting on "" (a raw message without a method): anything but the 20 s registration.
-            if let waiting = consoleWaiting, waiting.isEmpty ? method != "registration" : method == waiting {
+            if let waiting = consoleWaiting,
+               waiting.isEmpty ? method != "registration" : method == waiting {
                 consoleWaiting = nil
                 consoleFailure = message
             }
@@ -457,7 +500,8 @@ final class Model {
             // replies: connecting sends four at once, and the others failing would replace
             // getPilot's "isn't answering" (or Local Network access) message with theirs.
             if let method, method != "getPilot", BulbAPI.deviceInfo.contains(method) { return }
-            // About a change since replaced (a superseded one's request): it's been settled already.
+            // About a change since replaced (a superseded one's request):
+            // it's been settled already.
             if let tag, tag != ticket { return }
             // A retry's read (recover) going unanswered: still not answering, as already said.
             if method == "getPilot", link == .unreachable {
@@ -467,7 +511,8 @@ final class Model {
                 sceneTracker.readsCancelled()
                 pending = false
                 verifyingSeq = nil
-                if status == "Trying again…" { status = "The bulb isn't answering; trying again…" } // Try Again's
+                // Try Again's
+                if status == "Trying again…" { status = "The bulb isn't answering; trying again…" }
                 return
             }
             // The connection itself: connectionLost says it (once, not at every retry).
@@ -498,7 +543,8 @@ final class Model {
                 pending = false
                 verifyingSeq = nil
             case "setPilot"?:
-                sceneTracker.notAnswered(ticket: ticket) // an answer it seemed to get wasn't its own
+                // an answer it seemed to get wasn't its own
+                sceneTracker.notAnswered(ticket: ticket)
                 // Couldn't confirm; stop showing the request as pending.
                 pending = false
                 verifyingSeq = nil
@@ -506,8 +552,12 @@ final class Model {
                 let noReply = message.contains("no reply")
                 let unsent = message.contains("couldn't send")
                 // (A scene answered, its speed not: the scene's playing.)
-                let reason = noReply ? (pilotAnswered && speedAwaited ? "The bulb took the scene but didn't answer its speed." : "The bulb didn't answer.")
-                    : unsent ? (bulb.localNetworkDenied ? Self.localNetworkStatus + "." : "Couldn't send that to the bulb.")
+                let reason = noReply ? (pilotAnswered && speedAwaited
+                                        ? "The bulb took the scene but didn't answer its speed."
+                                        : "The bulb didn't answer.")
+                    : unsent ? (bulb.localNetworkDenied
+                                ? Self.localNetworkStatus + "."
+                                : "Couldn't send that to the bulb.")
                     : message
                 refusal = reason
                 status = BulbReasons.statusLine(reason)
@@ -550,7 +600,8 @@ final class Model {
         }
         // Another network, a VPN, back from sleep: the connection's made afresh.
         network.onChange = { [weak self] in self?.networkChanged() }
-        // Ready after waiting (Local Network access just allowed, say): not left until the next retry.
+        // Ready after waiting (Local Network access just allowed, say): not left
+        // until the next retry.
         bulb.onReady = { [weak self] in
             guard let self, self.link == .unreachable else { return }
             self.sceneTracker.readsCancelled()
@@ -560,7 +611,8 @@ final class Model {
         network.start()
         // iCloud sync (builds with WIZ_ICLOUD): settings through key-value storage, the library
         // and names item by item.
-        NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil,
+                                               queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadSyncedSettings() }
         }
         // Advanced Light Options turned on or off (in Settings, or synced): the parts follow it.
@@ -589,7 +641,8 @@ final class Model {
     private func reloadSyncedSettings() {
         adoptBulbInUse()
         let defaults = UserDefaults.standard
-        let fade = FadeChoice(rawValue: defaults.string(forKey: Self.controlsFadeKey) ?? "") ?? .setting
+        let fade = FadeChoice(rawValue: defaults.string(forKey: Self.controlsFadeKey) ?? "")
+                   ?? .setting
         if fade != controlsFade { controlsFade = fade }
         let ms = defaults.object(forKey: Self.controlsFadeMsKey) as? Int ?? 1000
         if ms != controlsFadeMs { controlsFadeMs = ms }
@@ -642,7 +695,9 @@ final class Model {
     /// step, and putting it back would clear the other side, so the history is left to the
     /// buttons, which keep all of it; Edit › Undo takes up again from the next change.
     private func leaveManager() {
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.undoManager?.removeAllActions(withTarget: self) } }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.undoManager?.removeAllActions(withTarget: self) }
+        }
     }
 
     private func clearUndo() {
@@ -671,8 +726,9 @@ final class Model {
     }
 
     private func undoNow() {
-        // Edit › Undo, ⌘Z and shaking come here whatever canUndo says: with the bulb away, the
-        // history is kept (the Undo button still has it) rather than spent on a change that can't go.
+        // Edit › Undo, ⌘Z and shaking come here whatever canUndo says: with the bulb
+        // away, the history is kept (the Undo button still has it) rather than spent on a
+        // change that can't go.
         guard canControl else {
             say("The bulb isn't answering, so nothing was undone")
             if undoManager?.isUndoing == true { leaveManager() }
@@ -721,7 +777,9 @@ final class Model {
         return (try? JSONDecoder().decode([KnownBulb].self, from: d)) ?? []
     }() {
         didSet {
-            if let d = try? JSONEncoder().encode(knownBulbs) { UserDefaults.standard.set(d, forKey: Self.knownBulbsKey) }
+            if let d = try? JSONEncoder().encode(knownBulbs) {
+                UserDefaults.standard.set(d, forKey: Self.knownBulbsKey)
+            }
             if !fromCloud { CloudLibrary.shared.localChanged(.knownBulb) }
         }
     }
@@ -746,7 +804,8 @@ final class Model {
         var list = knownBulbs
         // The bulb by its MAC first: an entry with just the address may be another (or a typed one
         // not yet answered).
-        let i = (m.flatMap { m in list.firstIndex { $0.mac == m } }) ?? list.firstIndex { $0.address == address }
+        let i = (m.flatMap { m in list.firstIndex { $0.mac == m } })
+                ?? list.firstIndex { $0.address == address }
         var entry = i.map { list.remove(at: $0) } ?? KnownBulb(address: address)
         entry.address = address
         if let m { entry.mac = m }
@@ -760,10 +819,13 @@ final class Model {
     func forgetBulb(_ bulb: KnownBulb) { knownBulbs.removeAll { $0.id == bulb.id } }
 
     /// Known bulbs with their names filled in.
-    var namedBulbs: [KnownBulb] { knownBulbs.map { var b = $0; b.name = name(for: b.mac); return b } }
+    var namedBulbs: [KnownBulb] {
+        knownBulbs.map { var b = $0; b.name = name(for: b.mac); return b }
+    }
 
     /// Names the user has given bulbs, keyed by lower-case MAC.
-    var names: [String: String] = UserDefaults.standard.dictionary(forKey: Model.namesKey) as? [String: String] ?? [:] {
+    var names: [String: String] =
+        UserDefaults.standard.dictionary(forKey: Model.namesKey) as? [String: String] ?? [:] {
         didSet {
             UserDefaults.standard.set(names, forKey: Self.namesKey)
             if !namesFromCloud { CloudLibrary.shared.localChanged(.bulbName) }
@@ -799,13 +861,17 @@ final class Model {
     // MARK: Signing
 
     /// Signing keys for bulbs whose firmware wants signed requests, keyed by lower-case MAC: the
-    /// home's udp_signing_key, as 32 hex digits. Synced through iCloud, in records' encrypted fields
-    /// (CloudLibrary), in builds with it.
+    /// home's udp_signing_key, as 32 hex digits. Synced through iCloud, in records' encrypted
+    /// fields (CloudLibrary), in builds with it.
     var signingKeys: [String: String] = SigningKeyStore.all() {
         didSet {
             // In the Keychain: each one that changed or went.
-            for (mac, key) in signingKeys where oldValue[mac] != key { SigningKeyStore.set(key, for: mac) }
-            for mac in oldValue.keys where signingKeys[mac] == nil { SigningKeyStore.set(nil, for: mac) }
+            for (mac, key) in signingKeys where oldValue[mac] != key {
+                SigningKeyStore.set(key, for: mac)
+            }
+            for mac in oldValue.keys where signingKeys[mac] == nil {
+                SigningKeyStore.set(nil, for: mac)
+            }
             if !fromCloud { CloudLibrary.shared.localChanged(.signingKey) }
             refreshSigning()
         }
@@ -862,7 +928,8 @@ final class Model {
            mac == nil || mac?.lowercased() == chosenMAC { return }
         statusAnnouncements.countAction() // the person's: the same failure for this bulb is news
         // The same bulb again (to retry it, say): by its MAC, or its address if no MAC is given.
-        let sameBulb = mac.map { $0.lowercased() == chosenMAC } ?? (a == UserDefaults.standard.string(forKey: Self.addressKey))
+        let sameBulb = mac.map { $0.lowercased() == chosenMAC }
+                       ?? (a == UserDefaults.standard.string(forKey: Self.addressKey))
         if !sameBulb {
             clearUndo() // undoing is for this bulb's changes
             devicesOverride = nil // another bulb's parts (whether its parts may differ is its own: connect)
@@ -908,7 +975,8 @@ final class Model {
         sceneTracker.connecting() // its answers and reads would be the previous connection's
         if consoleWaiting != nil { // its answer would be the new connection's, or never come
             consoleWaiting = nil
-            consoleFailure = "Reconnected (or another bulb chosen) before a reply came: send it again"
+            consoleFailure =
+                "Reconnected (or another bulb chosen) before a reply came: send it again"
         }
         // Nothing carries over from the previous bulb.
         isOn = nil
@@ -945,7 +1013,9 @@ final class Model {
         bulb.send("getModelConfig", retry: true)
         bulb.send("getSystemConfig", retry: true)
         bulb.send("getUserConfig", retry: true)
-        if rereadInfo { readConfig(skipping: ["getPilot", "getModelConfig", "getSystemConfig", "getUserConfig"]) }
+        if rereadInfo {
+            readConfig(skipping: ["getPilot", "getModelConfig", "getSystemConfig", "getUserConfig"])
+        }
         addressDetail = nil
         // The other form of the address (DNS name for an IP, IP for a name), and an IPv4 address
         // for live updates. Lookups block, so off the main thread.
@@ -954,7 +1024,8 @@ final class Model {
         // (e.g. no PTR record), so it doesn't hold them up.
         Task { [weak self] in
             let v4 = await Task.detached { Net.resolveIPv4(host) }.value
-            guard let self, self.connectGeneration == generation else { return } // a newer connect won
+            // a newer connect won
+            guard let self, self.connectGeneration == generation else { return }
             if let v4, v4 != host { self.addressDetail = v4 }
             self.startLiveUpdates(v4 ?? host)
             guard let v4, v4 == host else { return } // a DNS name was given: its IP is the detail
@@ -969,7 +1040,9 @@ final class Model {
     private func connectionLost() {
         guard link != .none else { return }
         // A change that never got its answer didn't take as far as we know (Shortcuts say so).
-        if pending, !pilotAnswered, refusal == nil { refusal = "Lost the connection to the bulb before it answered." }
+        if pending, !pilotAnswered, refusal == nil {
+            refusal = "Lost the connection to the bulb before it answered."
+        }
         // (Not known, as for a fresh connection: the network changed, not the bulb. Local Network
         // access refused is the bulb not being reached at all.)
         if pending || verifyingSeq != nil {
@@ -1003,7 +1076,8 @@ final class Model {
     /// every 30 s; on the Mac also looking for it at a new address, at first and every 2 minutes.
     /// Stops once it answers, or another bulb (or the same one, by hand) is connected.
     private func recover() {
-        guard recoveryTask == nil, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty else { return }
+        guard recoveryTask == nil, let a = UserDefaults.standard.string(forKey: Self.addressKey),
+              !a.isEmpty else { return }
         recoveryRound += 1
         let round = recoveryRound
         let waits: [Double] = [2, 5, 10, 20]
@@ -1080,7 +1154,9 @@ final class Model {
         recoveryTask = nil
         if registerTask == nil, let liveHost { startLiveUpdates(liveHost) } else { registerOnce() }
         if firmware == nil {
-            for method in ["getModelConfig", "getSystemConfig", "getUserConfig"] { bulb.send(method, retry: true) }
+            for method in ["getModelConfig", "getSystemConfig", "getUserConfig"] {
+                bulb.send(method, retry: true)
+            }
         }
     }
 
@@ -1142,7 +1218,8 @@ final class Model {
     }
 
     private func checkStillThere() {
-        guard link == .connected, !pending, Date.now.timeIntervalSince(lastHeard) > 45 else { return }
+        guard link == .connected, !pending,
+              Date.now.timeIntervalSince(lastHeard) > 45 else { return }
         sceneTracker.readSent(quiet: true) // its answer doesn't need the status line
         bulb.send("getPilot", pilotRead, retry: true)
     }
@@ -1166,7 +1243,8 @@ final class Model {
             live = false
             registerTask?.cancel() // not the other bulb's pushes
             registerTask = nil
-            // Its replies are dropped from now on: a change waiting on a read-back isn't known to be done.
+            // Its replies are dropped from now on: a change waiting on a read-back isn't
+            // known to be done.
             dropPending("A different bulb answered at this address.")
             status = "A different bulb answered at this address"
             recover()
@@ -1179,9 +1257,15 @@ final class Model {
     /// iPhone only if it's been used before (no searching there).
     func locate(mac: String) async -> String? {
         let mac = mac.lowercased()
-        if let known = knownBulbs.first(where: { $0.mac?.lowercased() == mac && !$0.address.isEmpty }) { return known.address }
+        if let known = knownBulbs.first(where: {
+            $0.mac?.lowercased() == mac && !$0.address.isEmpty
+        }) {
+            return known.address
+        }
         #if os(macOS)
-        guard let found = await discover().first(where: { $0.mac.lowercased() == mac }) else { return nil }
+        guard let found = await discover().first(where: { $0.mac.lowercased() == mac }) else {
+            return nil
+        }
         rememberBulb(address: found.ip, mac: mac)
         return found.ip
         #else
@@ -1203,13 +1287,16 @@ final class Model {
             // Local Network access off: that's what needs saying, not the search.
             if !localNetworkDenied { status = "Looking for \(label) on the network…" }
             let found = await discover()
-            guard UserDefaults.standard.string(forKey: Self.addressKey) == address else { return } // user chose another
+            // user chose another
+            guard UserDefaults.standard.string(forKey: Self.addressKey) == address else { return }
             if let bulb = found.first(where: { $0.mac.lowercased() == saved }), bulb.ip != address {
                 UserDefaults.standard.set(bulb.ip, forKey: Self.addressKey)
                 rememberBulb(address: bulb.ip, mac: saved)
                 connect(bulb.ip)
-                status = "\(label) moved to \(bulb.ip); reconnected" // after connect, which clears it
-                sceneTracker.readSent(quiet: true) // connect's own read isn't to replace it with "Synced"
+                // after connect, which clears it
+                status = "\(label) moved to \(bulb.ip); reconnected"
+                // connect's own read isn't to replace it with "Synced"
+                sceneTracker.readSent(quiet: true)
             } else if link == .connected || localNetworkDenied {
                 return // answered meanwhile, or the search couldn't have found it
             } else if found.contains(where: { $0.mac.lowercased() == saved }) {
@@ -1270,7 +1357,9 @@ final class Model {
         }
         localNetworkDenied = false // it got through
         discoveryNote = result.bulbs.isEmpty ? "No bulbs found" : nil
-        for bulb in result.bulbs where !discovered.contains(where: { $0.mac == bulb.mac }) { addDiscovered(bulb) }
+        for bulb in result.bulbs where !discovered.contains(where: { $0.mac == bulb.mac }) {
+            addDiscovered(bulb)
+        }
         return discovered
     }
 
@@ -1281,7 +1370,8 @@ final class Model {
         let ip = bulb.ip
         Task { [weak self] in
             guard let name = await Task.detached(operation: { Net.reverseName(ip) }).value,
-                  let self, let i = self.discovered.firstIndex(where: { $0.mac == bulb.mac }) else { return }
+                  let self,
+                  let i = self.discovered.firstIndex(where: { $0.mac == bulb.mac }) else { return }
             self.discovered[i].name = name
         }
     }
@@ -1296,9 +1386,11 @@ final class Model {
     /// Reads the state again. `quiet`: without saying "Synced" (a read the user didn't ask for,
     /// which shouldn't replace what the status says).
     func sync(quiet: Bool = false) {
-        if !quiet { statusAnnouncements.countAction() } // asked for: its answer is news, even the same as the last
+        // asked for: its answer is news, even the same as the last
+        if !quiet { statusAnnouncements.countAction() }
         // Not answering: Sync tries again now, on a fresh connection.
-        if link == .unreachable, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty {
+        if link == .unreachable, let a = UserDefaults.standard.string(forKey: Self.addressKey),
+           !a.isEmpty {
             if !quiet { status = "Trying again…" } // asked for: something to show it's trying
             retryNow(a)
             return
@@ -1368,8 +1460,8 @@ final class Model {
         didSet { UserDefaults.standard.set(temperatureUsesScale, forKey: Self.temperatureScaleKey) }
     }
 
-    /// Temperature's scale: nil for the bulb's own (`temp`), otherwise one of this bulb's CCT scales
-    /// (Custom CCT). The kelvin carries over, kept within the new scale's range.
+    /// Temperature's scale: nil for the bulb's own (`temp`), otherwise one of this bulb's CCT
+    /// scales (Custom CCT). The kelvin carries over, kept within the new scale's range.
     var temperatureScale: UUID? { mode == .custom ? activeScale?.id : nil }
 
     /// The scale Temperature uses (whether or not the light is on Temperature now).
@@ -1395,7 +1487,9 @@ final class Model {
         temp = min(max((kelvin / 50).rounded() * 50, tempRange.lowerBound), tempRange.upperBound)
         let before = ticket
         setMode(Mode.temp)
-        keepNote("The CCT scale in use needs at least two points, so Temperature is on the bulb's own", since: before)
+        keepNote(
+            "The CCT scale in use needs at least two points, so Temperature is on the bulb's own",
+            since: before)
     }
 
     func useTemperatureScale(_ id: UUID?) {
@@ -1407,7 +1501,8 @@ final class Model {
             setMode(Mode.custom) // clamps to the scale's range
         } else {
             // The bulb's own snaps to 50 K, like its slider.
-            temp = min(max((kelvin / 50).rounded() * 50, tempRange.lowerBound), tempRange.upperBound)
+            temp = min(max((kelvin / 50).rounded() * 50, tempRange.lowerBound),
+                       tempRange.upperBound)
             setMode(Mode.temp)
         }
     }
@@ -1419,7 +1514,8 @@ final class Model {
         let was = mode
         mode = m
         if m == .custom, let range = activeScale?.range {
-            customKelvin = min(max(customKelvin, Double(range.lowerBound)), Double(range.upperBound))
+            customKelvin = min(max(customKelvin, Double(range.lowerBound)),
+                               Double(range.upperBound))
         }
         let note = m == .scene ? useSendableScene(restarting: was != .scene) : nil
         sendPilot([.colour], retry: true)
@@ -1436,9 +1532,12 @@ final class Model {
     /// Returns why, if it was a scene that flashes.
     @discardableResult
     private func useSendableScene(restarting: Bool = false) -> String? {
-        let custom = sceneId == Scenes.inlineCustom ? customSceneId.flatMap(library.customScene) : nil
+        let custom = sceneId == Scenes.inlineCustom
+                         ? customSceneId.flatMap(library.customScene)
+                         : nil
         // (One of the bulb's stored scenes can't be judged, so counts too.)
-        let flashes = restarting && Flashing.asks && (custom.map { self.flashes($0) } == true || Scenes.isStoredSlot(sceneId))
+        let flashes = restarting && Flashing.asks
+                      && (custom.map { self.flashes($0) } == true || Scenes.isStoredSlot(sceneId))
         guard flashes || (!Scenes.isKnown(sceneId) && custom == nil) else { return nil }
         let stored = Scenes.name(sceneId)
         sceneId = Scenes.all[0].id
@@ -1472,9 +1571,11 @@ final class Model {
         // the bulb's parser takes.
         let lights: Bool
         if let object {
-            lights = (method == "setPilot" || method == "syncBroadcastPilot") && Self.setsLight(object["params"])
+            lights = (method == "setPilot" || method == "syncBroadcastPilot")
+                     && Self.setsLight(object["params"])
         } else {
-            lights = ["setPilot", "syncBroadcastPilot", "\\u"].contains(where: { text.contains($0) })
+            lights = ["setPilot", "syncBroadcastPilot", "\\u"]
+                .contains(where: { text.contains($0) })
         }
         if lights { sceneTracker.consoleSetsLight() }
         if let object {
@@ -1497,7 +1598,8 @@ final class Model {
                 rawTicket = ticket // settled by its reply
             }
             settleUnanswered(ticket)
-            // The last change's read-back isn't this one's (its delayed speed went with startChange).
+            // The last change's read-back isn't this one's (its delayed
+            // speed went with startChange).
             verifyTask?.cancel()
             verifyingSeq = nil
             pending = false
@@ -1507,7 +1609,8 @@ final class Model {
         if method == "setPilot" || method == "setState" {
             Task {
                 try? await Task.sleep(for: .milliseconds(700))
-                sceneTracker.refusalReadOwed() // the controls don't show it yet: not compared, as after a refusal
+                // the controls don't show it yet: not compared, as after a refusal
+                sceneTracker.refusalReadOwed()
                 sync(quiet: true) // the console has the reply; a refusal stays in the status
             }
         }
@@ -1565,7 +1668,8 @@ final class Model {
         case "setPilot":
             // Any of these without state switches the bulb on (speed too: alongside "state": false
             // the bulb ignores it, which the read-back then shows).
-            let lightKeys: Set<String> = ["r", "g", "b", "c", "w", "temp", "sceneId", "speed", "dimming", "dimDelta", "ratio"]
+            let lightKeys: Set<String> = ["r", "g", "b", "c", "w", "temp", "sceneId", "speed",
+                                          "dimming", "dimDelta", "ratio"]
             let changesLight = p.keys.contains(where: lightKeys.contains)
             if keepOff, isOn == false, p["state"] == nil, changesLight { p["state"] = false }
             if let data = try? JSONSerialization.data(withJSONObject: p, options: .sortedKeys) {
@@ -1573,9 +1677,12 @@ final class Model {
             }
             lastMethod = "setPilot"
             // Read back only what getPilot reports (not trans, elm or dimDelta).
-            let reported: Set<String> = ["r", "g", "b", "c", "w", "temp", "sceneId", "speed", "dimming"]
+            let reported: Set<String> =
+                ["r", "g", "b", "c", "w", "temp", "sceneId", "speed", "dimming"]
             // With dimDelta the resulting dimming depends on the bulb's level, so it isn't checked.
-            lastPilot = p.filter { reported.contains($0.key) && !($0.key == "dimming" && p["dimDelta"] != nil) }
+            lastPilot = p.filter {
+                reported.contains($0.key) && !($0.key == "dimming" && p["dimDelta"] != nil)
+            }
                 .compactMapValues { ($0 as? NSNumber)?.intValue }
             // A change like the controls' own: an earlier one's reason and delayed speed no longer
             // apply (startChange), and a switch that goes unanswered puts the power back.
@@ -1631,7 +1738,9 @@ final class Model {
     private static func setsLight(_ value: Any?) -> Bool {
         if let dict = value as? [String: Any] {
             return dict.contains { k, v in
-                if k == "sceneId", (v as? NSNumber)?.intValue == Scenes.inlineCustom { return false }
+                if k == "sceneId", (v as? NSNumber)?.intValue == Scenes.inlineCustom {
+                    return false
+                }
                 return lightKeys.contains(k) || setsLight(v)
             }
         }
@@ -1668,7 +1777,8 @@ final class Model {
     /// `starting`: the custom scene this speed goes with, being sent with it.
     /// `withScene`: the speed goes with the scene being sent (asked about where it's started).
     /// `confirmed`: asked about and answered Play (a script's speed), so it goes as asked.
-    func allowedSpeed(_ new: Double, starting: CustomScene? = nil, withScene: Bool = false, confirmed: Bool = false) -> Double {
+    func allowedSpeed(_ new: Double, starting: CustomScene? = nil, withScene: Bool = false,
+                      confirmed: Bool = false) -> Double {
         speedNote = nil // only this one's: an earlier clamp that sent nothing doesn't carry over
         speedHeld = false
         guard !confirmed, Flashing.asks, mode == .scene else { return new }
@@ -1783,7 +1893,8 @@ final class Model {
     /// A speed for the scene playing, with the brightness and power if given (a script's speed):
     /// only the speed goes, not the scene again, which would restart it as it's defined now.
     /// The caller checks it's on a scene that can be sent. `confirmed`: as for `allowedSpeed`.
-    func setSpeed(_ value: Int, dimming level: Int? = nil, power: Bool? = nil, fade: Int? = nil, confirmed: Bool = false) {
+    func setSpeed(_ value: Int, dimming level: Int? = nil, power: Bool? = nil, fade: Int? = nil,
+                  confirmed: Bool = false) {
         noteUndoPoint() // as other changes from a script can be undone
         speed = allowedSpeed(Double(value), confirmed: confirmed)
         let held = speedHeld // (as allowedSpeed has it: not sent)
@@ -2052,7 +2163,8 @@ final class Model {
         if let data = try? JSONSerialization.data(withJSONObject: shown, options: .sortedKeys) {
             lastSent = String(decoding: data, as: UTF8.self)
         }
-        lastPilot = p.filter { $0.key != "state" && $0.key != "trans" }.compactMapValues { $0 as? Int }
+        lastPilot = p.filter { $0.key != "state" && $0.key != "trans" }
+            .compactMapValues { $0 as? Int }
         if let speed, speedParams != nil { lastPilot["speed"] = speed }
         lastState = isOn
         startChange()
@@ -2087,20 +2199,25 @@ final class Model {
                 let seq = sendSeq
                 delayedSpeed = Task {
                     try? await Task.sleep(for: .milliseconds(400))
-                    // Once the scene's been answered (its retries done): the speed's own reply would
-                    // otherwise stop them, and a scene that hadn't gone would never go.
+                    // Once the scene's been answered (its retries done): the speed's own reply
+                    // would otherwise stop them, and a scene that hadn't gone would never go.
                     let end = changeEnd
-                    while !Task.isCancelled, pending, !pilotAnswered, Date() < end { try? await Task.sleep(for: .milliseconds(50)) }
+                    while !Task.isCancelled, pending, !pilotAnswered, Date() < end {
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
                     // Switched off meanwhile: on its own it would switch it back on. Owed instead.
                     guard !Task.isCancelled else { return }
                     // Within the change's time, and before its read-back (which would miss it).
-                    guard connectGeneration == generation, pending, pilotAnswered, Date() < end, verifyingSeq != seq else {
+                    guard connectGeneration == generation, pending, pilotAnswered, Date() < end,
+                          verifyingSeq != seq else {
                         lastPilot["speed"] = nil // not sent: the read-back mustn't expect it
                         delayedSpeed = nil
                         // Its time ran out with the scene answered: the speed never went, so the
                         // change isn't done (not "not applied" either: the bulb wasn't asked).
-                        if connectGeneration == generation, pending, pilotAnswered, Date() >= end, ticket == change {
-                            settle(change, .notKnown("Its time ran out before the scene's speed could be sent."))
+                        if connectGeneration == generation, pending, pilotAnswered, Date() >= end,
+                           ticket == change {
+                            settle(change, .notKnown(
+                                "Its time ran out before the scene's speed could be sent."))
                         }
                         return
                     }
@@ -2110,7 +2227,8 @@ final class Model {
                         delayedSpeed = nil
                         return
                     }
-                    bulb.cancelRetries("setPilot") // the scene's done: none of its tries crosses the speed's
+                    // the scene's done: none of its tries crosses the speed's
+                    bulb.cancelRetries("setPilot")
                     sceneRetried = bulb.triesSent["setPilot", default: 0] > 1
                     speedSentAt = .now
                     speedAwaited = true // the next setPilot reply is its
@@ -2132,19 +2250,22 @@ final class Model {
         sendPilot([.dimming], retry: true)
     }
 
-    /// Plays one of setPilot's custom scenes (sent inline: nothing is stored on the bulb).
-    /// `speed`, if given, follows in a setPilot of its own (the scene editor's preview plays at 100).
+    /// Plays one of setPilot's custom scenes (sent inline: nothing is stored on the bulb). `speed`,
+    /// if given, follows in a setPilot of its own (the scene editor's preview plays at 100).
     @discardableResult
     func playCustom(_ scene: CustomScene, switchOn: Bool = false, speed: Int? = nil) -> Bool {
-        return send(LightChange(colour: .custom(scene.id, speed: speed), power: switchOn ? true : nil, fade: fadeForControls))
+        return send(LightChange(colour: .custom(scene.id, speed: speed),
+                                power: switchOn ? true : nil, fade: fadeForControls))
     }
 
     /// Applies a preset, switching the bulb on if it's off (with `fade`, or the controls' fade).
     @discardableResult
     func apply(_ preset: Preset, fade: Int? = nil) -> Bool {
-        let sent = send(LightChange(colour: preset.colour, dimming: preset.dimming, power: true, fade: fade ?? fadeForControls))
+        let sent = send(LightChange(colour: preset.colour, dimming: preset.dimming, power: true,
+                                    fade: fade ?? fadeForControls))
         if sent {
-            PresetUsage.record(preset.id.uuidString, in: .standard) // habits: the Smart Stack, quick actions
+            // habits: the Smart Stack, quick actions
+            PresetUsage.record(preset.id.uuidString, in: .standard)
             SiriDonation.applied(preset) // and Siri Suggestions
         }
         return sent
@@ -2213,7 +2334,8 @@ final class Model {
         switch colour {
         case let .rgbcw(r, g, b, c, w):
             mode = .rgbcw
-            (self.r, self.g, self.b, self.c, self.w) = (Double(r), Double(g), Double(b), Double(c), Double(w))
+            (self.r, self.g, self.b, self.c, self.w) =
+                (Double(r), Double(g), Double(b), Double(c), Double(w))
         case let .temp(k):
             mode = .temp
             temp = Double(k)
@@ -2255,7 +2377,8 @@ final class Model {
             } else {
                 // Another bulb's scale: its values, as plain RGBCW.
                 mode = .rgbcw
-                (r, g, b, c, w) = (Double(ch.r), Double(ch.g), Double(ch.b), Double(ch.c), Double(ch.w))
+                (r, g, b, c, w) =
+                    (Double(ch.r), Double(ch.g), Double(ch.b), Double(ch.c), Double(ch.w))
             }
         }
         return true
@@ -2269,7 +2392,8 @@ final class Model {
         case .custom: activeScale.map { .customCCT(scale: $0.id, kelvin: Int(customKelvin)) }
         case .scene:
             // Not a custom scene that's been deleted meanwhile: that can't be sent (or saved).
-            if sceneId == Scenes.inlineCustom, let known = knownCustomScene, library.customScene(known.id) != nil { .custom(known.id, speed: Int(speed)) }
+            if sceneId == Scenes.inlineCustom, let known = knownCustomScene,
+               library.customScene(known.id) != nil { .custom(known.id, speed: Int(speed)) }
             else if Scenes.isKnown(sceneId) { .scene(id: sceneId, speed: Int(speed)) }
             else { nil }
         }
@@ -2279,7 +2403,8 @@ final class Model {
     /// they can't use the app). Speed is left out; dimming (within the bulb's limits) and the
     /// controls' fade are in, as when the app applies it. Nil for one the app wouldn't send.
     func pilotParams(for preset: Preset) -> [String: Any]? {
-        var p: [String: Any] = ["dimming": Int(min(max(Double(preset.dimming), minDimming, 1), 100))]
+        var p: [String: Any] =
+            ["dimming": Int(min(max(Double(preset.dimming), minDimming, 1), 100))]
         switch preset.colour {
         case let .rgbcw(r, g, b, c, w): p.merge(["r": r, "g": g, "b": b, "c": c, "w": w]) { $1 }
         case let .temp(k): p["temp"] = k
@@ -2306,7 +2431,8 @@ final class Model {
             return nil
         }
         let n = name.trimmingCharacters(in: .whitespaces)
-        let preset = Preset(name: library.uniquePresetName(n.isEmpty ? "Preset" : n), colour: colour, dimming: Int(dimming))
+        let preset = Preset(name: library.uniquePresetName(n.isEmpty ? "Preset" : n),
+                            colour: colour, dimming: Int(dimming))
         library.presets.append(preset)
         return preset
     }
@@ -2325,7 +2451,8 @@ final class Model {
     /// Brighter or dimmer by a step, from the level as setPilot last knew it (sent as the new
     /// level, so a change from elsewhere it hasn't heard of yet is overwritten).
     func adjustDimming(by delta: Int) {
-        guard delta != 0 else { forgetRefusal(); return } // nothing to do: no earlier reason applies
+        // nothing to do: no earlier reason applies
+        guard delta != 0 else { forgetRefusal(); return }
         noteUndoPoint()
         dimming = min(max(dimming + Double(delta), minDimming), 100)
         // The new level, not dimDelta: a retry (its reply lost or late) would add the step again.
@@ -2366,7 +2493,9 @@ final class Model {
         // A scene's speed still to follow a change from before the show is out of date now.
         delayedSpeed?.cancel()
         delayedSpeed = nil
-        if let s = pilot["state"] as? Bool { isOn = s } else if pilot.keys.contains(where: { $0 != "trans" }) { isOn = true }
+        if let s = pilot["state"] as? Bool {
+            isOn = s
+        } else if pilot.keys.contains(where: { $0 != "trans" }) { isOn = true }
         // A colour or scene of its own: not the custom scene played before.
         let lights = pilot.keys.contains(where: { Self.lightKeys.contains($0) })
         if lights { customSceneId = nil }
@@ -2390,18 +2519,21 @@ final class Model {
             customKelvin = v.customKelvin
             sceneId = v.sceneId
         }
-        // With the colour, the speed is the custom scene's being sent (if one), not the one playing.
+        // With the colour, the speed is the custom scene's being sent (if one),
+        // not the one playing.
         let starting = fields.contains(.colour) && mode == .scene && sceneId == Scenes.inlineCustom
             ? customSceneId.flatMap(library.customScene)?.played() : nil
         if fields.contains(.speed) { speed = allowedSpeed(v.speed, starting: starting, withScene: fields.contains(.colour), confirmed: confirmed) }
         if fields.contains(.dimming) { dimming = v.dimming }
-        // The watch switching to Scene mode sends the last scene, which may be one that can't be set.
+        // The watch switching to Scene mode sends the last scene, which may be one
+        // that can't be set.
         if mode == .scene, fields.contains(.colour) { useSendableScene() }
         sendPilot(Set(fields), retry: true)
     }
 
     var values: LightValues {
-        LightValues(mode: mode, r: r, g: g, b: b, c: c, w: w, temp: temp, customKelvin: customKelvin,
+        LightValues(mode: mode, r: r, g: g, b: b, c: c, w: w, temp: temp,
+                    customKelvin: customKelvin,
                     sceneId: sceneId, speed: speed, dimming: dimming)
     }
 
@@ -2424,7 +2556,8 @@ final class Model {
         s.minDimming = minDimming
         s.tempMin = tempRange.lowerBound
         s.tempMax = tempRange.upperBound
-        s.customScene = mode == .scene && sceneId == Scenes.inlineCustom ? knownCustomScene?.id : nil
+        s.customScene = mode == .scene && sceneId == Scenes.inlineCustom
+            ? knownCustomScene?.id : nil
         s.customKelvin = customKelvin
         if let range = activeScale?.range {
             s.customMin = Double(range.lowerBound)
@@ -2440,7 +2573,10 @@ final class Model {
         s.bulbs = namedBulbs
         s.address = UserDefaults.standard.string(forKey: Self.addressKey)
         s.scales = library.scales(for: chosenMAC).compactMap { scale in
-            scale.range.map { ScaleSummary(id: scale.id, name: scale.name, min: Double($0.lowerBound), max: Double($0.upperBound)) }
+            scale.range.map {
+                ScaleSummary(id: scale.id, name: scale.name, min: Double($0.lowerBound),
+                             max: Double($0.upperBound))
+            }
         }
         s.activeScale = activeScale?.id
         s.fade = Self.fade
@@ -2462,7 +2598,8 @@ final class Model {
     /// Back in the foreground (iOS suspends sockets in the background): reconnect if live
     /// updates stopped or the bulb went quiet, otherwise just read its state again.
     func resume() {
-        guard started, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty else {
+        guard started, let a = UserDefaults.standard.string(forKey: Self.addressKey),
+              !a.isEmpty else {
             startIfSaved()
             return
         }
@@ -2470,7 +2607,8 @@ final class Model {
         // shorter one can't be told from a late tick).
         noteAwake()
         stopAwakeTicks()
-        // Already on its way (just launched, say); a connect left hanging by a suspension is redone.
+        // Already on its way (just launched, say); a connect left hanging by
+        // a suspension is redone.
         if link == .connecting, Date.now.timeIntervalSince(lastConnect) < 5 { return }
         guard link == .connected else { connect(a); return }
         sync()
@@ -2487,7 +2625,9 @@ final class Model {
         let before = pilotReads
         resume()
         let end = Date().addingTimeInterval(timeout)
-        while pilotReads == before && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+        while pilotReads == before && !Task.isCancelled && Date() < end {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     @ObservationIgnored private var liveHost: String?
@@ -2531,13 +2671,14 @@ final class Model {
 
     /// Woken in the background (by the watch, Shortcuts or a widget): iOS suspends the app's
     /// sockets and timers in between, so make sure it's connected and registered for pushes again,
-    /// so changes made elsewhere reach it (and the watch) while it's awake. Pushes sent while it was
-    /// suspended are lost (what plays isn't known then), so if nothing has been heard from the bulb
-    /// for longer than the registration interval (it answers each one), the state is read again
-    /// too. True if a read of the state is on its way.
+    /// so changes made elsewhere reach it (and the watch) while it's awake. Pushes sent while it
+    /// was suspended are lost (what plays isn't known then), so if nothing has been heard from
+    /// the bulb for longer than the registration interval (it answers each one), the state is read
+    /// again too. True if a read of the state is on its way.
     @discardableResult
     func ensureLive() -> Bool {
-        guard started, let a = UserDefaults.standard.string(forKey: Self.addressKey), !a.isEmpty else {
+        guard started, let a = UserDefaults.standard.string(forKey: Self.addressKey),
+              !a.isEmpty else {
             let was = started
             startIfSaved()
             return started && !was
@@ -2549,7 +2690,8 @@ final class Model {
             // Not answering: tried again now on a fresh connection, keeping what's known of it.
             if link == .unreachable, Date.now.timeIntervalSince(lastConnect) > 3 {
                 retryNow(a)
-            } else if link == .none || Date.now.timeIntervalSince(lastConnect) > Self.answerTimeout {
+            } else if link == .none
+                        || Date.now.timeIntervalSince(lastConnect) > Self.answerTimeout {
                 connect(a)
             }
             return true
@@ -2565,14 +2707,17 @@ final class Model {
         // fine, so no need to reconnect for that.
         if let liveHost {
             if registerTask == nil { startLiveUpdates(liveHost) }
-            else if !push.isRunning || Date.now.timeIntervalSince(lastRegistration) > 15 { registerOnce() }
+            else if !push.isRunning || Date.now.timeIntervalSince(lastRegistration) > 15 {
+                registerOnce()
+            }
         }
         return reading
     }
 
     /// Updates a preset to the light as it is now.
     func updatePreset(_ id: UUID) {
-        guard let colour = currentColour, let i = library.presets.firstIndex(where: { $0.id == id }) else { return }
+        guard let colour = currentColour,
+              let i = library.presets.firstIndex(where: { $0.id == id }) else { return }
         library.presets[i].colour = colour
         library.presets[i].dimming = Int(dimming)
     }
@@ -2588,7 +2733,10 @@ final class Model {
     var deviceInfoEntries: [DeviceInfoEntry] {
         BulbAPI.deviceInfo.erroredLast(infoErrors).compactMap { m in
             // One still being read again goes as that, not as the last read's answer.
-            info[m].map { DeviceInfoEntry(method: m, text: $0, error: infoReading.contains(m) ? "No reply yet" : infoErrors[m]) }
+            info[m].map {
+                DeviceInfoEntry(method: m, text: $0,
+                                error: infoReading.contains(m) ? "No reply yet" : infoErrors[m])
+            }
         }
     }
 
@@ -2616,8 +2764,11 @@ final class Model {
 
     /// Just found not answering, and still the same bulb (another one is worth waiting for).
     var recentlyNotAnswering: Bool {
-        guard let since = notAnsweringSince, Date.now.timeIntervalSince(since) < BulbTiming.notAnsweringHold,
-              notAnsweringAddress == UserDefaults.standard.string(forKey: Self.addressKey) else { return false }
+        guard let since = notAnsweringSince,
+              Date.now.timeIntervalSince(since) < BulbTiming.notAnsweringHold,
+              notAnsweringAddress == UserDefaults.standard.string(forKey: Self.addressKey) else {
+            return false
+        }
         return true
     }
 
@@ -2625,9 +2776,12 @@ final class Model {
     /// If the state is being read again (see `ensureLive`), waits for that too, so what's sent and
     /// reported starts from the bulb's real state. Just found not answering: false at once.
     /// `fresh`: read afresh even if the bulb was just heard from (judging by what's playing).
-    func waitUntilControllable(timeout: Double = BulbTiming.answerTimeout, fresh: Bool = false) async -> Bool {
+    func waitUntilControllable(timeout: Double = BulbTiming.answerTimeout,
+                               fresh: Bool = false) async -> Bool {
         // No bulb chosen: nothing to wait for (and nothing to remember as not answering).
-        guard !(UserDefaults.standard.string(forKey: Self.addressKey) ?? "").isEmpty else { return false }
+        guard !(UserDefaults.standard.string(forKey: Self.addressKey) ?? "").isEmpty else {
+            return false
+        }
         // Just found not answering (even if it still shows as connected, a read-back just went
         // unanswered, say): at once. An answer from the bulb clears it (handleReply).
         if recentlyNotAnswering {
@@ -2648,9 +2802,13 @@ final class Model {
         }
         let end = Date().addingTimeInterval(timeout)
         // Each wait stops if the caller is cancelled (Task.sleep then throws at once).
-        while !canControl && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+        while !canControl && !Task.isCancelled && Date() < end {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         if reading {
-            while pilotReads == reads && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+            while pilotReads == reads && !Task.isCancelled && Date() < end {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
         // Ready only with the state read afresh if it was being read: a change mustn't go by a
         // state from before (a toggle the wrong way).
@@ -2659,7 +2817,8 @@ final class Model {
         // seconds or more with it not answering (a watch tap's is what's left of its time): the
         // hold starts. Not for a wait of a moment at the end of a change's time while the bulb's
         // being tried again, or a bulb that's answering but refusing.
-        if !ready, !Task.isCancelled, link == .unreachable, !wasUnreachable || Date.now.timeIntervalSince(started) >= 2 { markNotAnswering() }
+        if !ready, !Task.isCancelled, link == .unreachable,
+           !wasUnreachable || Date.now.timeIntervalSince(started) >= 2 { markNotAnswering() }
         return ready
     }
 
@@ -2676,7 +2835,9 @@ final class Model {
     /// Waits until the last change has been read back (or `timeout`).
     func waitUntilSettled(timeout: Double = BulbTiming.answerTimeout) async {
         let end = Date().addingTimeInterval(timeout)
-        while pending && !Task.isCancelled && Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
+        while pending && !Task.isCancelled && Date() < end {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// A scene speed changed while the bulb was off, still to go when it's switched on.
@@ -2693,26 +2854,31 @@ final class Model {
             // Not before the change is answered, nor before a scene's speed has gone and been: all
             // within the change's time.
             let end = changeEnd
-            while retried, !Task.isCancelled, pending, !pilotAnswered || delayedSpeed != nil || speedAwaited, Date() < end {
+            while retried, !Task.isCancelled, pending,
+                  !pilotAnswered || delayedSpeed != nil || speedAwaited, Date() < end {
                 try? await Task.sleep(for: .milliseconds(100))
                 // A reply came just after the speed went (taken for a late one to the scene's
                 // tries): any reply stops the speed's tries, so no other is coming. Read back
                 // after a moment, not at the end of the change's time.
-                if speedAwaited, let early = speedEarlyReply, Date.now.timeIntervalSince(early) > 1 { speedAwaited = false }
+                if speedAwaited, let early = speedEarlyReply,
+                   Date.now.timeIntervalSince(early) > 1 { speedAwaited = false }
             }
             if retried, !pilotAnswered {
                 // Never answered: its retries' giving up says so (and puts a switch back). A
                 // moment for that (they started just after, and each wait runs a little over),
                 // then settled here if they stopped without a word (cut off by its time, say).
                 let grace = Date().addingTimeInterval(1)
-                while !Task.isCancelled, pending, !pilotAnswered, Date() < grace { try? await Task.sleep(for: .milliseconds(100)) }
+                while !Task.isCancelled, pending, !pilotAnswered, Date() < grace {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
                 guard !Task.isCancelled, pending else { return }
                 if !pilotAnswered { return abandonUnanswered() }
             }
             if let sent = speedSentAt, Date.now.timeIntervalSince(sent) < 0.3 {
                 try? await Task.sleep(for: .seconds(0.3 - Date.now.timeIntervalSince(sent)))
             }
-            guard !Task.isCancelled, pending else { return } // settled meanwhile (refused, or no answer)
+            // settled meanwhile (refused, or no answer)
+            guard !Task.isCancelled, pending else { return }
             // Not retried (a slider): read back whether or not its answer came, so it's settled.
             bulb.cancelRetries("setPilot") // none of the change's own lands after it's read back
             verifyingSeq = sendSeq
@@ -2729,10 +2895,12 @@ final class Model {
     /// not answered is put back.
     private func unansweredRead() {
         if pending || verifyingSeq != nil {
-            sceneTracker.notAnswered(ticket: ticket) // not read back: its answer may not have been its own
+            // not read back: its answer may not have been its own
+            sceneTracker.notAnswered(ticket: ticket)
             settle(ticket, unanswered)
         }
-        // A switch not answered (or one whose time ran out, read to see): as far as known, not made.
+        // A switch not answered (or one whose time ran out, read to see): as far
+        // as known, not made.
         if pilotSwitches, !pilotAnswered {
             isOn = powerBefore
             lastState = powerBefore
@@ -2758,7 +2926,8 @@ final class Model {
     /// time, or by a fresh connection): settled as not answered, as its retries giving up would.
     /// `unknown`: its tries were cut short (a fresh connection), not given up on: not known, so
     /// not taken for the bulb not answering, and the read that follows shows the light.
-    private func abandonUnanswered(_ message: String = "The bulb didn't answer.", unknown: Bool = false) {
+    private func abandonUnanswered(_ message: String = "The bulb didn't answer.",
+                                   unknown: Bool = false) {
         guard pending, !pilotAnswered else { return }
         sceneTracker.notAnswered(ticket: ticket)
         bulb.cancelRetries("setPilot")
@@ -2879,7 +3048,8 @@ final class Model {
     private func handleReply(_ reply: [String: Any]) {
         if wrongBulb {
             // Only the chosen bulb, back at the address, by its MAC.
-            guard let m = (reply["result"] as? [String: Any])?["mac"] as? String, m.lowercased() == savedMAC else { return }
+            guard let m = (reply["result"] as? [String: Any])?["mac"] as? String,
+                  m.lowercased() == savedMAC else { return }
             wrongBulb = false
         }
         lastHeard = .now
@@ -2927,7 +3097,9 @@ final class Model {
                 lastState = powerBefore
             }
             let code = err["code"] as? Int
-            var text = code == -32601 ? "not supported by this firmware" : "\(err["message"] ?? err)"
+            var text = code == -32601
+                           ? "not supported by this firmware"
+                           : "\(err["message"] ?? err)"
             if code == -32605 {
                 text += signing
                     ? " (check the bulb's signing key, and that this device's clock is right)"
@@ -2939,7 +3111,8 @@ final class Model {
                 // Device info shows the error as the bulb sent it (code and message), flagged; a
                 // failed read isn't worth the status line.
                 info[method] = JSONText.pretty(["error": err])
-                infoErrors[method] = err["message"] as? String ?? (err["code"] as? Int).map { "Error \($0)" } ?? "Error"
+                infoErrors[method] = err["message"] as? String
+                    ?? (err["code"] as? Int).map { "Error \($0)" } ?? "Error"
                 infoReading.remove(method)
                 // Except getPilot, which the controls wait for, and a signing refusal, which every
                 // request will get: those need saying.
@@ -2961,7 +3134,8 @@ final class Model {
             return
         }
         let anyResult = reply["result"]
-        if let r = anyResult as? [String: Any], let replyMAC = r["mac"] as? String, !isChosenBulb(replyMAC) { return }
+        if let r = anyResult as? [String: Any], let replyMAC = r["mac"] as? String,
+           !isChosenBulb(replyMAC) { return }
         notAnsweringSince = nil // the chosen bulb's answering
         // Device info: every read's reply, as it came.
         if BulbAPI.deviceInfo.contains(method), let anyResult {
@@ -3009,7 +3183,8 @@ final class Model {
                 pending = false
                 // The read-back says how the power is: a switch's lost replies mustn't undo it.
                 if result["state"] != nil { pilotSwitches = false }
-                // What the controls showed, to tell a change made elsewhere while pushes weren't taken.
+                // What the controls showed, to tell a change made elsewhere
+                // while pushes weren't taken.
                 let before = unsent.isEmpty && !sendScheduled ? trackedControls : nil
                 applyPilot(result)
                 verify(result, before: before) // (its echo from now: SceneTracker.readBack)
@@ -3036,28 +3211,35 @@ final class Model {
             if let m = result["moduleName"] as? String { module = m }
             if let f = result["fwVersion"] as? String { firmware = f }
         case "setPilot":
-            if ticket == rawTicket, results[ticket] == nil { settle(ticket, .done) } // a raw one's: answered
+            // a raw one's: answered
+            if ticket == rawTicket, results[ticket] == nil { settle(ticket, .done) }
             // The app's own custom scene taken (this change's first answer is its): known to play.
             // If that answer may be a late one to an earlier setPilot, the next is taken for its
             // own instead (not its speed's, which doesn't say the scene went).
-            sceneTracker.pilotAnswered(ticket: ticket, success: result["success"] as? Bool != false, first: !pilotAnswered,
-                                       forSpeed: pilotAnswered && speedAwaited, chosen: customSceneId, at: .now)
+            sceneTracker.pilotAnswered(ticket: ticket, success: result["success"] as? Bool != false,
+                                       first: !pilotAnswered,
+                                       forSpeed: pilotAnswered && speedAwaited,
+                                       chosen: customSceneId, at: .now)
             pilotSwitches = false // answered
             // The scene's was before: this is its speed's. Not if the scene went more than once and
             // this comes straight after the speed went: a late answer to one of the scene's tries.
             if pilotAnswered, speedAwaited, let sent = speedSentAt {
-                if !sceneRetried || Date.now.timeIntervalSince(sent) > 0.03 { speedAwaited = false } else { speedEarlyReply = .now }
+                if !sceneRetried || Date.now.timeIntervalSince(sent) > 0.03 {
+                    speedAwaited = false
+                } else { speedEarlyReply = .now }
             }
             pilotAnswered = true
             status = noteForThis ?? "setPilot ok" // as before; a read-back that follows says more
         case "setState":
-            status = ticket == rawStateTicket ? "setState ok" : isOn == false ? "Switched off" : "Switched on"
+            status = ticket == rawStateTicket ? "setState ok"
+                : isOn == false ? "Switched off" : "Switched on"
             if ticket == stateTicket { settle(ticket, .done) } // nothing to read back for setState
         case "registration":
             if result["success"] as? Bool == true, push.isRunning, !live {
                 live = true
                 if !pushSeen {
-                    liveStatus = "Registered for live updates; the bulb sends one when its state changes"
+                    liveStatus =
+                        "Registered for live updates; the bulb sends one when its state changes"
                 }
             }
         default:
@@ -3077,7 +3259,8 @@ final class Model {
         liveStatus = "Live updates on — last push \(time)"
         live = true
         pushSeen = true
-        // While a change is unconfirmed, pushes may describe the old state; the read-back settles it.
+        // While a change is unconfirmed, pushes may describe the old state;
+        // the read-back settles it.
         if !pending {
             // Every push, whichever part it's about: another part's change may be another device's.
             sceneTracker.push(params, controls: trackedControls, at: .now)
@@ -3092,7 +3275,8 @@ final class Model {
         // Pushes come from anyone on the network: a number no bulb sends is dropped, as Int() of
         // a huge one would crash.
         func num(_ k: String) -> Double? {
-            guard let v = (p[k] as? NSNumber)?.doubleValue, v.isFinite, abs(v) < 100_000 else { return nil }
+            guard let v = (p[k] as? NSNumber)?.doubleValue, v.isFinite,
+                  abs(v) < 100_000 else { return nil }
             return v
         }
         if let m = p["mac"] as? String { mac = m }
@@ -3131,7 +3315,8 @@ final class Model {
         if let v = result["fadeIn"] as? NSNumber { fadeIn = v.intValue }
         if let v = result["fadeOut"] as? NSNumber { fadeOut = v.intValue }
         // Kept only in a range a bulb gives (bulbDefault multiplies them).
-        if let v = result["cctRange"] as? [NSNumber], v.allSatisfy({ (0...100_000).contains($0.doubleValue) }) {
+        if let v = result["cctRange"] as? [NSNumber],
+           v.allSatisfy({ (0...100_000).contains($0.doubleValue) }) {
             cctRange = v.map(\.intValue)
         }
         if let v = result["renderFactor"] as? [NSNumber] { renderFactor = v.map(\.intValue) }
@@ -3141,7 +3326,8 @@ final class Model {
         }
         // pywizlight: extRange (older firmware), else cctRange [min, …, max]
         if let range = (result["extRange"] ?? result["cctRange"]) as? [NSNumber],
-           let lo = range.first?.doubleValue, let hi = range.last?.doubleValue, lo < hi, lo > 0, hi < 100_000 {
+           let lo = range.first?.doubleValue, let hi = range.last?.doubleValue, lo < hi, lo > 0,
+           hi < 100_000 {
             tempRange = lo...hi
         }
     }

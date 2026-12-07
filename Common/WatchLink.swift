@@ -84,7 +84,8 @@ struct LightSnapshot: Codable, Equatable, Sendable {
     func isStale(at date: Date) -> Bool { staleAt.map { date >= $0 } ?? false }
 
     var values: LightValues {
-        LightValues(mode: mode, r: r, g: g, b: b, c: c, w: w, temp: temp, customKelvin: customKelvin,
+        LightValues(mode: mode, r: r, g: g, b: b, c: c, w: w, temp: temp,
+                    customKelvin: customKelvin,
                     sceneId: sceneId, speed: speed, dimming: dimming)
     }
 }
@@ -110,9 +111,11 @@ extension LightValues {
     // it's judged as one that may flash.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func kept(_ key: CodingKeys, _ range: ClosedRange<Int>, otherwise: Double) throws -> Double {
+        func kept(_ key: CodingKeys, _ range: ClosedRange<Int>,
+                  otherwise: Double) throws -> Double {
             let v = try c.decode(Double.self, forKey: key)
-            return v.isFinite ? min(max(v, Double(range.lowerBound)), Double(range.upperBound)) : otherwise
+            return v.isFinite ? min(max(v, Double(range.lowerBound)),
+                                    Double(range.upperBound)) : otherwise
         }
         mode = try c.decode(Mode.self, forKey: .mode)
         r = try kept(.r, ItemLimits.channel, otherwise: 0)

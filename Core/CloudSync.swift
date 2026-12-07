@@ -69,13 +69,17 @@ final class CloudSync {
                 store.set(local, forKey: Self.prefix + key)
             }
         }
-        if !changed.isEmpty { NotificationCenter.default.post(name: Self.settingsChanged, object: changed) }
+        if !changed.isEmpty {
+            NotificationCenter.default.post(name: Self.settingsChanged, object: changed)
+        }
 
-        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: .main) { _ in
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                               object: defaults, queue: .main) { _ in
             MainActor.assumeIsolated { CloudSync.shared.sendLocalChanges() }
         }
         NotificationCenter.default.addObserver(
-            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store,
+            queue: .main
         ) { note in
             let keys = note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] ?? []
             let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
@@ -103,7 +107,8 @@ final class CloudSync {
         let defaults = UserDefaults.standard
         let store = NSUbiquitousKeyValueStore.default
         for key in Self.settingKeys {
-            guard let value = defaults.object(forKey: key) as? NSObject, !value.isEqual(known[key]) else { continue }
+            guard let value = defaults.object(forKey: key) as? NSObject,
+                  !value.isEqual(known[key]) else { continue }
             known[key] = value
             store.set(value, forKey: Self.prefix + key)
         }
@@ -116,9 +121,11 @@ final class CloudSync {
     /// settings, what's here then goes up only once it changes here.
     private func mergeUsage(_ remote: Any?, upload: Bool) {
         let defaults = UserDefaults.standard
-        let theirs = (remote as? Data).flatMap { try? JSONDecoder().decode([PresetUsage.Use].self, from: $0) } ?? []
+        let theirs = (remote as? Data)
+            .flatMap { try? JSONDecoder().decode([PresetUsage.Use].self, from: $0) } ?? []
         if PresetUsage.merge(theirs, into: defaults) {
-            NotificationCenter.default.post(name: PresetUsage.recorded, object: nil) // quick actions, the watch
+            // quick actions, the watch
+            NotificationCenter.default.post(name: PresetUsage.recorded, object: nil)
         }
         guard let mine = defaults.data(forKey: PresetUsage.key) as NSData? else { return }
         known[PresetUsage.key] = mine // the merge's own write isn't sent again
@@ -151,7 +158,9 @@ final class CloudSync {
                 changed.append(key)
             }
         }
-        if !changed.isEmpty { NotificationCenter.default.post(name: Self.settingsChanged, object: changed) }
+        if !changed.isEmpty {
+            NotificationCenter.default.post(name: Self.settingsChanged, object: changed)
+        }
     }
     #endif
 }
@@ -168,7 +177,8 @@ struct CloudSyncSection: View {
                 let progress = CloudLibrary.shared.progress
                 LabeledContent("iCloud sync", value: progress.status)
                 if let last = progress.lastSync {
-                    LabeledContent("Last synced", value: last.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Last synced",
+                                   value: last.formatted(date: .abbreviated, time: .shortened))
                 }
                 HouseholdRows()
                 Button(syncing ? "Syncing…" : "Sync Now") {

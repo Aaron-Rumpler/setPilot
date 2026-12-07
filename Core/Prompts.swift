@@ -20,7 +20,8 @@ struct NamePrompt: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
             if let message {
-                Text(message).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             TextField(placeholder, text: $name)
                 .textFieldStyle(.roundedBorder)
@@ -55,7 +56,8 @@ struct ConfirmPrompt: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
             if let message {
-                Text(message).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()

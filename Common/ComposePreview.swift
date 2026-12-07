@@ -14,7 +14,8 @@ extension LightChange {
                  channels: (UUID, Int) -> String?) -> String {
         var parts: [String] = []
         switch colour {
-        case let .rgbcw(r, g, b, c, w)?: parts.append("\"r\":\(r),\"g\":\(g),\"b\":\(b),\"c\":\(c),\"w\":\(w)")
+        case let .rgbcw(r, g, b, c, w)?:
+            parts.append("\"r\":\(r),\"g\":\(g),\"b\":\(b),\"c\":\(c),\"w\":\(w)")
         case let .temp(k)?: parts.append("\"temp\":\(k)")
         case let .scene(id, _)?: parts.append("\"sceneId\":\(id)")
         case let .custom(_, own)?:
@@ -28,7 +29,9 @@ extension LightChange {
         // As Model.send: a fade goes with a change or with switching (on or off), never alone.
         if let f = fade, !parts.isEmpty || power != nil { parts.append("\"trans\":\(f)") }
         if power == true { parts.append("\"state\":true") }
-        if power == false || (power == nil && isOn == false && !parts.isEmpty) { parts.append("\"state\":false") }
+        if power == false || (power == nil && isOn == false && !parts.isEmpty) {
+            parts.append("\"state\":false")
+        }
         if parts.isEmpty { return "Nothing to send" }
         func pilot(_ params: [String]) -> String {
             "setPilot {" + (params + (devices.map { ["\"devices\":\($0)"] } ?? [])).joined(separator: ",") + "}"
@@ -53,7 +56,8 @@ extension LightChange {
         return false
     }
 
-    static let allZeroNote = "The bulb refuses all five channels at 0: raise at least one to send this."
+    static let allZeroNote =
+        "The bulb refuses all five channels at 0: raise at least one to send this."
 
     /// `sceneSpeed` as for `preview`: non-nil while Advanced Light Options is on.
     func note(isOn: Bool?, sceneSpeed: Int? = nil) -> String? {

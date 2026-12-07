@@ -23,17 +23,21 @@ final class SceneTrackingTests: XCTestCase {
 
     /// This device's change `ticket` going out at `time` (its tries end a reply window later),
     /// with `scene` if it's one of its custom scenes: as Model's startChange and transmit do.
-    private func sendOwn(_ scene: CustomScene?, ticket: Int, at time: Double, previousAnswered: Bool = true,
+    private func sendOwn(_ scene: CustomScene?, ticket: Int, at time: Double,
+                         previousAnswered: Bool = true,
                          previousTries: Int = 1, fade: Int? = nil) {
         let end = at(time).addingTimeInterval(BulbTiming.replyWindow)
-        tracker.changeStarted(previousAnswered: previousAnswered, previousTries: previousTries, end: end, at: at(time))
+        tracker.changeStarted(previousAnswered: previousAnswered, previousTries: previousTries,
+                              end: end, at: at(time))
         tracker.pilotSent(ticket: ticket, scene: scene, fade: fade, end: end)
         tracker.pilotWentOut(at: at(time))
     }
 
     /// A setPilot answered ok while `ticket` is the latest change.
-    private func answer(_ ticket: Int, at time: Double, first: Bool = true, forSpeed: Bool = false, chosen: CustomScene?) {
-        tracker.pilotAnswered(ticket: ticket, first: first, forSpeed: forSpeed, chosen: chosen?.id, at: at(time))
+    private func answer(_ ticket: Int, at time: Double, first: Bool = true, forSpeed: Bool = false,
+                        chosen: CustomScene?) {
+        tracker.pilotAnswered(ticket: ticket, first: first, forSpeed: forSpeed, chosen: chosen?.id,
+                              at: at(time))
     }
 
     /// `scene` sent as change `ticket`, answered and read back as sent.
@@ -44,14 +48,17 @@ final class SceneTrackingTests: XCTestCase {
     }
 
     /// The controls on the inline custom scene (or `scene`), with live updates arriving.
-    private func shown(scene: Int? = Scenes.inlineCustom, speed: Int = 100, dimming: Int = 100, busy: Bool = false,
+    private func shown(scene: Int? = Scenes.inlineCustom, speed: Int = 100, dimming: Int = 100,
+                       busy: Bool = false,
                        pushesUnseen: Bool = false) -> SceneTracker.Controls {
-        SceneTracker.Controls(busy: busy, pushesUnseen: pushesUnseen, sceneId: scene, speed: speed, speedOwed: false,
+        SceneTracker.Controls(busy: busy, pushesUnseen: pushesUnseen, sceneId: scene, speed: speed,
+                              speedOwed: false,
                               dimming: dimming, isOn: true)
     }
 
     /// A getPilot result or syncPilot push's params.
-    private func pilot(scene: Int = Scenes.inlineCustom, speed: Int = 100, dimming: Int = 100) -> [String: Any] {
+    private func pilot(scene: Int = Scenes.inlineCustom, speed: Int = 100,
+                       dimming: Int = 100) -> [String: Any] {
         ["sceneId": scene, "speed": speed, "dimming": dimming, "state": true]
     }
 
@@ -195,7 +202,8 @@ final class SceneTrackingTests: XCTestCase {
         confirm(edge, ticket: 1, at: 0)
         sendOwn(nil, ticket: 2, at: 10)
         answer(2, at: 10.1, chosen: edge)
-        tracker.readBack(ticket: 2, asSent: true, read: pilot(speed: 150, dimming: 40), before: shown(dimming: 40),
+        tracker.readBack(ticket: 2, asSent: true, read: pilot(speed: 150, dimming: 40),
+                         before: shown(dimming: 40),
                          sent: ["dimming"], at: at(10.5))
         XCTAssertNil(tracker.known)
     }
@@ -204,7 +212,8 @@ final class SceneTrackingTests: XCTestCase {
         confirm(edge, ticket: 1, at: 0)
         sendOwn(nil, ticket: 2, at: 10)
         answer(2, at: 10.1, chosen: edge)
-        tracker.readBack(ticket: 2, asSent: true, read: pilot(dimming: 40), before: shown(dimming: 40),
+        tracker.readBack(ticket: 2, asSent: true, read: pilot(dimming: 40),
+                         before: shown(dimming: 40),
                          sent: ["dimming"], at: at(10.5))
         XCTAssertEqual(tracker.known, edge)
     }
@@ -214,7 +223,8 @@ final class SceneTrackingTests: XCTestCase {
         confirm(slow, ticket: 1, at: 0)
         sendOwn(edge, ticket: 2, at: 10)
         answer(2, at: 10.1, chosen: edge)
-        tracker.readBack(ticket: 2, asSent: true, read: pilot(speed: 100), before: shown(speed: 150),
+        tracker.readBack(ticket: 2, asSent: true, read: pilot(speed: 100),
+                         before: shown(speed: 150),
                          sent: ["sceneId"], at: at(10.5))
         XCTAssertEqual(tracker.known, edge)
     }
@@ -394,16 +404,19 @@ final class SceneTrackingTests: XCTestCase {
         edited.steps = edge.steps
         tracker.customSceneChosen(edited.id) // the same scene
         XCTAssertEqual(tracker.known, slow)
-        XCTAssertEqual(tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom).speed, 200)
+        XCTAssertEqual(tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom).speed,
+                       200)
         // Started again as edited: judged by that, and not known until it's answered.
-        let (speed, held) = tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom, starting: edited, withScene: true)
+        let (speed, held) = tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom,
+                                                 starting: edited, withScene: true)
         XCTAssertEqual(speed, 150)
         XCTAssertEqual(held, SceneTracker.Hold.flashes(edited))
         sendOwn(edited, ticket: 2, at: 10)
         XCTAssertNil(tracker.known)
         answer(2, at: 10.1, chosen: edited)
         XCTAssertEqual(tracker.known, edited)
-        XCTAssertEqual(tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom).speed, 150)
+        XCTAssertEqual(tracker.allowedSpeed(200, current: 100, sceneId: Scenes.inlineCustom).speed,
+                       150)
     }
 
     func testKnownSceneHeldBelowFlashing() {
@@ -416,7 +429,8 @@ final class SceneTrackingTests: XCTestCase {
 
     func testStoredAndUnknownScenesOnlyEqualOrSlower() {
         let stored = 256
-        let cases: [(Int, SceneTracker.Hold)] = [(stored, .storedScene), (Scenes.inlineCustom, .unknownScene)]
+        let cases: [(Int, SceneTracker.Hold)] = [(stored, .storedScene),
+                                                 (Scenes.inlineCustom, .unknownScene)]
         for (sceneId, hold) in cases {
             let faster = tracker.allowedSpeed(150, current: 100, sceneId: sceneId)
             XCTAssertEqual(faster.speed, 100)
@@ -427,7 +441,8 @@ final class SceneTrackingTests: XCTestCase {
             XCTAssertNil(tracker.allowedSpeed(60, current: 100, sceneId: sceneId).held)
         }
         // Started with the speed (asked about where it's started): as asked.
-        XCTAssertEqual(tracker.allowedSpeed(150, current: 100, sceneId: stored, withScene: true).speed, 150)
+        XCTAssertEqual(tracker.allowedSpeed(150, current: 100, sceneId: stored, withScene: true)
+                           .speed, 150)
         // A built-in scene plays as its firmware has it.
         XCTAssertEqual(tracker.allowedSpeed(200, current: 100, sceneId: 4).speed, 200)
     }

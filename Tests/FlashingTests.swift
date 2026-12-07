@@ -31,7 +31,8 @@ final class FlashingTests: XCTestCase {
         XCTAssertFalse(Flashing.flashes(scene(hold: 200, fade: 134)))
         // Speeds outside 10–200 are judged as the nearest end.
         XCTAssertEqual(Flashing.flashes(edge, speed: 1000), Flashing.flashes(edge, speed: 200))
-        XCTAssertEqual(Flashing.flashes(scene(hold: 30, fade: 0), speed: -5), Flashing.flashes(scene(hold: 30, fade: 0), speed: 10))
+        XCTAssertEqual(Flashing.flashes(scene(hold: 30, fade: 0), speed: -5),
+                       Flashing.flashes(scene(hold: 30, fade: 0), speed: 10))
     }
 
     func testStepsThatDontChangeTheLightDontFlash() {
@@ -40,13 +41,18 @@ final class FlashingTests: XCTestCase {
             CustomScene.Step(r: 255, hold: 50, fade: 0),
         ])
         XCTAssertFalse(Flashing.flashes(same, speed: 200))
-        XCTAssertFalse(Flashing.flashes(CustomScene(name: "One", steps: [CustomScene.Step(hold: 10, fade: 0)]), speed: 200))
+        XCTAssertFalse(Flashing.flashes(CustomScene(name: "One",
+                                                    steps: [CustomScene.Step(hold: 10, fade: 0)]),
+                                        speed: 200))
     }
 
     func testOnlyTheStepsSentAreJudged() {
         // Twelve of the same calm step, then one that would flash: the 13th is never sent.
-        let calm = Array(repeating: CustomScene.Step(r: 255, hold: 2000, fade: 2000), count: CustomScene.maxSteps)
-        var long = CustomScene(name: "Long", steps: calm + [CustomScene.Step(r: 0, b: 255, hold: 100, fade: 100)], startStep: 12)
+        let calm = Array(repeating: CustomScene.Step(r: 255, hold: 2000, fade: 2000),
+                         count: CustomScene.maxSteps)
+        var long = CustomScene(name: "Long",
+                               steps: calm + [CustomScene.Step(r: 0, b: 255, hold: 100, fade: 100)],
+                               startStep: 12)
         XCTAssertEqual((long.elm["steps"] as? [[Int]])?.count, CustomScene.maxSteps)
         XCTAssertFalse(Flashing.flashes(long, speed: 200))
         // One among the 12 that differs and is quick still flashes.
@@ -77,17 +83,22 @@ final class FlashingTests: XCTestCase {
         XCTAssertTrue(Flashing.flashes(elm: try parsed(edge.elm), speed: 151))
         // The jitter byte: bits 2–4 the hold's (index 4: 100 %), 5–7 the fade's (index 5: 100 %).
         let both = 5 << 5 | 4 << 2
-        let jittered = try parsed(["modifier": 1, "steps": [step(red: true, hold: 1000, fade: 1000, jitter: both),
-                                                             step(red: false, hold: 1000, fade: 1000, jitter: both)]])
+        let jittered = try parsed([
+            "modifier": 1,
+            "steps": [step(red: true, hold: 1000, fade: 1000, jitter: both),
+                      step(red: false, hold: 1000, fade: 1000, jitter: both)]])
         XCTAssertTrue(Flashing.flashes(elm: jittered))
-        let plain = try parsed(["modifier": 1, "steps": [step(red: true, hold: 1000, fade: 1000), step(red: false, hold: 1000, fade: 1000)]])
+        let plain = try parsed(["modifier": 1, "steps": [step(red: true, hold: 1000, fade: 1000),
+                                                         step(red: false, hold: 1000, fade: 1000)]])
         XCTAssertFalse(Flashing.flashes(elm: plain))
         // A hold index the firmware's table doesn't have (7) is taken at its widest: 0 ms.
-        let unknown = try parsed(["steps": [step(red: true, hold: 1000, fade: 200, jitter: 7 << 2),
-                                            step(red: false, hold: 1000, fade: 200, jitter: 7 << 2)]])
+        let unknown = try parsed([
+            "steps": [step(red: true, hold: 1000, fade: 200, jitter: 7 << 2),
+                      step(red: false, hold: 1000, fade: 200, jitter: 7 << 2)]])
         XCTAssertTrue(Flashing.flashes(elm: unknown))
         // The Quick timing replaces every step's own: 900 ms, which doesn't flash even at 200.
-        let quick = try parsed(["modifier": 5, "steps": [step(red: true, hold: 10, fade: 10), step(red: false, hold: 10, fade: 10)]])
+        let quick = try parsed(["modifier": 5, "steps": [step(red: true, hold: 10, fade: 10),
+                                                         step(red: false, hold: 10, fade: 10)]])
         XCTAssertFalse(Flashing.flashes(elm: quick, speed: 200))
     }
 
@@ -96,7 +107,8 @@ final class FlashingTests: XCTestCase {
         XCTAssertTrue(Flashing.flashes(elm: try parsed(["steps": "red"])))
         // A step of fewer than its 10 numbers.
         let short = Array(step(red: true, hold: 5000, fade: 5000).prefix(9))
-        XCTAssertTrue(Flashing.flashes(elm: try parsed(["steps": [short, step(red: false, hold: 5000, fade: 5000)]])))
+        XCTAssertTrue(Flashing.flashes(elm: try parsed(
+            ["steps": [short, step(red: false, hold: 5000, fade: 5000)]])))
     }
 
     func testJudgedSpeed() {
@@ -117,24 +129,31 @@ final class FlashingTests: XCTestCase {
 final class StatusLineTests: XCTestCase {
     func testSentencesJoined() {
         let line = BulbReasons.statusLine(BulbReasons.notAnswering)
-        XCTAssertTrue(line.hasPrefix("The bulb isn't answering: check it's powered and on the same network as your "), line)
+        XCTAssertTrue(line.hasPrefix(
+            "The bulb isn't answering: check it's powered and on the same network as your "), line)
         XCTAssertFalse(line.contains("."), line)
-        for reason in [BulbReasons.playingFlashes("Edge"), BulbReasons.unknownSceneSpeed(), BulbReasons.unknownSceneSpeed(liveOff: true),
-                       BulbReasons.flashes("Edge"), BulbReasons.storedSpeed("Custom Mode 1"), BulbReasons.presetPartGone] {
+        for reason in [BulbReasons.playingFlashes("Edge"), BulbReasons.unknownSceneSpeed(),
+                       BulbReasons.unknownSceneSpeed(liveOff: true),
+                       BulbReasons.flashes("Edge"), BulbReasons.storedSpeed("Custom Mode 1"),
+                       BulbReasons.presetPartGone] {
             XCTAssertFalse(BulbReasons.statusLine(reason).contains("."), reason)
         }
-        XCTAssertTrue(BulbReasons.statusLine(BulbReasons.playingFlashes("Edge")).contains("from here: to play it faster, start it again"))
+        XCTAssertTrue(BulbReasons.statusLine(BulbReasons.playingFlashes("Edge"))
+                          .contains("from here: to play it faster, start it again"))
         // The reasons themselves are still sentences, for scripts and alerts.
         XCTAssertTrue(BulbReasons.notAnswering.hasPrefix("The bulb isn't answering. Check"))
     }
 
     func testJoining() {
-        XCTAssertEqual(BulbReasons.statusLine("That preset no longer exists."), "That preset no longer exists")
+        XCTAssertEqual(BulbReasons.statusLine("That preset no longer exists."),
+                       "That preset no longer exists")
         XCTAssertEqual(BulbReasons.statusLine("No final stop"), "No final stop")
         // After a colon, a semicolon.
-        XCTAssertEqual(BulbReasons.statusLine("Can't send: it's gone. Try again."), "Can't send: it's gone; try again")
+        XCTAssertEqual(BulbReasons.statusLine("Can't send: it's gone. Try again."),
+                       "Can't send: it's gone; try again")
         // A word that isn't just capitalised stays as it is.
-        XCTAssertEqual(BulbReasons.statusLine("It refused. WiZ says so."), "It refused: WiZ says so")
+        XCTAssertEqual(BulbReasons.statusLine("It refused. WiZ says so."),
+                       "It refused: WiZ says so")
         XCTAssertEqual(BulbReasons.statusLine("It went. “Edge” plays."), "It went: “Edge” plays")
         // Not a sentence's end: a number's point, or an ellipsis's last stop.
         XCTAssertEqual(BulbReasons.statusLine("Hold 1.5 s. Then fade."), "Hold 1.5 s: then fade")
@@ -146,16 +165,20 @@ final class StatusLineTests: XCTestCase {
         // A ". " in a name isn't a sentence's end.
         let flashes = BulbReasons.flashes("Dr. Who")
         XCTAssertEqual(BulbReasons.statusLine(flashes), String(flashes.dropLast()))
-        XCTAssertEqual(BulbReasons.statusLine("No preset called “Mr. Blue”."), "No preset called “Mr. Blue”")
+        XCTAssertEqual(BulbReasons.statusLine("No preset called “Mr. Blue”."),
+                       "No preset called “Mr. Blue”")
         XCTAssertEqual(BulbReasons.statusLine("“Mr. Smith” hasn't been found on the network yet."),
                        "“Mr. Smith” hasn't been found on the network yet")
         let playing = BulbReasons.statusLine(BulbReasons.playingFlashes("St. Patrick's"))
         XCTAssertTrue(playing.hasPrefix("Any faster and “St. Patrick's” flashes quickly, so it isn't made faster from here: to play it faster"), playing)
         // A colon in a name doesn't make the first join a semicolon.
-        XCTAssertEqual(BulbReasons.statusLine("“Mode: 2” is gone. Try again."), "“Mode: 2” is gone: try again")
-        XCTAssertEqual(BulbReasons.statusLine("“Dr. Who: live” is gone. Try again. Or not."), "“Dr. Who: live” is gone: try again; or not")
+        XCTAssertEqual(BulbReasons.statusLine("“Mode: 2” is gone. Try again."),
+                       "“Mode: 2” is gone: try again")
+        XCTAssertEqual(BulbReasons.statusLine("“Dr. Who: live” is gone. Try again. Or not."),
+                       "“Dr. Who: live” is gone: try again; or not")
         // A colon outside the name still does.
-        XCTAssertEqual(BulbReasons.statusLine("Can't send “A. B”: it's gone. Try again."), "Can't send “A. B”: it's gone; try again")
+        XCTAssertEqual(BulbReasons.statusLine("Can't send “A. B”: it's gone. Try again."),
+                       "Can't send “A. B”: it's gone; try again")
     }
 
     func testWatchErrorsAsStatusLines() {
@@ -164,10 +187,13 @@ final class StatusLineTests: XCTestCase {
                        "Couldn't reach your iPhone: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there")
         XCTAssertEqual(BulbReasons.statusLine("Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."),
                        "Couldn't reach your iPhone, so that wasn't sent: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there")
-        XCTAssertEqual(BulbReasons.statusLine("That tap waited too long to be sent, so it wasn't. Tap again."),
+        XCTAssertEqual(
+            BulbReasons.statusLine("That tap waited too long to be sent, so it wasn't. Tap again."),
                        "That tap waited too long to be sent, so it wasn't: tap again")
-        XCTAssertEqual(BulbReasons.statusLine("Couldn't send that; update both apps."), "Couldn't send that; update both apps")
-        XCTAssertEqual(BulbReasons.statusLine("Your iPhone didn't answer (Message reply took too long)."),
+        XCTAssertEqual(BulbReasons.statusLine("Couldn't send that; update both apps."),
+                       "Couldn't send that; update both apps")
+        XCTAssertEqual(
+            BulbReasons.statusLine("Your iPhone didn't answer (Message reply took too long)."),
                        "Your iPhone didn't answer (Message reply took too long)")
     }
 
@@ -180,13 +206,17 @@ final class StatusLineTests: XCTestCase {
         XCTAssertNil(BulbReasons.announcement("Looking for a8:bb:50:12:34:56 on the network…"))
         XCTAssertNil(BulbReasons.announcement("Applying “Movie: dim; low”…"))
         XCTAssertTrue(BulbReasons.progress("Applying “Movie: dim”…"))
-        XCTAssertFalse(BulbReasons.progress("Couldn't find a8:bb:50:12:34:56 on the network; trying again…"))
+        XCTAssertFalse(
+            BulbReasons.progress("Couldn't find a8:bb:50:12:34:56 on the network; trying again…"))
         XCTAssertFalse(BulbReasons.progress("The bulb isn't answering: trying again…"))
         XCTAssertNil(BulbReasons.announcement("setPilot ok"))
         XCTAssertNil(BulbReasons.announcement("Bulb confirmed"))
-        XCTAssertEqual(BulbReasons.announcement("The bulb isn't answering; trying again…"), "The bulb isn't answering; trying again…")
-        XCTAssertEqual(BulbReasons.announcement("The bulb didn't answer the power switch"), "The bulb didn't answer the power switch")
-        XCTAssertEqual(BulbReasons.announcement(BulbReasons.statusLine(BulbReasons.notAnswering)), BulbReasons.statusLine(BulbReasons.notAnswering))
+        XCTAssertEqual(BulbReasons.announcement("The bulb isn't answering; trying again…"),
+                       "The bulb isn't answering; trying again…")
+        XCTAssertEqual(BulbReasons.announcement("The bulb didn't answer the power switch"),
+                       "The bulb didn't answer the power switch")
+        XCTAssertEqual(BulbReasons.announcement(BulbReasons.statusLine(BulbReasons.notAnswering)),
+                       BulbReasons.statusLine(BulbReasons.notAnswering))
     }
 
     func testAnnouncementRepeats() {
@@ -288,8 +318,10 @@ final class StatusLineTests: XCTestCase {
 
     func testWatchSettingsOnTheIPhone() {
         // The watch has no Settings: a refusal worded for it says the iPhone's.
-        XCTAssertTrue(BulbReasons.flashes("Edge", fromWatch: true).contains("in setPilot's Settings on your iPhone)."))
-        XCTAssertTrue(BulbReasons.playingFlashes("Edge", fromWatch: true).contains("in setPilot's Settings on your iPhone)."))
+        XCTAssertTrue(BulbReasons.flashes("Edge", fromWatch: true)
+                          .contains("in setPilot's Settings on your iPhone)."))
+        XCTAssertTrue(BulbReasons.playingFlashes("Edge", fromWatch: true)
+                          .contains("in setPilot's Settings on your iPhone)."))
         XCTAssertTrue(BulbReasons.flashes("Edge").hasSuffix("in setPilot's Settings)."))
     }
 }

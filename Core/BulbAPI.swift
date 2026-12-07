@@ -48,13 +48,16 @@ enum BulbAPI {
         Method(name: "getPilot", kind: .read, summary: "The current light: state, colour or temperature or scene, dimming, speed, effect. On a light of several parts, devices is a part's number (0 the first, not a mask) and reads that part; the reply gives it back as a mask. Without it, the first part (firmware 1.39; untested here).",
                advancedTemplate: #"{"devices": 0}"#),
         Method(name: "getDevInfo", kind: .read, summary: "Device MACs, module and flash."),
-        Method(name: "getSystemConfig", kind: .read, summary: "Identity: MAC, module, firmware, home and room IDs, region."),
+        Method(name: "getSystemConfig", kind: .read,
+               summary: "Identity: MAC, module, firmware, home and room IDs, region."),
         // Configuration
         Method(name: "getModelConfig", kind: .read, summary: "Hardware and colour configuration: CCT range, renderFactor, channel currents, PWM resolution. On a multi-zone light: devTotal (separately addressable parts), headTotal (lights), swHead and numHeads (how they're split into zones), hasGradient (whether it blends colours), lightType. devices (a mask) reads the lowest part's (firmware 1.39; untested here).",
                advancedTemplate: #"{"devices": 1}"#),
         Method(name: "getUserConfig", kind: .read, summary: "User settings: fadeIn and fadeOut, default dimming, power-on behaviour, dim-to-warm points."),
-        Method(name: "getCctTable", kind: .read, summary: "A custom CCT table, if one is set (only the cloud can set one)."),
-        Method(name: "getColorProfile", kind: .read, summary: "A colour profile, if one is set (only the cloud can set one)."),
+        Method(name: "getCctTable", kind: .read,
+               summary: "A custom CCT table, if one is set (only the cloud can set one)."),
+        Method(name: "getColorProfile", kind: .read,
+               summary: "A colour profile, if one is set (only the cloud can set one)."),
         Method(name: "getPowerProfile", kind: .read, summary: "Power-profile configuration."),
         // Status
         Method(name: "getPower", kind: .read, summary: "Power metering."),
@@ -72,7 +75,8 @@ enum BulbAPI {
         Method(name: "getAcc", kind: .read, summary: "Accessory state."),
         // SpaceSense (Wi-Fi motion sensing)
         Method(name: "getWifiBeaconing", kind: .read, summary: "SpaceSense Wi-Fi beaconing state."),
-        Method(name: "getWifiProcessing", kind: .read, summary: "SpaceSense Wi-Fi processing state."),
+        Method(name: "getWifiProcessing", kind: .read,
+               summary: "SpaceSense Wi-Fi processing state."),
         Method(name: "getWifiProcessingData", kind: .read, summary: "SpaceSense data."),
 
         // Actions

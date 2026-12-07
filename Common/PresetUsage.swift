@@ -100,7 +100,8 @@ enum PresetUsage {
         let c = angles.map(cos).reduce(0, +) / Double(angles.count)
         let s = angles.map(sin).reduce(0, +) / Double(angles.count)
         let r = min(max((c * c + s * s).squareRoot(), 1e-9), 1)
-        let sd = (-2 * log(r)).squareRoot() * 1440 / (2 * Double.pi) // circular standard deviation, minutes
+        // circular standard deviation, minutes
+        let sd = (-2 * log(r)).squareRoot() * 1440 / (2 * Double.pi)
         let rule = 1.06 * sd * pow(Double(angles.count), -0.2)
         return min(max(rule, minSpread), maxSpread)
     }
@@ -108,7 +109,9 @@ enum PresetUsage {
     /// The presets used most (recent uses counting more), most first.
     static func mostUsed(_ uses: [Use], now: Date = .now) -> [UUID] {
         var score: [UUID: Double] = [:]
-        for use in uses { if let id = UUID(uuidString: use.key) { score[id, default: 0] += weight(use, now: now) } }
+        for use in uses {
+            if let id = UUID(uuidString: use.key) { score[id, default: 0] += weight(use, now: now) }
+        }
         return score.sorted { $0.value > $1.value }.map(\.key)
     }
 

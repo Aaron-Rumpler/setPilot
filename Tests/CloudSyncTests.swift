@@ -38,7 +38,8 @@ final class CloudSyncTests: XCTestCase {
     private func reencoded<T: Codable>(_ remote: Data, as type: T.Type) throws -> Data {
         let value = try JSONDecoder().decode(T.self, from: remote)
         let element = try XCTUnwrap(JSONSerialization.jsonObject(with: remote) as? [String: Any])
-        var out = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(value)) as? [String: Any])
+        var out = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: encoder.encode(value)) as? [String: Any])
         for (key, extra) in element where out[key] == nil { out[key] = extra }
         return try JSONSerialization.data(withJSONObject: out, options: .sortedKeys)
     }
@@ -46,11 +47,13 @@ final class CloudSyncTests: XCTestCase {
     /// If these differ, CloudLibrary's hash of what it took (another build's bytes) wouldn't match
     /// what it sends, which is why it notes the hash of its own encoding once an item's taken.
     func testNewerBuildsItemEncodesTheSameAgain() throws {
-        let newer = NewerPreset(preset: Preset(name: "Reading / Late", colour: .temp(4200), dimming: 100, favourite: true))
+        let newer = NewerPreset(preset: Preset(name: "Reading / Late", colour: .temp(4200),
+                                               dimming: 100, favourite: true))
         let remote = try encoder.encode(newer)
         // The bytes differ (JSONSerialization writes 0.1 as 0.10000000000000001), so CloudLibrary
         // hashes the canonical form, which is the same for both.
-        XCTAssertEqual(String(decoding: JSONCanon.canonical(try reencoded(remote, as: Preset.self)), as: UTF8.self),
+        XCTAssertEqual(String(decoding: JSONCanon.canonical(try reencoded(remote, as: Preset.self)),
+                              as: UTF8.self),
                        String(decoding: JSONCanon.canonical(remote), as: UTF8.self))
     }
 

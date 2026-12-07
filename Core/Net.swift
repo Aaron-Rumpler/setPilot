@@ -41,8 +41,9 @@ enum Net {
     /// Without Local Network access every send fails (EHOSTUNREACH) and, unlike a Network.framework
     /// connection, doesn't reliably bring up the permission prompt; that case returns at once with
     /// `blocked` set (see `requestLocalNetworkAccess`).
-    static func discover(seconds: Double = 5,
-                         onFound: @Sendable (DiscoveredBulb) -> Void = { _ in }) -> DiscoveryResult {
+    static func discover(
+        seconds: Double = 5, onFound: @Sendable (DiscoveredBulb) -> Void = { _ in }
+    ) -> DiscoveryResult {
         let targets = broadcastAddresses()
         guard !targets.isEmpty else { return DiscoveryResult() }
         let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
@@ -69,10 +70,13 @@ enum Net {
                     let dst = sockaddrIn(target, port: port)
                     let n = withUnsafePointer(to: dst) {
                         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                            sendto(fd, msg, msg.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                            sendto(fd, msg, msg.count, 0, $0,
+                                   socklen_t(MemoryLayout<sockaddr_in>.size))
                         }
                     }
-                    if n >= 0 { sent += 1 } else if [EHOSTUNREACH, EPERM, EACCES].contains(errno) { refused += 1 }
+                    if n >= 0 {
+                        sent += 1
+                    } else if [EHOSTUNREACH, EPERM, EACCES].contains(errno) { refused += 1 }
                 }
                 if sent == 0 && refused == targets.count && found.isEmpty {
                     return DiscoveryResult(blocked: true)
@@ -82,7 +86,9 @@ enum Net {
             var from = sockaddr_in()
             var len = socklen_t(MemoryLayout<sockaddr_in>.size)
             let n = withUnsafeMutablePointer(to: &from) { p in
-                p.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, &buf, cap, 0, $0, &len) }
+                p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    recvfrom(fd, &buf, cap, 0, $0, &len)
+                }
             }
             guard n > 0,
                   let obj = json(Data(buf[0..<n])),
@@ -95,7 +101,9 @@ enum Net {
                 onFound(bulb)
             }
         }
-        return DiscoveryResult(bulbs: found.values.sorted { $0.ip.compare($1.ip, options: .numeric) == .orderedAscending })
+        return DiscoveryResult(bulbs: found.values.sorted {
+            $0.ip.compare($1.ip, options: .numeric) == .orderedAscending
+        })
     }
 
     /// Brings up the Local Network permission prompt if it hasn't been answered, by sending one
@@ -114,7 +122,9 @@ enum Net {
         }
         try? await Task.sleep(for: .seconds(1))
         var access = LocalNetworkAccess.unknown
-        if connections.contains(where: { $0.currentPath?.unsatisfiedReason == .localNetworkDenied }) {
+        if connections.contains(where: {
+            $0.currentPath?.unsatisfiedReason == .localNetworkDenied
+        }) {
             access = .denied
         }
         connections.forEach { $0.cancel() }
@@ -135,8 +145,12 @@ enum Net {
                   let addr = ifa.ifa_addr, addr.pointee.sa_family == sa_family_t(AF_INET),
                   let mask = ifa.ifa_netmask
             else { continue }
-            let own = UInt32(bigEndian: addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr })
-            let m = UInt32(bigEndian: mask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr })
+            let own = UInt32(bigEndian: addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                $0.pointee.sin_addr.s_addr
+            })
+            let m = UInt32(bigEndian: mask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                $0.pointee.sin_addr.s_addr
+            })
             let network = own & m
             var host = network + 1
             if host == own { host += 1 }
@@ -163,7 +177,8 @@ enum Net {
                   let addr = ifa.ifa_addr, addr.pointee.sa_family == sa_family_t(AF_INET),
                   let dst = ifa.ifa_dstaddr // holds the broadcast address when IFF_BROADCAST is set
             else { continue }
-            let bcast = dst.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            let bcast =
+                dst.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
             if seen.insert(bcast.s_addr).inserted { out.append(bcast) }
         }
         return out
@@ -184,7 +199,8 @@ enum Net {
         let hostLen = socklen_t(host.count)
         let rc = withUnsafePointer(to: sin) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                getnameinfo($0, socklen_t(MemoryLayout<sockaddr_in>.size), &host, hostLen, nil, 0, NI_NAMEREQD)
+                getnameinfo($0, socklen_t(MemoryLayout<sockaddr_in>.size), &host, hostLen, nil, 0,
+                            NI_NAMEREQD)
             }
         }
         guard rc == 0 else { return nil }
@@ -204,7 +220,9 @@ enum Net {
         guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return nil }
         defer { freeaddrinfo(result) }
         guard let sa = first.pointee.ai_addr else { return nil }
-        return string(sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr })
+        return string(sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+            $0.pointee.sin_addr
+        })
     }
 
     /// Local IPv4 address the OS would use to reach `ip` (pywizlight's trick: connect a UDP

@@ -52,10 +52,12 @@ struct ConsoleComposer: View {
     /// The message as it's being sent, to check it's what was asked about (another window, which
     /// shares these settings, may have edited it meanwhile).
     private struct Message: Equatable {
-        let rawMode: Bool, raw: String, method: String, params: String, sendParams: Bool, keepOff: Bool
+        let rawMode: Bool, raw: String, method: String, params: String, sendParams: Bool,
+            keepOff: Bool
     }
     private var message: Message {
-        Message(rawMode: rawMode, raw: raw, method: method, params: params, sendParams: sendParams, keepOff: keepOff)
+        Message(rawMode: rawMode, raw: raw, method: method, params: params, sendParams: sendParams,
+                keepOff: keepOff)
     }
 
     private var trimmedMethod: String { method.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -63,19 +65,29 @@ struct ConsoleComposer: View {
     /// The raw message, if it's a JSON object. Not one with a key repeated: JSONSerialization
     /// keeps one of them and the bulb's parser may take the other, so it's checked as text.
     /// Nor one with an escape in a key, which may decode to a repeat (or to sceneId).
-    private var rawObject: [String: Any]? { rawRepeatsKey || rawEscapesKey ? nil : Net.json(Data(raw.utf8)) }
+    private var rawObject: [String: Any]? {
+        rawRepeatsKey || rawEscapesKey ? nil : Net.json(Data(raw.utf8))
+    }
     private var rawRepeatsKey: Bool { JSONText.hasRepeatedKey(raw) }
     private var rawEscapesKey: Bool { JSONText.hasEscapedKey(raw) }
     /// The method being sent: the one typed, or the one in the raw message (if any).
-    private var currentMethod: String { rawMode ? (rawObject?["method"] as? String ?? "") : trimmedMethod }
+    private var currentMethod: String {
+        rawMode ? (rawObject?["method"] as? String ?? "") : trimmedMethod
+    }
     private var known: BulbAPI.Method? { BulbAPI.method(currentMethod) }
     /// What to say before sending: the method's caution, or for raw text that won't parse here
     /// (the bulb's own parser may still take it), that of any cautioned method named in it. With
     /// an escape, a method may be spelt unseen: a caution that says so.
     private var caution: String? {
         guard rawMode, rawObject == nil else { return known?.caution }
-        if let named = BulbAPI.all.first(where: { $0.caution != nil && raw.contains($0.name) })?.caution { return named }
-        return rawEscapesKey || raw.contains("\\u") ? "setPilot can't read this message, so it can't tell what it changes on the bulb." : nil
+        if let named = BulbAPI.all.first(where: {
+            $0.caution != nil && raw.contains($0.name)
+        })?.caution {
+            return named
+        }
+        return rawEscapesKey || raw.contains("\\u")
+            ? "setPilot can't read this message, so it can't tell what it changes on the bulb."
+            : nil
     }
 
     var body: some View {
@@ -131,8 +143,11 @@ struct ConsoleComposer: View {
         }
         .padding(14)
         .confirmationDialog(currentMethod.isEmpty ? "Send this message?" : "Send \(currentMethod)?",
-                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
-            Button("Send", role: .destructive) { send(confirmed: true, flashOK: true, asked: cautionFor) }
+                            isPresented: Binding(get: { confirming != nil },
+                                                 set: { if !$0 { confirming = nil } })) {
+            Button("Send", role: .destructive) {
+                send(confirmed: true, flashOK: true, asked: cautionFor)
+            }
         } message: {
             Text(confirming ?? "")
         }
@@ -197,7 +212,8 @@ struct ConsoleComposer: View {
             } else if let p = try? parsed.get() {
                 raw = JSONText.pretty(["method": trimmedMethod, "params": p] as [String: Any])
             } else {
-                raw = "{\"method\": \(JSONText.compact(trimmedMethod)), \"params\": \(params)}" // the name escaped
+                // the name escaped
+                raw = "{\"method\": \(JSONText.compact(trimmedMethod)), \"params\": \(params)}"
             }
         } else if let obj = rawObject, let m = obj["method"] as? String {
             method = m
@@ -205,7 +221,8 @@ struct ConsoleComposer: View {
             if let p = obj["params"] as? [String: Any] {
                 params = p.isEmpty ? "{}" : JSONText.pretty(p)
             } else if let other = obj["params"] {
-                params = JSONText.pretty(other) // not an object: kept as typed, for the check to flag
+                // not an object: kept as typed, for the check to flag
+                params = JSONText.pretty(other)
             } else {
                 params = "{}"
             }
@@ -243,7 +260,8 @@ struct ConsoleComposer: View {
                         Text(known.summary).foregroundStyle(.secondary)
                     }
                     if let caution = known.caution {
-                        Label(caution, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Label(caution, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
                     }
                 }
             } else if !currentMethod.isEmpty {
@@ -269,16 +287,20 @@ struct ConsoleComposer: View {
                 if obj["method"] is String {
                     Label("Valid JSON", systemImage: "checkmark.circle").foregroundStyle(.secondary)
                 } else {
-                    Label("No method: sent as typed", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label("No method: sent as typed", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
                 }
             } else if rawRepeatsKey {
-                Label("A key is repeated: sent exactly as typed", systemImage: "exclamationmark.triangle.fill")
+                Label("A key is repeated: sent exactly as typed",
+                      systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else if rawEscapesKey {
-                Label("A key has an escape in it: sent exactly as typed", systemImage: "exclamationmark.triangle.fill")
+                Label("A key has an escape in it: sent exactly as typed",
+                      systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else {
-                Label("Not a JSON object: sent exactly as typed", systemImage: "exclamationmark.triangle.fill")
+                Label("Not a JSON object: sent exactly as typed",
+                      systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
         } else {
@@ -336,7 +358,9 @@ struct ConsoleComposer: View {
                         Text(shown.text)
                     }
                 } else if let waiting = model.consoleWaiting {
-                    Text(verbatim: waiting.isEmpty ? "Waiting for a reply…" : "Waiting for \(waiting)…").foregroundStyle(.secondary)
+                    Text(verbatim: waiting.isEmpty
+                         ? "Waiting for a reply…"
+                         : "Waiting for \(waiting)…").foregroundStyle(.secondary)
                 } else {
                     Text("Nothing sent from here yet").foregroundStyle(.tertiary)
                 }
@@ -389,19 +413,27 @@ struct ConsoleComposer: View {
         // names a method that may flash: its speed or pulse can't be judged from unparsed text.
         if !flashOK, rawMode, rawObject == nil,
            rawEscapesKey || raw.contains("\\u") || raw.contains("elm") || raw.contains("sceneId")
-            || ["setPilot", "setEffect", "syncBroadcastPilot"].contains(where: { raw.contains($0) }) {
-            confirmFlashing("", flashes: true, unknown: true, unparsed: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+            || ["setPilot", "setEffect", "syncBroadcastPilot"]
+                .contains(where: { raw.contains($0) }) {
+            confirmFlashing("", flashes: true, unknown: true, unparsed: true) {
+                send(confirmed: confirmed, flashOK: true, asked: message)
+            }
             return
         }
         if !flashOK, currentMethod == "setPilot" {
-            let params = rawMode ? rawObject?["params"] as? [String: Any] : (sendParams ? try? parsed.get() : nil)
+            let params = rawMode
+                ? rawObject?["params"] as? [String: Any]
+                : (sendParams ? try? parsed.get() : nil)
             let speed = Flashing.judgedSpeed(params?["speed"])
             // One of the bulb's stored scenes plays instead of any inline elm, and can't be judged.
             // Nor can any other ID that isn't built in, sent without an elm object: the bulb plays
             // whatever it keeps under it (a stored scene, or the inline one last sent).
             if let id = (params?["sceneId"] as? NSNumber)?.intValue,
-               Scenes.isStoredSlot(id) || (!Scenes.isBuiltIn(id) && !(params?["elm"] is [String: Any])) {
-                confirmFlashing(Scenes.name(id), flashes: true, unknown: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+               Scenes.isStoredSlot(id)
+                   || (!Scenes.isBuiltIn(id) && !(params?["elm"] is [String: Any])) {
+                confirmFlashing(Scenes.name(id), flashes: true, unknown: true) {
+                    send(confirmed: confirmed, flashOK: true, asked: message)
+                }
                 return
             }
             // An elm that isn't an object, or whose steps can't be read, can't be judged either,
@@ -413,7 +445,9 @@ struct ConsoleComposer: View {
                 let object = elm as? [String: Any]
                 let unknown = !(object.map { Flashing.judged(elm: $0, speed: 200) } ?? false)
                 if unknown || object.map({ Flashing.flashes(elm: $0, speed: 200) }) == true {
-                    confirmFlashing("", flashes: true, unknown: unknown) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing("", flashes: true, unknown: unknown) {
+                        send(confirmed: confirmed, flashOK: true, asked: message)
+                    }
                     return
                 }
             }
@@ -424,7 +458,9 @@ struct ConsoleComposer: View {
                     return
                 }
                 if let name = playingUnjudged {
-                    confirmFlashing(name, flashes: true, unknown: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing(name, flashes: true, unknown: true) {
+                        send(confirmed: confirmed, flashOK: true, asked: message)
+                    }
                     return
                 }
             }
@@ -433,23 +469,30 @@ struct ConsoleComposer: View {
         // stored scene. Not confirmed on firmware, so asked about as "may flash": the safe side.
         if !flashOK, currentMethod == "setEffect" || currentMethod == "syncBroadcastPilot" {
             var params: Any?
-            if rawMode { params = rawObject?["params"] } else if sendParams { params = try? parsed.get() }
+            if rawMode {
+                params = rawObject?["params"]
+            } else if sendParams { params = try? parsed.get() }
             // At any depth (a broadcast pilot may be nested).
             func has(_ value: Any?, _ test: (String, Any) -> Bool) -> Bool {
-                if let dict = value as? [String: Any] { return dict.contains { test($0.key, $0.value) || has($0.value, test) } }
+                if let dict = value as? [String: Any] {
+                    return dict.contains { test($0.key, $0.value) || has($0.value, test) }
+                }
                 if let list = value as? [Any] { return list.contains { has($0, test) } }
                 return false
             }
             let mayFlash: Bool
             if currentMethod == "setEffect" {
                 mayFlash = has(params) { key, value in
-                    key == "pulse" || key == "pulseCount" || (key == "type" && (value as? String) == "pulse")
+                    key == "pulse" || key == "pulseCount"
+                        || (key == "type" && (value as? String) == "pulse")
                 }
             } else {
                 mayFlash = has(params) { key, _ in key == "sceneId" || key == "elm" }
             }
             if mayFlash {
-                confirmFlashing("", flashes: true, unknown: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                confirmFlashing("", flashes: true, unknown: true) {
+                    send(confirmed: confirmed, flashOK: true, asked: message)
+                }
                 return
             }
             // A broadcast speed with no light in it changes the custom scene playing, as a
@@ -467,7 +510,9 @@ struct ConsoleComposer: View {
                     return
                 }
                 if !lit, !speeds.isEmpty, let name = playingUnjudged {
-                    confirmFlashing(name, flashes: true, unknown: true) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing(name, flashes: true, unknown: true) {
+                        send(confirmed: confirmed, flashOK: true, asked: message)
+                    }
                     return
                 }
             }
@@ -596,7 +641,8 @@ struct ConsoleLog: View {
     /// message is the text as it went, laid out over lines; one that parsing would change (a key
     /// given twice, say) goes in exactly as it was sent, in raw mode.
     private func load(_ entry: LogEntry) {
-        if entry.kind == .sent, !entry.parsingChangesIt, var obj = Net.json(Data(entry.text.utf8)), obj["hmac"] != nil {
+        if entry.kind == .sent, !entry.parsingChangesIt, var obj = Net.json(Data(entry.text.utf8)),
+           obj["hmac"] != nil {
             // setPilot's own signed request (raw text isn't signed): its signature was for when it
             // was sent, and raw mode doesn't sign, so it's left out rather than sent stale.
             obj["hmac"] = nil
@@ -652,7 +698,9 @@ struct LogRow: View {
                 } else {
                     // Indented, only the space between tokens changes: every key and value shows
                     // as it went (a key given twice, twice).
-                    Text(JSONHighlighter.highlight(pretty && Net.json(Data(entry.text.utf8)) != nil ? JSONLayout.indented(entry.text) : entry.text))
+                    Text(JSONHighlighter.highlight(pretty && Net.json(Data(entry.text.utf8)) != nil
+                                                   ? JSONLayout.indented(entry.text)
+                                                   : entry.text))
                 }
             }
             .lineLimit(pretty ? nil : 4)
@@ -751,7 +799,8 @@ struct JSONEditor: NSViewRepresentable {
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         for (range, kind) in JSONHighlighter.tokens(view.string) {
             layout.addTemporaryAttribute(.foregroundColor, value: nsColour(kind),
-                                         forCharacterRange: NSRange(location: range.lowerBound, length: range.count))
+                                         forCharacterRange: NSRange(location: range.lowerBound,
+                                                                    length: range.count))
         }
     }
 
@@ -790,7 +839,10 @@ struct JSONEditor: UIViewRepresentable {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Callout's size (16 pt at the default), scaled for the text size now.
-    static var font: UIFont { UIFontMetrics(forTextStyle: .callout).scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular)) }
+    static var font: UIFont {
+        UIFontMetrics(forTextStyle: .callout)
+            .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -837,7 +889,8 @@ struct JSONEditor: UIViewRepresentable {
         let all = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
         storage.addAttributes([.font: font, .foregroundColor: UIColor.label], range: all)
-        for (range, kind) in JSONHighlighter.tokens(storage.string) where range.upperBound <= storage.length {
+        for (range, kind) in JSONHighlighter.tokens(storage.string)
+            where range.upperBound <= storage.length {
             storage.addAttribute(.foregroundColor, value: uiColour(kind),
                                  range: NSRange(location: range.lowerBound, length: range.count))
         }

@@ -32,14 +32,17 @@ struct ContentView: View {
         .windowHeight(content: contentHeight, minimum: 360)
         .navigationTitle(model.currentName ?? "setPilot")
         .onAppear {
-            // The menu bar item normally connects to the saved bulb at launch. First launch (no saved
-            // bulb): search straight away, which also brings up the Local Network permission prompt.
+            // The menu bar item normally connects to the saved bulb at launch. First
+            // launch (no saved bulb): search straight away, which also brings up the
+            // Local Network permission prompt.
             if address.isEmpty, !model.started {
                 model.started = true
                 Task {
                     // Pick a lone bulb automatically; with several, leave the choice to the picker.
                     let found = await model.discover()
-                    if found.count == 1, address.isEmpty { model.choose(found[0].ip, mac: found[0].mac) }
+                    if found.count == 1, address.isEmpty {
+                        model.choose(found[0].ip, mac: found[0].mac)
+                    }
                 }
             } else {
                 model.startIfSaved()
@@ -71,7 +74,8 @@ struct ContentView: View {
                     Text(model.linkText)
                     if model.link == .connected {
                         Text("·").foregroundStyle(.tertiary)
-                        Text(!model.live ? "No live updates" : model.pushSeen ? "Live updates" : "Live updates (none yet)")
+                        Text(!model.live ? "No live updates"
+                             : model.pushSeen ? "Live updates" : "Live updates (none yet)")
                             .foregroundStyle(.secondary)
                             .help(model.liveStatus)
                     } else if model.link == .unreachable {
@@ -189,7 +193,8 @@ struct ContentView: View {
                         .help(model.status)
                 }
             }
-            .announcesStatus(of: model) // (VoiceOver: as it changes; the menu bar panel's too, said once)
+            // (VoiceOver: as it changes; the menu bar panel's too, said once)
+            .announcesStatus(of: model)
         }
     }
 
@@ -234,7 +239,9 @@ struct ContentView: View {
                         Text("Signing").foregroundStyle(.secondary)
                         HStack(spacing: 6) {
                             deviceValue(model.chosenMAC == nil ? nil : model.signingStatus)
-                            if let mac = model.chosenMAC { SigningKeyButton(model: model, mac: mac) }
+                            if let mac = model.chosenMAC {
+                                SigningKeyButton(model: model, mac: mac)
+                            }
                         }
                     }
                     if advancedLight, DevicesOverrideRow.shows(model) {
@@ -281,7 +288,8 @@ struct LightControls: View {
     let model: Model
     var compact = false
     /// Read so the colour-temperature colours redraw when the testing setting changes.
-    @AppStorage(ColourTemperature.adaptingWhiteKey) private var adaptingWhite = ColourTemperature.defaultAdaptingWhite
+    @AppStorage(ColourTemperature.adaptingWhiteKey) private var adaptingWhite =
+        ColourTemperature.defaultAdaptingWhite
     @Environment(\.openWindow) private var openWindow
 
     private var editScalesButton: some View {
@@ -295,10 +303,12 @@ struct LightControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 12) {
-            // Compose's switch isn't here: it's in the Light panel's heading (window) or by the power
-            // switch (menu bar panel), where there's room for it.
+            // Compose's switch isn't here: it's in the Light panel's heading (window) or by the
+            // power switch (menu bar panel), where there's room for it.
             HStack(spacing: 8) {
-                if !compact { Text("Mode").frame(width: ChannelSlider.labelWidth, alignment: .leading) }
+                if !compact {
+                    Text("Mode").frame(width: ChannelSlider.labelWidth, alignment: .leading)
+                }
                 // Compose picks the kind of colour for its draft; live, it changes the bulb's mode.
                 Picker("Mode", selection: model.composing
                        ? Binding(get: { model.draft.kind }, set: { model.draft.kind = $0 })
@@ -331,14 +341,19 @@ struct LightControls: View {
     @ViewBuilder private var liveControls: some View {
             switch model.mode {
             case .rgbcw:
-                ChannelSlider(label: "Red", tint: .red, range: ItemLimits.channel.asDouble, value: model.binding(\.r))
-                ChannelSlider(label: "Green", tint: .green, range: ItemLimits.channel.asDouble, value: model.binding(\.g))
-                ChannelSlider(label: "Blue", tint: .blue, range: ItemLimits.channel.asDouble, value: model.binding(\.b))
+                ChannelSlider(label: "Red", tint: .red, range: ItemLimits.channel.asDouble,
+                              value: model.binding(\.r))
+                ChannelSlider(label: "Green", tint: .green, range: ItemLimits.channel.asDouble,
+                              value: model.binding(\.g))
+                ChannelSlider(label: "Blue", tint: .blue, range: ItemLimits.channel.asDouble,
+                              value: model.binding(\.b))
                 // The white channels in the colours of their LEDs (as on the Kelvin track)
-                ChannelSlider(label: "Cool white", tint: Color(nsColor: ColourTemperature.colour(kelvin: 6500)),
+                ChannelSlider(label: "Cool white",
+                              tint: Color(nsColor: ColourTemperature.colour(kelvin: 6500)),
                               range: ItemLimits.channel.asDouble, value: model.binding(\.c))
                     .id(adaptingWhite)
-                ChannelSlider(label: "Warm white", tint: Color(nsColor: ColourTemperature.colour(kelvin: 2700)),
+                ChannelSlider(label: "Warm white",
+                              tint: Color(nsColor: ColourTemperature.colour(kelvin: 2700)),
                               range: ItemLimits.channel.asDouble, value: model.binding(\.w))
                     .id(adaptingWhite)
             case .temp, .custom:
@@ -351,21 +366,26 @@ struct LightControls: View {
                     Spacer()
                 }
                 if model.mode == .custom, let scale = model.activeScale, let range = scale.range {
-                    // Marks at the scale's points; the track's colours are black-body, not the scale's.
-                    ChannelSlider(label: "Temperature", range: Double(range.lowerBound)...Double(range.upperBound),
+                    // Marks at the scale's points; the track's colours are
+                    // black-body, not the scale's.
+                    ChannelSlider(label: "Temperature",
+                                  range: Double(range.lowerBound)...Double(range.upperBound),
                                   marks: spacedMarks(scale.points.map(\.kelvin), in: range),
-                                  scale: .mired, colourTemperatureStrip: true, value: model.binding(\.customKelvin))
+                                  scale: .mired, colourTemperatureStrip: true,
+                                  value: model.binding(\.customKelvin))
                         .id("\(adaptingWhite) \(scale.id) \(range)")
                 } else {
                     ChannelSlider(label: "Temperature", range: model.tempRange,
-                                  marks: [2200, 2700, 4200, 6500], scale: .mired, colourTemperatureStrip: true,
+                                  marks: [2200, 2700, 4200, 6500], scale: .mired,
+                                  colourTemperatureStrip: true,
                                   value: model.binding(\.temp))
                         .id(adaptingWhite) // rebuild the track when the adapting white changes
                 }
             case .scene:
                 HStack(spacing: 8) {
                     Text("Scene").frame(width: ChannelSlider.labelWidth, alignment: .leading)
-                    // The bulb's scenes, then setPilot's custom scenes, then anything else it reported
+                    // The bulb's scenes, then setPilot's custom scenes, then
+                    // anything else it reported
                     ScenePicker(model: model)
                         .labelsHidden()
                         .fixedSize()
@@ -380,9 +400,11 @@ struct LightControls: View {
                     .help("Edit custom scenes")
                     Spacer()
                 }
-                ChannelSlider(label: "Speed", range: ItemLimits.speed.asDouble, value: model.binding(\.speed))
+                ChannelSlider(label: "Speed", range: ItemLimits.speed.asDouble,
+                              value: model.binding(\.speed))
             }
-            ChannelSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
+            ChannelSlider(label: "Brightness", range: model.minDimming...100, unit: "%",
+                          value: model.binding(\.dimming))
             ControlsFadeRow(model: model)
     }
 }
@@ -393,7 +415,8 @@ struct Panel<Accessory: View, Content: View>: View {
     let accessory: Accessory
     let content: Content
 
-    init(_ title: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+    init(_ title: String, @ViewBuilder accessory: () -> Accessory,
+         @ViewBuilder content: () -> Content) {
         self.title = title
         self.accessory = accessory()
         self.content = content()
@@ -439,12 +462,16 @@ struct ChannelSlider: View {
             Text(label).frame(width: Self.labelWidth, alignment: .leading)
             // Snaps (drag, arrow keys, VoiceOver) to the round step, unless that's off in Settings
             // or Option is held; the field works in 1s.
-            SnappingSlider(value: $value, range: range, step: Stepping.snapStep(for: range, snapping: snaps),
+            SnappingSlider(value: $value, range: range,
+                           step: Stepping.snapStep(for: range, snapping: snaps),
                            marks: marks, scale: scale,
-                           colourTemperatureStrip: colourTemperatureStrip, tint: tint, label: label, unit: unit,
+                           colourTemperatureStrip: colourTemperatureStrip, tint: tint, label: label,
+                           unit: unit,
                            onEditingChanged: onEditingChanged)
                 // Centre the row on the track, not on the track plus the marks below it.
-                .alignmentGuide(VerticalAlignment.center) { _ in SnapSliderContainer.sliderHeight / 2 }
+                .alignmentGuide(VerticalAlignment.center) { _ in
+                    SnapSliderContainer.sliderHeight / 2
+                }
             NumberField(value: $value, range: range, label: label)
                 .frame(width: 56)
             // Holding a stepper half repeats (AppKit's own, at a steady rate).
@@ -497,7 +524,8 @@ struct NumberField: NSViewRepresentable {
         }
     }
 
-    static func format(_ v: Double) -> String { v.isFinite ? String(Int(v.rounded())) : "" } // Int() traps on NaN
+    // Int() traps on NaN
+    static func format(_ v: Double) -> String { v.isFinite ? String(Int(v.rounded())) : "" }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: NumberField
@@ -514,7 +542,8 @@ struct NumberField: NSViewRepresentable {
             let text = field.stringValue.trimmingCharacters(in: .whitespaces)
             // Double() takes "nan" and "inf"; no clamp gets rid of NaN.
             if let v = Double(text), v.isFinite {
-                let clamped = min(max(v.rounded(), parent.range.lowerBound), parent.range.upperBound)
+                let clamped = min(max(v.rounded(), parent.range.lowerBound),
+                                  parent.range.upperBound)
                 if clamped != parent.value { parent.value = clamped }
             }
             typing = false

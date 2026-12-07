@@ -27,11 +27,13 @@ enum RequestSigning {
         return Data(bytes)
     }
 
-    private static let options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes]
+    private static let options: JSONSerialization.WritingOptions =
+        [.sortedKeys, .withoutEscapingSlashes]
 
     /// The request as sent: signed when there's a key (32 hex digits), plain otherwise. `params`
     /// nil leaves the key out of an unsigned request (a signed one always has params, for sigTs).
-    static func message(_ method: String, params: [String: Any]?, key: String?, now: Date = .now) -> Data? {
+    static func message(_ method: String, params: [String: Any]?, key: String?,
+                        now: Date = .now) -> Data? {
         guard let key, let secret = keyData(key) else {
             var request: [String: Any] = ["method": method]
             if let params { request["params"] = params }
@@ -42,10 +44,13 @@ enum RequestSigning {
         var rest = params ?? [:]
         rest["sigTs"] = nil
         guard let restJSON = try? JSONSerialization.data(withJSONObject: rest, options: options),
-              let name = try? JSONSerialization.data(withJSONObject: method, options: [.fragmentsAllowed])
+              let name = try? JSONSerialization.data(withJSONObject: method,
+                                                     options: [.fragmentsAllowed])
         else { return nil }
         let sigTs = Data(#""sigTs":\#(Int(now.timeIntervalSince1970))}"#.utf8)
-        let body = rest.isEmpty ? Data("{".utf8) + sigTs : restJSON.dropLast() + Data(",".utf8) + sigTs
+        let body = rest.isEmpty
+                       ? Data("{".utf8) + sigTs
+                       : restJSON.dropLast() + Data(",".utf8) + sigTs
         let mac = HMAC<SHA256>.authenticationCode(for: body, using: SymmetricKey(data: secret))
         // Built by hand so the params go out byte for byte as signed.
         var out = Data(#"{"method":"#.utf8)

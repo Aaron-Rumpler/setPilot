@@ -51,10 +51,12 @@ private struct LightShowScreen: View {
         VStack(spacing: 0) {
             stage
                 // Handed off from another device: open what it had, where it was.
-                .onChange(of: HandoffRouter.shared.lightShowResume != nil, initial: true) { _, has in
+                .onChange(of: HandoffRouter.shared.lightShowResume != nil,
+                          initial: true) { _, has in
                     guard has, let info = HandoffRouter.shared.lightShowResume else { return }
                     HandoffRouter.shared.lightShowResume = nil
-                    openLast(media: LastShow.resolve(info["media"] as? String), show: LastShow.resolve(info["show"] as? String),
+                    openLast(media: LastShow.resolve(info["media"] as? String),
+                             show: LastShow.resolve(info["show"] as? String),
                              at: info["position"] as? Double)
                 }
             Divider()
@@ -65,11 +67,14 @@ private struct LightShowScreen: View {
         .navigationSubtitle(player.show?.title ?? player.showName ?? "")
         #endif
         .toolbar { toolbar }
-        .inspector(isPresented: Binding(get: { showsCues && player.show != nil }, set: { showsCues = $0 })) {
+        .inspector(isPresented: Binding(get: { showsCues && player.show != nil },
+                                        set: { showsCues = $0 })) {
             if let show = player.show { cueList(show) }
         }
         .fileImporter(isPresented: $importing,
-                      allowedContentTypes: choosing == .show ? [.json] : [.audiovisualContent]) { result in
+                      allowedContentTypes: choosing == .show
+                          ? [.json]
+                          : [.audiovisualContent]) { result in
             guard case .success(let url) = result else { return }
             opening?.cancel() // chosen by hand: a last show still downloading isn't wanted now
             opening = nil
@@ -95,9 +100,12 @@ private struct LightShowScreen: View {
             if let media { player.openMedia(media) }
             if let show { player.openShow(show) }
             // Only in the media that came with it: not in what happened to be open here already.
-            guard let position, position > 0, let media, player.mediaURL == media else { opening = nil; return }
+            guard let position, position > 0, let media,
+                  player.mediaURL == media else { opening = nil; return }
             // Once the media's length is known (seeking before then is clamped to the start).
-            for _ in 0..<50 where player.duration == 0 { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<50 where player.duration == 0 {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
             guard !Task.isCancelled else { return }
             player.seek(to: position)
             opening = nil
@@ -115,9 +123,13 @@ private struct LightShowScreen: View {
         ToolbarItemGroup(placement: .primaryAction) {
             Button { open(.media) } label: { Label("Open Media…", systemImage: "film") }
                 .help("Open an audio or video file")
-            Button { open(.show) } label: { Label("Open Light Show…", systemImage: "lightbulb.max") }
+            Button {
+                open(.show)
+            } label: { Label("Open Light Show…", systemImage: "lightbulb.max") }
                 .help("Open a light show file (.lights.json): what to send the bulb, and when")
-            Button { showsCues.toggle() } label: { Label("Cues", systemImage: "list.bullet.rectangle") }
+            Button {
+                showsCues.toggle()
+            } label: { Label("Cues", systemImage: "list.bullet.rectangle") }
                 .disabled(player.show == nil)
                 .help("Show or hide the cue list")
         }
@@ -136,8 +148,11 @@ private struct LightShowScreen: View {
                 } description: {
                     Text("Open an audio or video file, and a light show to go with it.")
                 } actions: {
-                    if LastShow.hasLast(media: lastMedia, show: lastShow) { // (resolved, and so downloaded, only once it's asked for)
-                        Button("Open Last Show") { openLast(media: LastShow.media, show: LastShow.show, at: nil) }
+                    if LastShow.hasLast(media: lastMedia, show: lastShow) {
+                        // (resolved, and so downloaded, only once it's asked for)
+                        Button("Open Last Show") {
+                            openLast(media: LastShow.media, show: LastShow.show, at: nil)
+                        }
                             .help("The show and media last opened from setPilot's iCloud Drive folder, on any of your devices")
                     }
                     Button("Open Media…") { open(.media) }
@@ -145,7 +160,8 @@ private struct LightShowScreen: View {
                 }
                 .environment(\.colorScheme, .dark)
             } else if player.hasVideo {
-                RadialGradient(colors: [light, light.opacity(0.35)], center: .center, startRadius: 40, endRadius: 600)
+                RadialGradient(colors: [light, light.opacity(0.35)], center: .center,
+                               startRadius: 40, endRadius: 600)
                     // The stage's light, for VoiceOver, as without video.
                     .accessibilityElement()
                     .accessibilityLabel("Bulb")
@@ -154,7 +170,8 @@ private struct LightShowScreen: View {
                     .padding(28)
                     .shadow(color: .black.opacity(0.6), radius: 12)
             } else {
-                RadialGradient(colors: [light, light.opacity(0.25), .clear], center: .center, startRadius: 10, endRadius: 260)
+                RadialGradient(colors: [light, light.opacity(0.25), .clear], center: .center,
+                               startRadius: 10, endRadius: 260)
                 Image(systemName: "lightbulb.fill")
                     .font(.system(size: 44))
                     .foregroundStyle(.white.opacity(0.5))
@@ -200,7 +217,9 @@ private struct LightShowScreen: View {
     /// The colour a cue sets, in words (nil for a cue that leaves the colour as it is).
     private static func colourName(_ pilot: [String: Any]) -> String? {
         if pilot["state"] as? Bool == false { return "off" }
-        if let k = (pilot["temp"] as? NSNumber)?.intValue { return ColourNames.name(kelvin: Double(k)) }
+        if let k = (pilot["temp"] as? NSNumber)?.intValue {
+            return ColourNames.name(kelvin: Double(k))
+        }
         if let id = (pilot["sceneId"] as? NSNumber)?.intValue { return Scenes.name(id) }
         let keys = ["r", "g", "b", "c", "w"]
         guard keys.contains(where: { pilot[$0] != nil }) else { return nil }
@@ -231,7 +250,8 @@ private struct LightShowScreen: View {
             transport
             HStack(spacing: 6) {
                 LiveSlider(label: "Bulb delay", range: LightShowPlayer.delayRange, unit: " ms",
-                           value: Binding(get: { player.delay }, set: { player.delay = $0.rounded() }),
+                           value: Binding(get: { player.delay },
+                                          set: { player.delay = $0.rounded() }),
                            onEditingChanged: { player.setDelayDragging($0) })
                 #if os(macOS)
                 Text("ms").foregroundStyle(.secondary)
@@ -261,9 +281,11 @@ private struct LightShowScreen: View {
     }
 
     @ViewBuilder private var options: some View {
-        Toggle("Send to bulb", isOn: Binding(get: { player.sendsToBulb }, set: { player.sendsToBulb = $0 }))
+        Toggle("Send to bulb",
+               isOn: Binding(get: { player.sendsToBulb }, set: { player.sendsToBulb = $0 }))
             .help("Off: play the show on screen only")
-        Toggle("Put the light back afterwards", isOn: Binding(get: { player.restores }, set: { player.restores = $0 }))
+        Toggle("Put the light back afterwards",
+               isOn: Binding(get: { player.restores }, set: { player.restores = $0 }))
             .help("When the show is stopped or ends, the light goes back to how it was when it started")
     }
 
@@ -380,21 +402,25 @@ private struct LightShowScreen: View {
     /// One line: what's wrong, if anything; otherwise what's loaded.
     @ViewBuilder private var status: some View {
         if let error = player.error {
-            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).lineLimit(Self.statusLines)
+            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                .lineLimit(Self.statusLines)
         } else if let note = player.restoreNote {
-            Label(note, systemImage: "info.circle").foregroundStyle(.secondary).lineLimit(Self.statusLines).help(note)
+            Label(note, systemImage: "info.circle").foregroundStyle(.secondary)
+                .lineLimit(Self.statusLines).help(note)
         } else if player.sendsToBulb && model.link != .connected {
             // Ahead of a show's warnings: nothing reaches the bulb until it's fixed. (Connected
             // with its state still to be read is fine: cues go anyway.)
-            Label(model.link == .connecting ? "Connecting to the bulb…" : "Bulb not connected", systemImage: "exclamationmark.circle")
+            Label(model.link == .connecting ? "Connecting to the bulb…" : "Bulb not connected",
+                  systemImage: "exclamationmark.circle")
                 .foregroundStyle(.orange)
         } else if warnsFlashing, let show = player.show, player.showFlashes {
-            // With the summary and any other warning (on iPhone this is the only place the title shows).
-            // (One it cues that can't be judged, a stored scene say, only may flash.)
+            // With the summary and any other warning (on iPhone this is the only place the title
+            // shows). (One it cues that can't be judged, a stored scene say, only may flash.)
             let warning = player.showFlashesUnknown ? Self.mayFlashLine : Self.flashesLine
             let text = ([summary(show), warning] + show.warnings.prefix(1)).joined(separator: " · ")
             Label(text, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange).lineLimit(Self.warningLines).fixedSize(horizontal: false, vertical: true).help(text)
+                .foregroundStyle(.orange).lineLimit(Self.warningLines)
+                .fixedSize(horizontal: false, vertical: true).help(text)
         } else if let show = player.show, let warning = show.warnings.first {
             // The summary too (on iPhone it's the only place the title shows).
             Label("\(summary(show)) · \(warning)", systemImage: "exclamationmark.triangle")
@@ -409,15 +435,17 @@ private struct LightShowScreen: View {
         }
     }
 
-    /// The show's title (on the Mac it's the window's subtitle), its cues, and the media it was made
-    /// for if that isn't what's open.
+    /// The show's title (on the Mac it's the window's subtitle), its cues, and the media it was
+    /// made for if that isn't what's open.
     private func summary(_ show: LightShow) -> String {
         var parts: [String] = []
         #if os(iOS)
         if let title = show.title { parts.append(title) }
         #endif
         parts.append("\(show.cues.count) cue\(show.cues.count == 1 ? "" : "s")")
-        if let media = show.media, let open = player.mediaName, media != open { parts.append("made for \(media)") }
+        if let media = show.media, let open = player.mediaName, media != open {
+            parts.append("made for \(media)")
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -432,8 +460,11 @@ private struct LightShowScreen: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(verbatim: LightShowPlayer.format(cue.time)).monospacedDigit().foregroundStyle(.secondary)
-                            if let label = cue.label { Text(label).fontWeight(.medium).lineLimit(1) }
+                            Text(verbatim: LightShowPlayer.format(cue.time)).monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            if let label = cue.label {
+                                Text(label).fontWeight(.medium).lineLimit(1)
+                            }
                         }
                         Text(verbatim: cue.summary)
                             .font(.system(.caption, design: .monospaced))
@@ -445,11 +476,14 @@ private struct LightShowScreen: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .listRowBackground(cue.id == player.currentCue ? Color.accentColor.opacity(0.2) : Color.clear)
+                .listRowBackground(cue.id == player.currentCue
+                                   ? Color.accentColor.opacity(0.2)
+                                   : Color.clear)
                 .id(cue.id)
                 .help("Go to this cue")
                 // The row's highlight, and the colour in words rather than the raw params.
-                .accessibilityLabel(cue.label.map { "\(LightShowPlayer.format(cue.time)), \($0)" } ?? LightShowPlayer.format(cue.time))
+                .accessibilityLabel(cue.label.map { "\(LightShowPlayer.format(cue.time)), \($0)" }
+                                    ?? LightShowPlayer.format(cue.time))
                 .accessibilityValue(Self.spoken(cue.pilot) ?? cue.summary)
                 .accessibilityHint("Goes to this cue")
                 .accessibilityAddTraits(cue.id == player.currentCue ? .isSelected : [])

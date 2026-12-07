@@ -14,15 +14,23 @@ enum NameMatch {
         let q = plainQuotes(query.trimmingCharacters(in: .whitespaces))
         guard !q.isEmpty else { return nil } // nothing given: not the only one there is
         func plainName(_ item: T) -> String? { name(item).map(plainQuotes) }
-        // A MAC in any notation (aa:bb:…, AA-BB-…); anything else (an address) exactly, ignoring case.
+        // A MAC in any notation (aa:bb:…, AA-BB-…); anything else (an
+        // address) exactly, ignoring case.
         func norm(_ s: String) -> String {
             let hex = s.lowercased().filter { !":-. ".contains($0) }
             return hex.count == 12 && hex.allSatisfy(\.isHexDigit) ? hex : s.lowercased()
         }
-        if let hit = list.first(where: { id($0).caseInsensitiveCompare(q) == .orderedSame || also($0).contains { !$0.isEmpty && norm($0) == norm(q) } }) {
+        if let hit = list.first(where: {
+            id($0).caseInsensitiveCompare(q) == .orderedSame
+                || also($0).contains { !$0.isEmpty && norm($0) == norm(q) }
+        }) {
             return hit
         }
-        if let hit = list.first(where: { plainName($0)?.caseInsensitiveCompare(q) == .orderedSame }) { return hit }
+        if let hit = list.first(where: {
+            plainName($0)?.caseInsensitiveCompare(q) == .orderedSame
+        }) {
+            return hit
+        }
         let starts = list.filter { plainName($0)?.lowercased().hasPrefix(q.lowercased()) == true }
         return starts.count == 1 ? starts[0] : nil
     }

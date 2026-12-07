@@ -27,10 +27,13 @@ struct BulbNudge: View {
         return (parts[0], parts[1])
     }
 
-    private var offered: (mac: String, address: String)? { CloudSync.isEnabled ? Self.offered(inUse) : nil }
+    private var offered: (mac: String, address: String)? {
+        CloudSync.isEnabled ? Self.offered(inUse) : nil
+    }
 
     var body: some View {
-        if let offered, model.link == .none || model.link == .unreachable, offered.mac != model.chosenMAC {
+        if let offered, model.link == .none || model.link == .unreachable,
+           offered.mac != model.chosenMAC {
             let name = model.name(for: offered.mac) ?? offered.address
             HStack {
                 Label("Your other devices use \(name)", systemImage: "lightbulb")

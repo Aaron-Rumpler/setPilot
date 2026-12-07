@@ -34,7 +34,9 @@ struct PlayerView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        if controller.player !== player, !context.coordinator.inBackground { controller.player = player }
+        if controller.player !== player, !context.coordinator.inBackground {
+            controller.player = player
+        }
         context.coordinator.player = player
     }
 
@@ -54,13 +56,17 @@ struct PlayerView: UIViewControllerRepresentable {
             self.controller = controller
             self.player = player
             let centre = NotificationCenter.default
-            observers.append(centre.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            observers.append(centre.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.inBackground = true
                     self?.controller?.player = nil
                 }
             })
-            observers.append(centre.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            observers.append(centre.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.inBackground = false

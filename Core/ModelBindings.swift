@@ -8,9 +8,11 @@ extension Model {
             get: { self[keyPath: kp] },
             set: {
                 var v = $0.rounded()
-                if kp == \.speed { v = self.allowedSpeed(v) } // (not to a speed that makes a playing scene flash)
+                // (not to a speed that makes a playing scene flash)
+                if kp == \.speed { v = self.allowedSpeed(v) }
                 guard v != self[keyPath: kp] else { // continuous sliders move in fractions
-                    if kp == \.speed { self.noteHeldSpeed() } // held where it is: why, as nothing goes
+                    // held where it is: why, as nothing goes
+                    if kp == \.speed { self.noteHeldSpeed() }
                     return
                 }
                 self.noteUndoPoint() // before the change: how it was
@@ -37,7 +39,8 @@ extension Model {
         switch link {
         case .none: "No bulb chosen"
         case .connecting: "Connecting…"
-        case .connected: "Connected" + (rssi.map { " · \($0 < 0 ? "\u{2212}" : "")\(abs($0)) dBm" } ?? "")
+        case .connected:
+            "Connected" + (rssi.map { " · \($0 < 0 ? "\u{2212}" : "")\(abs($0)) dBm" } ?? "")
         case .unreachable: "Not answering"
         }
     }

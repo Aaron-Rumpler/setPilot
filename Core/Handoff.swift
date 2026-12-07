@@ -28,7 +28,8 @@ final class HandoffRouter {
         switch route {
         case .customScene(let id): sceneToSelect = id
         case .cctScale(let id): scaleToSelect = id
-        case .lightShow: if let info, info["media"] != nil || info["show"] != nil { lightShowResume = info }
+        case .lightShow:
+            if let info, info["media"] != nil || info["show"] != nil { lightShowResume = info }
         case .controls:
             // A Compose draft from the other device: carried on here, in Compose (only with a bulb
             // set up: without one, Compose isn't shown).
@@ -37,7 +38,9 @@ final class HandoffRouter {
                 let model = Shared.model
                 // Said first: takeDraft's own note (a scene missing here) matters more. Not for the
                 // same draft as here.
-                if model.composing, model.draft.loaded, !NSDictionary(dictionary: model.draft.handoffInfo).isEqual(to: draft as [AnyHashable: Any]) {
+                if model.composing, model.draft.loaded,
+                   !NSDictionary(dictionary: model.draft.handoffInfo)
+                       .isEqual(to: draft as [AnyHashable: Any]) {
                     model.say("The draft here was replaced by the one from your other device")
                 }
                 model.takeDraft(draft)
@@ -57,7 +60,9 @@ extension View {
     }
 
     /// Takes activities continued from another device (every setPilot type), with what they carry.
-    func onContinueHandoff(_ perform: @escaping (HandoffRoute, [String: Any]?) -> Void) -> some View {
+    func onContinueHandoff(
+        _ perform: @escaping (HandoffRoute, [String: Any]?) -> Void
+    ) -> some View {
         modifier(HandoffReceiver(perform: perform))
     }
 }
@@ -82,7 +87,8 @@ private struct HandoffAdvertiser: ViewModifier {
             return "\(p.mediaName ?? "")|\(p.showName ?? "")|\(p.isPlaying)|\(p.currentCue ?? -1)|\(Int(p.time / 5))"
         }
         if route == .controls, Shared.model.composing {
-            return Shared.model.draft.handoffInfo.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+            return Shared.model.draft.handoffInfo.sorted { $0.key < $1.key }
+                .map { "\($0.key)=\($0.value)" }.joined(separator: ",")
         }
         return ""
     }
@@ -93,11 +99,16 @@ private struct HandoffAdvertiser: ViewModifier {
             .onAppear { showing = true }
             .onDisappear { showing = false }
             .onChange(of: carried) { filled.activity?.needsSave = true }
-            .userActivity(route?.activityType ?? HandoffRoute.types[0], isActive: showing && route != nil) { activity in
+            .userActivity(route?.activityType ?? HandoffRoute.types[0],
+                          isActive: showing && route != nil) { activity in
                 filled.activity = activity
                 route?.fill(activity)
-                if route == .lightShow { activity.addUserInfoEntries(from: LastShow.handoffInfo(LightShowPlayer.current)) }
-                if route == .controls, Shared.model.composing { activity.addUserInfoEntries(from: ["draft": Shared.model.draft.handoffInfo]) }
+                if route == .lightShow {
+                    activity.addUserInfoEntries(from: LastShow.handoffInfo(LightShowPlayer.current))
+                }
+                if route == .controls, Shared.model.composing {
+                    activity.addUserInfoEntries(from: ["draft": Shared.model.draft.handoffInfo])
+                }
             }
         #else
         content
@@ -124,7 +135,11 @@ private struct HandoffReceiver: ViewModifier {
 
     private func take(_ activity: NSUserActivity) {
         guard let route = HandoffRoute(activity) else { return }
-        let info = activity.userInfo.map { Dictionary(uniqueKeysWithValues: $0.compactMap { k, v in (k as? String).map { ($0, v) } }) }
+        let info = activity.userInfo.map {
+            Dictionary(uniqueKeysWithValues: $0.compactMap { k, v in
+                (k as? String).map { ($0, v) }
+            })
+        }
         perform(route, info)
     }
 }

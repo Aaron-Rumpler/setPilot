@@ -25,7 +25,8 @@ extension Model {
         // Bulbs not used here yet join Your Bulbs, without an address until one's found (on the
         // Mac by searching for the MAC; on iPhone, entered).
         var added = 0
-        for item in chosen where !item.known && !knownBulbs.contains(where: { $0.mac?.lowercased() == item.mac }) {
+        for item in chosen where !item.known
+            && !knownBulbs.contains(where: { $0.mac?.lowercased() == item.mac }) {
             knownBulbs.append(KnownBulb(address: "", mac: item.mac))
             added += 1
         }
@@ -37,7 +38,9 @@ extension Model {
         if added > 0 { parts.append("added \(count(added, "bulb")) to Your Bulbs") }
         guard let last = parts.last else { return "Nothing was changed." }
         // "a, b and c", as LibraryFile.counted lists them.
-        let text = (parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last) + "."
+        let text = (parts.count == 1
+                    ? last
+                    : parts.dropLast().joined(separator: ", ") + " and " + last) + "."
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 }
@@ -70,7 +73,8 @@ struct HomeImportView: View {
                     .textInputAutocapitalization(.never)
                     #endif
                 Button(loading ? "Loading…" : "Load") { Task { await load() } }
-                    .disabled(loading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(loading
+                              || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if let error { Text(error).foregroundStyle(.red) }
             } footer: {
                 Text("Export your home from the WiZ app: it gives a link that works for about 15 minutes. Paste the link, or the JSON it opens. Nothing changes until you choose Import below.")
@@ -78,14 +82,17 @@ struct HomeImportView: View {
             }
             if let plan {
                 Section("Names") {
-                    Toggle("A room's only bulb is named after the room", isOn: $naming.roomOnlyWhenAlone)
+                    Toggle("A room's only bulb is named after the room",
+                           isOn: $naming.roomOnlyWhenAlone)
                     Toggle("Start with the home's name", isOn: $naming.prefixHome)
                     if plan.key != nil {
                         Toggle("Set the home's signing key for these bulbs", isOn: $setKeys)
                     }
                 }
                 Section {
-                    if plan.items.isEmpty { Text("The export has no bulbs.").foregroundStyle(.secondary) }
+                    if plan.items.isEmpty {
+                        Text("The export has no bulbs.").foregroundStyle(.secondary)
+                    }
                     // By MAC, not by index: a binding of a row still showing can be called after a
                     // newly loaded export has replaced the plan with fewer bulbs.
                     ForEach(plan.items) { item in
@@ -93,7 +100,9 @@ struct HomeImportView: View {
                         // VoiceOver (and Full Keyboard Access), so a field in it can't be reached.
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                TextField("Name", text: Binding(get: { row(item.mac).flatMap { self.plan?.items[$0].newName } ?? "" }, set: { new in
+                                TextField("Name", text: Binding(get: {
+                                    row(item.mac).flatMap { self.plan?.items[$0].newName } ?? ""
+                                }, set: { new in
                                     guard let i = row(item.mac) else { return }
                                     edited[item.mac] = new
                                     self.plan?.items[i].newName = new.isEmpty ? nil : new
@@ -101,11 +110,12 @@ struct HomeImportView: View {
                                 .accessibilityLabel("Name for \(detail(item))")
                                 Text(detail(item)).font(.caption).foregroundStyle(.secondary)
                             }
-                            Toggle("Include \(detail(item))", isOn: Binding(get: { row(item.mac).flatMap { self.plan?.items[$0].include } ?? false },
-                                                                         set: { new in
-                                                                             guard let i = row(item.mac) else { return }
-                                                                             self.plan?.items[i].include = new
-                                                                         }))
+                            Toggle("Include \(detail(item))", isOn: Binding(get: {
+                                row(item.mac).flatMap { self.plan?.items[$0].include } ?? false
+                            }, set: { new in
+                                guard let i = row(item.mac) else { return }
+                                self.plan?.items[i].include = new
+                            }))
                                 .labelsHidden()
                         }
                     }
@@ -130,7 +140,8 @@ struct HomeImportView: View {
         .onChange(of: naming) { replan() }
         #if os(macOS)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } // a sheet there
+            // a sheet there
+            ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
         }
         #endif
     }

@@ -25,17 +25,21 @@ struct LibraryFile: Codable, Sendable {
         var scales: [Data] = []
     }
 
-    private enum CodingKeys: String, CodingKey { case setPilotLibrary, presets, customScenes, cctScales, scales }
+    private enum CodingKeys: String, CodingKey {
+        case setPilotLibrary, presets, customScenes, cctScales, scales
+    }
 
     /// The newest format this build reads: a later one is refused (`check`).
     static let newestFormat = 1
 
     /// A preset to share, with the custom scene or CCT scale it uses: no favourite (that's the
     /// sender's), and the scale with no bulb.
-    static func shared(preset: Preset, scene: CustomScene? = nil, scale: CCTScale? = nil) -> LibraryFile {
+    static func shared(preset: Preset, scene: CustomScene? = nil,
+                       scale: CCTScale? = nil) -> LibraryFile {
         var p = preset
         p.favourite = nil // someone else's favourites are theirs
-        return LibraryFile(presets: [p], customScenes: scene.map { [$0] } ?? [], cctScales: [:], scales: scale.map { [$0] })
+        return LibraryFile(presets: [p], customScenes: scene.map { [$0] } ?? [], cctScales: [:],
+                           scales: scale.map { [$0] })
     }
 
     /// A custom scene to share.
@@ -57,9 +61,11 @@ struct LibraryFile: Codable, Sendable {
         if var raw = file.raw {
             // By place, as the list is: each part made as long as its list first.
             func fitted(_ data: [Data], _ count: Int) -> [Data] {
-                Array(data.prefix(count)) + Array(repeating: Data(), count: max(count - data.count, 0))
+                Array(data.prefix(count))
+                    + Array(repeating: Data(), count: max(count - data.count, 0))
             }
-            raw.cctScales[key] = fitted(raw.cctScales[key] ?? [], list.count) + fitted(raw.scales, shared.count)
+            raw.cctScales[key] = fitted(raw.cctScales[key] ?? [], list.count)
+                                 + fitted(raw.scales, shared.count)
             raw.scales = []
             file.raw = raw
         }
@@ -75,11 +81,16 @@ struct LibraryFile: Codable, Sendable {
             // In the order decoded, so each is found by its item's place.
             func items(_ value: Any?) -> [Data] {
                 (value as? [Any] ?? []).map {
-                    JSONSerialization.isValidJSONObject($0) ? (try? JSONSerialization.data(withJSONObject: $0)) ?? Data() : Data()
+                    JSONSerialization.isValidJSONObject($0)
+                        ? (try? JSONSerialization.data(withJSONObject: $0)) ?? Data()
+                        : Data()
                 }
             }
-            var raw = Raw(presets: items(top["presets"]), customScenes: items(top["customScenes"]), scales: items(top["scales"]))
-            for (mac, list) in top["cctScales"] as? [String: Any] ?? [:] { raw.cctScales[mac] = items(list) }
+            var raw = Raw(presets: items(top["presets"]), customScenes: items(top["customScenes"]),
+                          scales: items(top["scales"]))
+            for (mac, list) in top["cctScales"] as? [String: Any] ?? [:] {
+                raw.cctScales[mac] = items(list)
+            }
             file.raw = raw
         }
         return file
@@ -88,7 +99,8 @@ struct LibraryFile: Codable, Sendable {
     /// The format a file says it's in, read on its own: a newer file may not decode as this one.
     /// Any number (2.5 is newer too), but not true (an NSNumber as well, told apart by CF's type).
     static func format(of data: Data) -> Double? {
-        guard let n = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["setPilotLibrary"] as? NSNumber,
+        guard let n = ((try? JSONSerialization.jsonObject(
+                  with: data)) as? [String: Any])?["setPilotLibrary"] as? NSNumber,
               CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
         return n.doubleValue
     }
@@ -128,7 +140,8 @@ struct LibraryFile: Codable, Sendable {
     /// "2 presets and 1 CCT scale": zero counts left out.
     static func counted(presets: Int, scenes: Int, scales: Int) -> String {
         func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
-        let parts = [(presets, "preset"), (scenes, "custom scene"), (scales, "CCT scale")].filter { $0.0 > 0 }.map { count($0.0, $0.1) }
+        let parts = [(presets, "preset"), (scenes, "custom scene"), (scales, "CCT scale")]
+            .filter { $0.0 > 0 }.map { count($0.0, $0.1) }
         guard let last = parts.last else { return "" }
         return parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last
     }

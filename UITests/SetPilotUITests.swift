@@ -18,7 +18,8 @@ final class SetPilotUITests: XCTestCase {
     }
 
     func testMainWindowAndLightMenu() {
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15), "The main window didn't open")
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15),
+                      "The main window didn't open")
         let light = app.menuBars.menuBarItems["Light"]
         XCTAssertTrue(light.exists, "No Light menu")
         light.click()
@@ -29,16 +30,19 @@ final class SetPilotUITests: XCTestCase {
     func testSettingsOpens() {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
         app.typeKey(",", modifierFlags: .command)
-        XCTAssertTrue(app.staticTexts["iCloud sync"].waitForExistence(timeout: 10), "Settings didn't show its Sync section")
+        XCTAssertTrue(app.staticTexts["iCloud sync"].waitForExistence(timeout: 10),
+                      "Settings didn't show its Sync section")
         XCTAssertTrue(app.buttons["Export Diagnostics…"].exists)
     }
 
     func testOtherWindowsOpen() {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
         app.typeKey("l", modifierFlags: [.command, .option])
-        XCTAssertTrue(app.windows["Light Show"].waitForExistence(timeout: 10), "The Light Show window didn't open")
+        XCTAssertTrue(app.windows["Light Show"].waitForExistence(timeout: 10),
+                      "The Light Show window didn't open")
         app.typeKey("k", modifierFlags: [.command, .option])
         // "Console — <bulb>" once a named bulb's chosen.
-        XCTAssertTrue(app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Console'")).firstMatch.waitForExistence(timeout: 10), "The console didn't open")
+        XCTAssertTrue(app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Console'"))
+                          .firstMatch.waitForExistence(timeout: 10), "The console didn't open")
     }
 }

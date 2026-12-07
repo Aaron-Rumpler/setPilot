@@ -14,7 +14,8 @@ enum HandoffRoute: Hashable, Sendable {
     case lightShow
 
     static let prefix = "nz.aaronrumpler.setPilot."
-    static let types = ["controls", "customScenes", "customScene", "cctScales", "cctScale", "lightShow"].map { prefix + $0 }
+    static let types = ["controls", "customScenes", "customScene", "cctScales", "cctScale",
+                        "lightShow"].map { prefix + $0 }
 
     var activityType: String {
         switch self {
@@ -52,7 +53,8 @@ enum HandoffRoute: Hashable, Sendable {
         switch activity.activityType {
         case Self.prefix + "controls": self = .controls
         case Self.prefix + "customScenes": self = .customScenes
-        case Self.prefix + "customScene": if let id { self = .customScene(id) } else { self = .customScenes }
+        case Self.prefix + "customScene":
+            if let id { self = .customScene(id) } else { self = .customScenes }
         case Self.prefix + "cctScales": self = .cctScales
         case Self.prefix + "cctScale": if let id { self = .cctScale(id) } else { self = .cctScales }
         case Self.prefix + "lightShow": self = .lightShow

@@ -7,7 +7,9 @@ final class JSONLayoutTests: XCTestCase {
         for c in text.unicodeScalars {
             if inString {
                 out.unicodeScalars.append(c)
-                if escaping { escaping = false } else if c == "\\" { escaping = true } else if c == "\"" { inString = false }
+                if escaping {
+                    escaping = false
+                } else if c == "\\" { escaping = true } else if c == "\"" { inString = false }
             } else if c == "\"" {
                 inString = true
                 out.unicodeScalars.append(c)
@@ -22,7 +24,8 @@ final class JSONLayoutTests: XCTestCase {
         let sent = #"{"method":"setPilot","params":{"sceneId":4,"sceneId":257,"\u0073ceneId":1,"note":"a, b: {c}\"d","elm":[],"x":{}}}"#
         let laid = JSONLayout.indented(sent)
         XCTAssertEqual(tokens(laid), sent)
-        XCTAssertEqual(laid.components(separatedBy: "\"sceneId\"").count, 3, "a repeated key shows twice")
+        XCTAssertEqual(laid.components(separatedBy: "\"sceneId\"").count, 3,
+                       "a repeated key shows twice")
         XCTAssertTrue(laid.contains(#""\u0073ceneId""#), "escapes stay as written")
         XCTAssertTrue(laid.contains(#""note" : "a, b: {c}\"d""#), "strings untouched")
     }

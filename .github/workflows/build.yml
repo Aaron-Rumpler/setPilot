@@ -20,6 +20,9 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
+      # No Swift line over 100 characters, other than those in tools/long-lines-allowed.txt.
+      - name: Line length
+        run: python3 tools/check-line-length.py
       - name: Toolchain
         run: xcodebuild -version
       - name: Build

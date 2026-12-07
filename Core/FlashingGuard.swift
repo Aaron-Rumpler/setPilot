@@ -7,14 +7,16 @@ import SwiftUI
 struct ConfirmFlashing {
     /// With no guard to ask (a view outside every `flashingGuard`): one that flashes doesn't go
     /// unasked.
-    fileprivate var run: (_ name: String, _ flashes: Bool, _ unknown: Bool, _ unparsed: Bool, _ action: @escaping () -> Void) -> Void = { _, flashes, _, _, action in
+    fileprivate var run: (_ name: String, _ flashes: Bool, _ unknown: Bool, _ unparsed: Bool,
+                          _ action: @escaping () -> Void) -> Void = { _, flashes, _, _, action in
         if !flashes || !Flashing.asks { action() }
     }
 
     /// `unknown`: it can't be judged (one of the bulb's stored scenes), so it's asked about as one
     /// that may flash. `unparsed`: with `unknown`, the console's text that setPilot can't read
     /// (there may be no scene in it at all).
-    func callAsFunction(_ name: String, flashes: Bool, unknown: Bool = false, unparsed: Bool = false, _ action: @escaping () -> Void) {
+    func callAsFunction(_ name: String, flashes: Bool, unknown: Bool = false,
+                        unparsed: Bool = false, _ action: @escaping () -> Void) {
         run(name, flashes, unknown, unparsed, action)
     }
 }
@@ -47,10 +49,13 @@ final class FlashingRequests {
     /// Waiting to be asked about, in turn (a second may come before the first is taken).
     var requests: [Request] = []
 
-    /// `key`: as for Request; one already waiting with it isn't asked again (a link fired in a loop).
-    func ask(_ name: String, unknown: Bool = false, unparsed: Bool = false, key: String? = nil, _ action: @escaping () -> Void) {
+    /// `key`: as for Request; one already waiting with it isn't asked again (a link
+    /// fired in a loop).
+    func ask(_ name: String, unknown: Bool = false, unparsed: Bool = false, key: String? = nil,
+             _ action: @escaping () -> Void) {
         if key == nil || !requests.contains(where: { $0.key == key }) {
-            requests.append(Request(name: name, unknown: unknown, unparsed: unparsed, key: key, action: action))
+            requests.append(Request(name: name, unknown: unknown, unparsed: unparsed, key: key,
+                                    action: action))
         }
         #if os(macOS)
         HandoffRouter.shared.open(.controls) // the main window, where it's asked
@@ -89,7 +94,8 @@ private struct FlashingGuard: ViewModifier {
         let action: () -> Void
     }
 
-    /// The question's title: the scene by name, or with none (the console's inline scene) just this.
+    /// The question's title: the scene by name, or with none (the console's
+    /// inline scene) just this.
     private func title(_ p: Pending) -> String {
         if p.unparsed { return "This message may make the light flash quickly" }
         return Flashing.questionTitle(p.name, unknown: p.unknown)
@@ -100,7 +106,9 @@ private struct FlashingGuard: ViewModifier {
 
     private func ask(_ p: Pending) {
         // The same preset asked about already, and not yet answered: once is enough.
-        if let key = p.key, pending?.key == key || waiting.contains(where: { $0.key == key }) { return }
+        if let key = p.key, pending?.key == key || waiting.contains(where: { $0.key == key }) {
+            return
+        }
         if pending == nil { pending = p } else { waiting.append(p) }
     }
 
@@ -121,7 +129,8 @@ private struct FlashingGuard: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.confirmFlashing, ConfirmFlashing { name, flashes, unknown, unparsed, action in
+            .environment(\.confirmFlashing,
+                         ConfirmFlashing { name, flashes, unknown, unparsed, action in
                 guard asks && flashes else { return action() }
                 if elsewhere {
                     FlashingRequests.shared.ask(name, unknown: unknown, unparsed: unparsed, action)
@@ -135,11 +144,15 @@ private struct FlashingGuard: ViewModifier {
                 let all = FlashingRequests.shared.requests
                 FlashingRequests.shared.requests = []
                 for r in all {
-                    if asks { ask(Pending(name: r.name, unknown: r.unknown, unparsed: r.unparsed, key: r.key, action: r.action)) } else { r.action() }
+                    if asks {
+                        ask(Pending(name: r.name, unknown: r.unknown, unparsed: r.unparsed,
+                                    key: r.key, action: r.action))
+                    } else { r.action() }
                 }
             }
             .alert(title(pending ?? shown),
-                   isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil; next() } }),
+                   isPresented: Binding(get: { pending != nil },
+                                        set: { if !$0 { pending = nil; next() } }),
                    presenting: pending) { p in
                 Button("Play") { p.action() }
                 Button("Play, and Don't Ask Again") {
@@ -192,8 +205,8 @@ extension Model {
     var flashingSpeed: Int { isOn == nil || partsDiffer != .alike ? ItemLimits.speed.upperBound : max(100, Int(speed)) }
 
     /// Plays a custom scene that was asked about: only as it was then (not edited or deleted
-    /// meanwhile; the Mac's menu bar panel asks in the main window, others stay usable).
-    /// `speed`: the one asked about (the editor's Play on Bulb asks at 100); nil, the speed as it is.
+    /// meanwhile; the Mac's menu bar panel asks in the main window, others stay usable). `speed`:
+    /// the one asked about (the editor's Play on Bulb asks at 100); nil, the speed as it is.
     func playAsked(_ scene: CustomScene, speed: Int? = nil) {
         guard library.customScene(scene.id) == scene else {
             say("“\(scene.name)” was changed or deleted while being asked about; start it again")
@@ -212,7 +225,8 @@ extension Model {
     /// one of the bulb's stored scenes (which can't be judged, so counts).
     func flashes(_ colour: LightColour?) -> Bool {
         if colour?.isStoredScene == true { return true }
-        guard case let .custom(id, speed)? = colour, let scene = library.customScene(id) else { return false }
+        guard case let .custom(id, speed)? = colour,
+              let scene = library.customScene(id) else { return false }
         return flashes(scene, speed: speed)
     }
 
@@ -230,7 +244,8 @@ extension Model {
             // action that launched the app), and the status says why if it doesn't go.
             FlashingRequests.shared.ask(preset.name, unknown: cantJudge(preset.colour), key: preset.id.uuidString) { [self] in
                 // What was asked about: not a preset edited or deleted meanwhile.
-                guard unchanged(library.presets.first(where: { $0.id == preset.id }), asked: preset, scene: scene) else {
+                guard unchanged(library.presets.first(where: { $0.id == preset.id }), asked: preset,
+                                scene: scene) else {
                     say("“\(preset.name)” was changed or deleted while being asked about; start it again")
                     return
                 }
@@ -238,8 +253,11 @@ extension Model {
                 Task {
                     let mark = actionMark
                     let run = await Scripting.run(.preset(preset.id.uuidString), confirmed: true,
-                                                  askedAbout: .preset(preset, scene: scene), on: self)
-                    if let error = run.error { report(BulbReasons.statusLine(error.message), since: mark) }
+                                                  askedAbout: .preset(preset, scene: scene),
+                                                  on: self)
+                    if let error = run.error {
+                        report(BulbReasons.statusLine(error.message), since: mark)
+                    }
                 }
             }
         } else {

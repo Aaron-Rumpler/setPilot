@@ -60,7 +60,8 @@ struct LightSnippet: View {
                 .accessibilityHidden(colourName == nil)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.bulb.name ?? "Bulb").font(.headline).lineLimit(1)
-                Text(LightStateEntity(state).summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(LightStateEntity(state).summary).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
             Spacer(minLength: 8)
             Button(intent: SnippetBrightnessIntent(step: -10)) { Image(systemName: "sun.min") }
@@ -77,7 +78,9 @@ struct LightSnippet: View {
     /// Roughly the light's colour: off is dark, a temperature its white, a scene or colour as sent.
     private var colour: Color {
         guard state.on == true else { return .black }
-        if let k = state.temp, state.mode == "temperature" { return ColourTemperature.color(kelvin: Double(k)) }
+        if let k = state.temp, state.mode == "temperature" {
+            return ColourTemperature.color(kelvin: Double(k))
+        }
         if let ch = state.rgbcw, ch.count >= 3, state.mode == "rgbcw" {
             let white = Double(max(ch.count > 3 ? ch[3] : 0, ch.count > 4 ? ch[4] : 0)) / 255
             func mix(_ v: Int) -> Double { min(1, Double(v) / 255 + white) }
@@ -90,7 +93,9 @@ struct LightSnippet: View {
     /// (the summary says so).
     private var colourName: String? {
         guard state.on == true else { return nil }
-        if let k = state.temp, state.mode == "temperature" { return ColourNames.name(kelvin: Double(k)) }
+        if let k = state.temp, state.mode == "temperature" {
+            return ColourNames.name(kelvin: Double(k))
+        }
         if let ch = state.rgbcw, ch.count >= 3, state.mode == "rgbcw" {
             func at(_ i: Int) -> Int { ch.count > i ? ch[i] : 0 }
             return LightColour.rgbcw(r: at(0), g: at(1), b: at(2), c: at(3), w: at(4)).colourName

@@ -17,12 +17,18 @@ import Foundation
 enum URLCommands {
     /// The command a URL asks for, or why it isn't one.
     static func command(from url: URL) -> Result<ScriptCommand, ScriptError> {
-        guard url.scheme?.lowercased() == "setpilot" else { return .failure(bad("Not a setpilot:// link.")) }
+        guard url.scheme?.lowercased() == "setpilot" else {
+            return .failure(bad("Not a setpilot:// link."))
+        }
         // setpilot://power?… or setpilot://x-callback-url/power?…
         var action = url.host()?.lowercased() ?? ""
-        if action == "x-callback-url" { action = url.pathComponents.dropFirst().first?.lowercased() ?? "" }
+        if action == "x-callback-url" {
+            action = url.pathComponents.dropFirst().first?.lowercased() ?? ""
+        }
         let items = queryItems(url)
-        func value(_ name: String) -> String? { items.first { $0.name.lowercased() == name }?.value }
+        func value(_ name: String) -> String? {
+            items.first { $0.name.lowercased() == name }?.value
+        }
         // A number that's there but isn't one is an error, not left out without a word.
         var invalid: String?
         func int(_ name: String) -> Int? {
@@ -53,11 +59,15 @@ enum URLCommands {
             switch value("on")?.lowercased() {
             case nil, "toggle": return .success(.power(nil))
             default:
-                guard let on = flag("on") else { return .failure(bad("on is true, false or toggle.")) }
+                guard let on = flag("on") else {
+                    return .failure(bad("on is true, false or toggle."))
+                }
                 return .success(.power(on))
             }
         case "brightness", "dimming", "dim":
-            guard let level = int("level") ?? int("value") else { return .failure(bad("Give level=1–100.")) }
+            guard let level = int("level") ?? int("value") else {
+                return .failure(bad("Give level=1–100."))
+            }
             return .success(.brightness(level))
         case "brighter", "dimmer":
             // 1–100: the action says which way (a negative step would go the other).
@@ -65,36 +75,52 @@ enum URLCommands {
             guard (1...100).contains(step) else { return .failure(bad("The step is 1–100.")) }
             return .success(.adjustBrightness(action == "brighter" ? step : -step))
         case "colour", "color", "rgb", "rgbcw":
-            let r = int("r") ?? 0, g = int("g") ?? 0, b = int("b") ?? 0, c = int("c") ?? 0, w = int("w") ?? 0
+            let r = int("r") ?? 0, g = int("g") ?? 0, b = int("b") ?? 0, c = int("c") ?? 0,
+                w = int("w") ?? 0
             return .success(.colour(r: r, g: g, b: b, c: c, w: w, power: switchOn))
         case "temperature", "temp", "kelvin":
-            guard let k = int("kelvin") ?? int("k") ?? int("value") else { return .failure(bad("Give kelvin=….")) }
+            guard let k = int("kelvin") ?? int("k") ?? int("value") else {
+                return .failure(bad("Give kelvin=…."))
+            }
             return .success(.temperature(k, scale: value("scale"), power: switchOn))
         case "scene":
-            guard let name = value("name") ?? value("id") else { return .failure(bad("Give name=… (or id=…).")) }
+            guard let name = value("name") ?? value("id") else {
+                return .failure(bad("Give name=… (or id=…)."))
+            }
             return .success(.scene(name, speed: int("speed"), power: switchOn))
         case "custom-scene", "customscene":
-            guard let name = value("name") ?? value("id") else { return .failure(bad("Give name=… (or id=…).")) }
+            guard let name = value("name") ?? value("id") else {
+                return .failure(bad("Give name=… (or id=…)."))
+            }
             return .success(.customScene(name, power: switchOn))
         case "speed":
-            guard let s = int("value") ?? int("speed") else { return .failure(bad("Give value=10–200.")) }
+            guard let s = int("value") ?? int("speed") else {
+                return .failure(bad("Give value=10–200."))
+            }
             return .success(.speed(s))
         case "preset":
-            guard let name = value("name") ?? value("id") else { return .failure(bad("Give name=… (or id=…).")) }
+            guard let name = value("name") ?? value("id") else {
+                return .failure(bad("Give name=… (or id=…)."))
+            }
             return .success(.preset(name))
         case "set":
             // Several at once: rgb=r,g,b[,c,w] | temp (with scale) | scene | custom; speed,
             // brightness, power=on|off.
             var rgb: [Int]?
             if let text = value("rgb") {
-                let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
-                guard parts.allSatisfy({ $0 != nil }) else { return .failure(bad("rgb is r,g,b (and optionally c,w), each 0–255.")) }
+                let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+                    .map { Int($0.trimmingCharacters(in: .whitespaces)) }
+                guard parts.allSatisfy({ $0 != nil }) else {
+                    return .failure(bad("rgb is r,g,b (and optionally c,w), each 0–255."))
+                }
                 rgb = parts.compactMap { $0 }
             }
             let power = flag("power")
             if value("power") != nil, power == nil { return .failure(bad("power is on or off.")) }
-            return .success(.set(ScriptChange(rgbcw: rgb, temp: int("temp") ?? int("kelvin"), scale: value("scale"),
-                                              scene: value("scene"), customScene: value("custom"), speed: int("speed"),
+            return .success(.set(ScriptChange(rgbcw: rgb, temp: int("temp") ?? int("kelvin"),
+                                              scale: value("scale"),
+                                              scene: value("scene"), customScene: value("custom"),
+                                              speed: int("speed"),
                                               brightness: int("brightness"), power: power)))
         case "list":
             guard let kind = value("what").flatMap({ ScriptList(rawValue: $0.lowercased()) }) else {
@@ -102,7 +128,9 @@ enum URLCommands {
             }
             return .success(.list(kind))
         case "switch", "bulb":
-            guard let bulb = value("bulb") ?? value("name") else { return .failure(bad("Give bulb=… (a name, MAC or address).")) }
+            guard let bulb = value("bulb") ?? value("name") else {
+                return .failure(bad("Give bulb=… (a name, MAC or address)."))
+            }
             return .success(.switchBulb(bulb))
         default:
             unknownAction = true
@@ -112,20 +140,28 @@ enum URLCommands {
         // The action first (an unknown one says so), then a number that isn't one (not "Give …"
         // for it), then what doesn't go with it, said rather than ignored: `on` only where it
         // switches the bulb on, a fade only on changes.
-        if !unknownAction, let invalid { return .failure(bad("\(invalid) has to be a whole number.")) }
+        if !unknownAction, let invalid {
+            return .failure(bad("\(invalid) has to be a whole number."))
+        }
         guard case .success(let command) = parsed else { return parsed }
-        let switches: Set<String> = ["colour", "color", "rgb", "rgbcw", "temperature", "temp", "kelvin", "scene", "custom-scene", "customscene"]
+        let switches: Set<String> = ["colour", "color", "rgb", "rgbcw", "temperature", "temp",
+                                     "kelvin", "scene", "custom-scene", "customscene"]
         if value("on") != nil, action != "power" {
             if !switches.contains(action) {
-                return .failure(bad(action == "set" ? "Use power=on with set, not on=." : "on doesn't go with \(action)."))
+                return .failure(bad(action == "set"
+                                    ? "Use power=on with set, not on=."
+                                    : "on doesn't go with \(action)."))
             }
             if flag("on") == nil { return .failure(bad("on is true or false.")) }
         }
-        if value("fade") != nil, !command.changes { return .failure(bad("A fade doesn't go with \(action).")) }
+        if value("fade") != nil, !command.changes {
+            return .failure(bad("A fade doesn't go with \(action)."))
+        }
         // A speed only where it's taken (a custom scene's goes with set).
         if value("speed") != nil, !["scene", "speed", "set"].contains(action) {
             return .failure(bad(["custom-scene", "customscene"].contains(action)
-                ? "speed doesn't go with \(action): use set?custom=…&speed=…." : "speed doesn't go with \(action)."))
+                ? "speed doesn't go with \(action): use set?custom=…&speed=…."
+                : "speed doesn't go with \(action)."))
         }
         return parsed
     }
@@ -133,18 +169,26 @@ enum URLCommands {
     /// The query, with "+" as a space as many launchers encode one (before the percent-decoding,
     /// so an encoded "+", %2B, stays a "+").
     static func queryItems(_ url: URL) -> [URLQueryItem] {
-        let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems ?? []
+        let encoded =
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems ?? []
         return encoded.map { item in
             URLQueryItem(name: item.name.removingPercentEncoding ?? item.name,
-                         value: item.value.map { $0.replacingOccurrences(of: "+", with: "%20").removingPercentEncoding ?? $0 })
+                         value: item.value.map {
+                             $0.replacingOccurrences(of: "+", with: "%20")
+                                 .removingPercentEncoding ?? $0
+                         })
         }
     }
 
-    private static func bad(_ message: String) -> ScriptError { ScriptError(code: .badArguments, message: message) }
+    private static func bad(_ message: String) -> ScriptError {
+        ScriptError(code: .badArguments, message: message)
+    }
 
     /// The fade a link asks for (fade=ms, for any change), if any.
     static func fade(from url: URL) -> Int? {
-        queryItems(url).first { $0.name.lowercased() == "fade" }?.value.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        queryItems(url).first {
+            $0.name.lowercased() == "fade"
+        }?.value.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
     }
 
     /// Callbacks are an allowlist: setPilot opens an x-success or x-error only if it's a web link
@@ -159,7 +203,8 @@ enum URLCommands {
     /// under any of them is opened only in the form `isShortcutsCallback` takes.
     static func isShortcutsScheme(_ scheme: String) -> Bool {
         let s = scheme.lowercased()
-        return s == "shortcuts" || s == "workflow" || s.hasPrefix("shortcuts-") || s.hasPrefix("workflow-")
+        return s == "shortcuts" || s == "workflow" || s.hasPrefix("shortcuts-")
+               || s.hasPrefix("workflow-")
     }
 
     /// Whether a callback under one of Shortcuts' schemes is the one its Open X-Callback URL adds
@@ -200,7 +245,8 @@ enum URLCommands {
         let key = result.error == nil ? "x-success" : "x-error"
         guard let target = items.first(where: { $0.name.lowercased() == key })?.value,
               !target.trimmingCharacters(in: .whitespaces).isEmpty else { return .absent }
-        guard var callback = URLComponents(string: target), let scheme = callback.scheme?.lowercased() else {
+        guard var callback = URLComponents(string: target),
+              let scheme = callback.scheme?.lowercased() else {
             return .refused("The \(key) link wasn't opened. It isn't a link setPilot can open.")
         }
         if isShortcutsScheme(scheme) {
@@ -234,11 +280,14 @@ enum URLCommands {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "+&=")
         let encoded = extra.map { item in
-            URLQueryItem(name: item.name.addingPercentEncoding(withAllowedCharacters: allowed) ?? item.name,
+            URLQueryItem(name: item.name.addingPercentEncoding(withAllowedCharacters: allowed)
+                         ?? item.name,
                          value: item.value?.addingPercentEncoding(withAllowedCharacters: allowed))
         }
         callback.percentEncodedQueryItems = (callback.percentEncodedQueryItems ?? []) + encoded
-        guard let back = callback.url else { return .refused("The \(key) link wasn't opened. It isn't a link setPilot can open.") }
+        guard let back = callback.url else {
+            return .refused("The \(key) link wasn't opened. It isn't a link setPilot can open.")
+        }
         return .open(back)
     }
 }

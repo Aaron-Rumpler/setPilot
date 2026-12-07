@@ -26,7 +26,8 @@ extension Model {
         copy.points = scale.points.map { var p = $0; p.id = UUID(); return p }
         // Before it's added (and saved): a newer build's fields go with it.
         library.copyExtras(from: scale.id, to: copy.id,
-                           remapping: Dictionary(zip(scale.points.map(\.id), copy.points.map(\.id)), uniquingKeysWith: { a, _ in a }))
+                           remapping: Dictionary(zip(scale.points.map(\.id), copy.points.map(\.id)),
+                                                 uniquingKeysWith: { a, _ in a }))
         library.updateScale(copy, for: mac)
         return copy
     }
@@ -107,7 +108,8 @@ struct ScaleStrip: View {
                 let t = Double(i) / 16
                 let k = range.lowerBound + Int(Double(range.upperBound - range.lowerBound) * t)
                 guard let ch = scale.channels(at: k),
-                      let rgb = LightColour.rgbcw(r: ch.r, g: ch.g, b: ch.b, c: ch.c, w: ch.w).swatch else { return nil }
+                      let rgb = LightColour.rgbcw(r: ch.r, g: ch.g, b: ch.b, c: ch.c, w: ch.w)
+                          .swatch else { return nil }
                 return .init(color: rgb.color, location: t)
             }, startPoint: .leading, endPoint: .trailing)
             .accessibilityHidden(true)
@@ -129,7 +131,8 @@ struct CCTScaleEditor: View {
             // Not edited while the stored scales are a newer build's: changes would be lost.
             let locked = !model.library.canEdit(Library.cctScalesKey)
             Form {
-                // Also for a bulb whose own stored scales are a newer build's (kept aside meanwhile).
+                // Also for a bulb whose own stored scales are a newer
+                // build's (kept aside meanwhile).
                 if let note = model.library.newerNote(forScalesOf: mac) {
                     Section { Label(note, systemImage: "info.circle").foregroundStyle(.secondary) }
                 }
@@ -147,11 +150,15 @@ struct CCTScaleEditor: View {
                             .disabled(scale.range == nil) // needs two points to cover any kelvin
                     }
                     Button {
-                        if let extended = scale.extendedDownwards() { binding.wrappedValue = extended }
+                        if let extended = scale.extendedDownwards() {
+                            binding.wrappedValue = extended
+                        }
                     } label: {
-                        Text(verbatim: "Extend Below \(scale.sorted.first?.kelvin ?? 0) K") // verbatim: no "1,541"
+                        // verbatim: no "1,541"
+                        Text(verbatim: "Extend Below \(scale.sorted.first?.kelvin ?? 0) K")
                     }
-                    .disabled(scale.points.count >= ItemLimits.scalePoints || scale.extendedDownwards() == nil || locked)
+                    .disabled(scale.points.count >= ItemLimits.scalePoints
+                              || scale.extendedDownwards() == nil || locked)
                 } footer: {
                     Text("Between points, each channel changes in a straight line with kelvin, as in the bulb's own table, so a scale made from the bulb's default gives exactly what its temperature setting gives. Extending continues the line between the two lowest points until red is full, as WiZ's table would (on the ESP25_SHRGB_01's default, at about 1540 K). Changes apply the next time the kelvin is set.")
                 }
@@ -174,12 +181,16 @@ struct CCTScaleEditor: View {
                         let last = scale.sorted.last
                         var p = last ?? CCTScale.Point(kelvin: 2700)
                         p.id = UUID()
-                        p.kelvin = min(last?.kelvin ?? 2600, ItemLimits.kelvin.upperBound - 100) + 100 // as a point's kelvin field allows
+                        // as a point's kelvin field allows
+                        p.kelvin = min(last?.kelvin ?? 2600,
+                                       ItemLimits.kelvin.upperBound - 100) + 100
                         binding.wrappedValue.points.append(p)
                     } label: {
                         Label("Add Point", systemImage: "plus")
                     }
-                    .disabled(scale.points.count >= ItemLimits.scalePoints || (scale.sorted.last?.kelvin ?? 0) >= ItemLimits.kelvin.upperBound || locked)
+                    .disabled(scale.points.count >= ItemLimits.scalePoints
+                              || (scale.sorted.last?.kelvin ?? 0) >= ItemLimits.kelvin.upperBound
+                              || locked)
                 }
             }
             .formStyle(.grouped)
@@ -191,24 +202,33 @@ struct CCTScaleEditor: View {
 
     private func binding(_ mac: String) -> Binding<CCTScale>? {
         let lib = model.library
-        guard let scale = lib.scales(for: mac).first(where: { $0.id == scaleID }) else { return nil }
+        guard let scale = lib.scales(for: mac).first(where: { $0.id == scaleID }) else {
+            return nil
+        }
         return Binding(
             get: { lib.scales(for: mac).first { $0.id == scaleID } ?? scale },
             // Not once it's gone (a field committing as the editor closes after a delete would put
             // it back: updateScale adds a scale it doesn't find).
             set: { new in
-                guard lib.canEdit(Library.cctScalesKey) else { return } // (the views are disabled too)
-                if lib.scales(for: mac).contains(where: { $0.id == scaleID }) { lib.updateScale(new, for: mac) }
+                // (the views are disabled too)
+                guard lib.canEdit(Library.cctScalesKey) else { return }
+                if lib.scales(for: mac).contains(where: { $0.id == scaleID }) {
+                    lib.updateScale(new, for: mac)
+                }
             }
         )
     }
 
     private func pointBinding(_ scale: Binding<CCTScale>, _ id: UUID) -> Binding<CCTScale.Point>? {
-        guard let point = scale.wrappedValue.points.first(where: { $0.id == id }) else { return nil }
+        guard let point = scale.wrappedValue.points.first(where: { $0.id == id }) else {
+            return nil
+        }
         return Binding(
             get: { scale.wrappedValue.points.first { $0.id == id } ?? point },
             set: { new in
-                if let i = scale.wrappedValue.points.firstIndex(where: { $0.id == id }) { scale.wrappedValue.points[i] = new }
+                if let i = scale.wrappedValue.points.firstIndex(where: { $0.id == id }) {
+                    scale.wrappedValue.points[i] = new
+                }
             }
         )
     }
@@ -216,13 +236,16 @@ struct CCTScaleEditor: View {
     private func pointMenu(_ scale: Binding<CCTScale>, _ point: CCTScale.Point) -> some View {
         Menu {
             Button("Duplicate") {
-                guard scale.wrappedValue.points.count < ItemLimits.scalePoints else { return } // may have changed meanwhile
+                // may have changed meanwhile
+                guard scale.wrappedValue.points.count < ItemLimits.scalePoints else { return }
                 var copy = point
                 copy.id = UUID()
                 scale.wrappedValue.points.append(copy)
             }
             .disabled(scale.wrappedValue.points.count >= ItemLimits.scalePoints)
-            Button("Delete", role: .destructive) { scale.wrappedValue.points.removeAll { $0.id == point.id } }
+            Button("Delete", role: .destructive) {
+                scale.wrappedValue.points.removeAll { $0.id == point.id }
+            }
                 .disabled(scale.wrappedValue.points.count <= 2)
         } label: {
             Image(systemName: "ellipsis.circle")
@@ -238,21 +261,24 @@ struct CCTScaleEditor: View {
 struct PointEditor: View {
     @Binding var point: CCTScale.Point
     @FocusState private var kelvinFocused: Bool
-    /// At least this wide, so it lines up with the other rows; wider with larger text (iPhone and iPad).
+    /// At least this wide, so it lines up with the other rows; wider with larger
+    /// text (iPhone and iPad).
     @ScaledMetric private var labelWidth: CGFloat = 100
 
     var body: some View {
         HStack {
             Text("Temperature").frame(minWidth: labelWidth, alignment: .leading)
-            TextField("Temperature", value: Binding(get: { point.kelvin }, set: { point.kelvin = ItemLimits.kelvin.clamp($0) }),
+            TextField("Temperature",
+                      value: Binding(get: { point.kelvin },
+                                     set: { point.kelvin = ItemLimits.kelvin.clamp($0) }),
                       format: .number.grouping(.never))
                 .focused($kelvinFocused)
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 #if os(iOS)
                 .keyboardType(.numberPad)
-                // The number pad has no Return: Done ends editing, which is when the kelvin is taken
-                // (not as it's typed, which would re-sort the point at every digit).
+                // The number pad has no Return: Done ends editing, which is when the kelvin is
+                // taken (not as it's typed, which would re-sort the point at every digit).
                 .toolbar {
                     if kelvinFocused {
                         ToolbarItemGroup(placement: .keyboard) {
@@ -264,18 +290,22 @@ struct PointEditor: View {
                 #endif
             Text("K").foregroundStyle(.secondary)
             RoundedRectangle(cornerRadius: 5)
-                .fill((LightColour.rgbcw(r: point.r, g: point.g, b: point.b, c: point.c, w: point.w).swatch?.color ?? .black))
+                .fill((LightColour.rgbcw(r: point.r, g: point.g, b: point.b, c: point.c, w: point.w)
+                           .swatch?.color ?? .black))
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
                 .frame(width: 36, height: 22)
                 // What the point's channels look like, in words.
                 .accessibilityElement()
                 .accessibilityLabel("Point colour")
-                .accessibilityValue(LightColour.rgbcw(r: point.r, g: point.g, b: point.b, c: point.c, w: point.w).colourName ?? "")
+                .accessibilityValue(LightColour.rgbcw(r: point.r, g: point.g, b: point.b,
+                                                      c: point.c, w: point.w).colourName ?? "")
         }
         IntSliderRow(label: "Red", value: $point.r, range: ItemLimits.channel, tint: .red)
         IntSliderRow(label: "Green", value: $point.g, range: ItemLimits.channel, tint: .green)
         IntSliderRow(label: "Blue", value: $point.b, range: ItemLimits.channel, tint: .blue)
-        IntSliderRow(label: "Cool white", value: $point.c, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 6500))
-        IntSliderRow(label: "Warm white", value: $point.w, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 2700))
+        IntSliderRow(label: "Cool white", value: $point.c, range: ItemLimits.channel,
+                     tint: ColourTemperature.color(kelvin: 6500))
+        IntSliderRow(label: "Warm white", value: $point.w, range: ItemLimits.channel,
+                     tint: ColourTemperature.color(kelvin: 2700))
     }
 }

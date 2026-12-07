@@ -8,7 +8,9 @@ struct LightCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Light") {
-            Button(model.isOn == true ? "Switch Off" : "Switch On") { model.power(model.isOn != true) }
+            Button(model.isOn == true ? "Switch Off" : "Switch On") {
+                model.power(model.isOn != true)
+            }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(!model.canControl)
             Button("Undo Light Change") { model.undo() } // also Edit › Undo (⌘Z)

@@ -41,8 +41,9 @@ struct ScriptError: Error, Codable, Equatable, Sendable {
     }
     var code: Code
     var message: String
-    /// With a refusal for flashing light: what a place that can ask (the watch, Shortcuts) asks
-    /// about before running it again, confirmed. Not sent to the command-line tool, which can't ask.
+    /// With a refusal for flashing light: what a place that can ask (the watch, Shortcuts)
+    /// asks about before running it again, confirmed. Not sent to the command-line
+    /// tool, which can't ask.
     var question: FlashingQuestion? = nil
 
     private enum CodingKeys: String, CodingKey { case code, message }
@@ -82,11 +83,12 @@ enum ScriptCommand: Codable, Sendable {
     case adjustBrightness(Int)
     /// `power`: true switches the bulb on too; nil leaves it as it is (as the controls do).
     case colour(r: Int, g: Int, b: Int, c: Int, w: Int, power: Bool?)
-    /// `scale`: a CCT scale's name or ID, "bulb" for the bulb's own, nil for Temperature as last used.
+    /// `scale`: a CCT scale's name or ID, "bulb" for the bulb's own, nil for
+    /// Temperature as last used.
     case temperature(Int, scale: String?, power: Bool?)
     /// A scene by name or number: built in, or stored on the bulb (Custom Mode 1–10, numbers
-    /// 256–265: asked about first, or refused where that can't be, while setPilot asks before scenes
-    /// that may flash).
+    /// 256–265: asked about first, or refused where that can't be, while setPilot asks before
+    /// scenes that may flash).
     case scene(String, speed: Int?, power: Bool?)
     /// One of your custom scenes, by name or ID.
     case customScene(String, power: Bool?)
@@ -132,19 +134,23 @@ struct ScriptChange: Codable, Equatable, Sendable {
     /// true switches on, false off; nil leaves it.
     var power: Bool?
 
-    init(rgbcw: [Int]? = nil, temp: Int? = nil, scale: String? = nil, scene: String? = nil, customScene: String? = nil,
+    init(rgbcw: [Int]? = nil, temp: Int? = nil, scale: String? = nil, scene: String? = nil,
+         customScene: String? = nil,
          speed: Int? = nil, brightness: Int? = nil, power: Bool? = nil) {
-        (self.rgbcw, self.temp, self.scale, self.scene, self.customScene) = (rgbcw, temp, scale, scene, customScene)
+        (self.rgbcw, self.temp, self.scale, self.scene, self.customScene) =
+            (rgbcw, temp, scale, scene, customScene)
         (self.speed, self.brightness, self.power) = (speed, brightness, power)
     }
 }
 
-/// A line the command-line tool sends the app: one command, or a request for the state as it changes.
+/// A line the command-line tool sends the app: one command, or a request for the
+/// state as it changes.
 struct ScriptRequest: Codable, Sendable {
     var command: ScriptCommand?
     /// The fade for this change, in ms (setPilot's trans); nil for the controls' fade.
     var fade: Int?
-    /// Keep the connection open, the app writing the state (one LightState per line) when it changes.
+    /// Keep the connection open, the app writing the state (one LightState per
+    /// line) when it changes.
     var watch: Bool?
     /// When the command was given (seconds since 1970): waits for the bulb count from then (the
     /// app may have had to be launched first), and a change too late to send isn't.
@@ -153,10 +159,12 @@ struct ScriptRequest: Codable, Sendable {
 
 /// Where the Mac app and the command-line tool meet: a socket in their shared App Group container.
 enum ScriptSocket {
-    /// The App Group (Team ID prefixed, so no provisioning profile is needed on the Mac), from the
-    /// Info.plist key the build fills in. Nil without a team (an ad-hoc build): no shared container then.
+    /// The App Group (Team ID prefixed, so no provisioning profile is needed on the Mac),
+    /// from the Info.plist key the build fills in. Nil without a team (an ad-hoc build):
+    /// no shared container then.
     static var appGroup: String? {
-        guard let id = Bundle.main.object(forInfoDictionaryKey: "SetPilotAppGroup") as? String, isTeamGroup(id) else { return nil }
+        guard let id = Bundle.main.object(forInfoDictionaryKey: "SetPilotAppGroup") as? String,
+              isTeamGroup(id) else { return nil }
         return id
     }
 
@@ -171,7 +179,8 @@ enum ScriptSocket {
     /// In the group's container.
     static func path(for group: String?) -> String? {
         guard let group,
-              let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
+              let dir = FileManager.default.containerURL(
+                  forSecurityApplicationGroupIdentifier: group) else { return nil }
         return dir.appendingPathComponent("cli.sock").path
     }
 
@@ -180,7 +189,8 @@ enum ScriptSocket {
     /// NUL included), and the group container's path, under the home folder, can be longer than
     /// that with a long user name. Then the address holds just the file's name, relative to the
     /// container, made the working directory for the moment it takes.
-    static func withAddress(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+    static func withAddress(_ path: String,
+                            _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
         var address = sockaddr_un()
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
         var bytes = Array(path.utf8)
@@ -188,7 +198,8 @@ enum ScriptSocket {
         if bytes.count >= capacity {
             let url = URL(fileURLWithPath: path)
             restore = FileManager.default.currentDirectoryPath
-            guard FileManager.default.changeCurrentDirectoryPath(url.deletingLastPathComponent().path) else { return -1 }
+            guard FileManager.default.changeCurrentDirectoryPath(
+                url.deletingLastPathComponent().path) else { return -1 }
             bytes = Array(url.lastPathComponent.utf8)
         }
         defer { if let restore { FileManager.default.changeCurrentDirectoryPath(restore) } }
@@ -198,7 +209,9 @@ enum ScriptSocket {
             buffer[bytes.count] = 0
         }
         return withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                body($0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
         }
     }
 }

@@ -31,7 +31,11 @@ struct RootView: View {
                 // and settings.
                 NavigationSplitView {
                     // Choosing another screen starts it afresh (not on the last one's path).
-                    List(selection: Binding(get: { pane }, set: { pane = $0; paneChosen = true; detailPath = NavigationPath() })) { controls }
+                    List(selection: Binding(get: { pane }, set: {
+                        pane = $0
+                        paneChosen = true
+                        detailPath = NavigationPath()
+                    })) { controls }
                         .navigationTitle(model.currentName ?? "setPilot")
                         .refreshable { await model.refresh() }
                         .handoff(.controls)
@@ -39,7 +43,9 @@ struct RootView: View {
                 } detail: {
                     NavigationStack(path: $detailPath) {
                         Group {
-                            if let pane { paneView(pane) } else { Text("Choose from the list.").foregroundStyle(.secondary) }
+                            if let pane {
+                                paneView(pane)
+                            } else { Text("Choose from the list.").foregroundStyle(.secondary) }
                         }
                         .navigationDestination(for: HandoffRoute.self) { route in
                             destination(route).onAppear { openDetail = route }
@@ -48,7 +54,9 @@ struct RootView: View {
                     .id(pane) // a new pane starts its own stack
                     // Something opened in it (from a row, or a new one), the first pane shown too:
                     // a pane that's been used, kept as the layout changes.
-                    .onChange(of: detailPath) { _, p in if p.isEmpty { openDetail = nil } else { paneChosen = true } }
+                    .onChange(of: detailPath) { _, p in
+                        if p.isEmpty { openDetail = nil } else { paneChosen = true }
+                    }
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
@@ -97,9 +105,15 @@ struct RootView: View {
             commandSection
         }
         Section {
-            NavigationLink(value: Pane.route(.customScenes)) { Label("Custom Scenes", systemImage: "sparkles") }
-            NavigationLink(value: Pane.route(.lightShow)) { Label("Light Show", systemImage: "play.rectangle") }
-            NavigationLink(value: Pane.route(.cctScales)) { Label("CCT Scales", systemImage: "thermometer.medium") }
+            NavigationLink(value: Pane.route(.customScenes)) {
+                Label("Custom Scenes", systemImage: "sparkles")
+            }
+            NavigationLink(value: Pane.route(.lightShow)) {
+                Label("Light Show", systemImage: "play.rectangle")
+            }
+            NavigationLink(value: Pane.route(.cctScales)) {
+                Label("CCT Scales", systemImage: "thermometer.medium")
+            }
             NavigationLink(value: Pane.settings) { Label("Settings", systemImage: "gearshape") }
         }
     }
@@ -140,8 +154,11 @@ struct RootView: View {
     private func go(_ route: HandoffRoute) {
         // A scene or scale that isn't here (not synced yet, or a scale of another bulb): its list.
         var route = route
-        if case .customScene(let id) = route, model.library.customScene(id) == nil { route = .customScenes }
-        if case .cctScale(let id) = route, !model.library.scales(for: model.chosenMAC).contains(where: { $0.id == id }) {
+        if case .customScene(let id) = route, model.library.customScene(id) == nil {
+            route = .customScenes
+        }
+        if case .cctScale(let id) = route,
+           !model.library.scales(for: model.chosenMAC).contains(where: { $0.id == id }) {
             route = .cctScales
         }
         if sizeClass == .regular {
@@ -189,7 +206,8 @@ struct RootView: View {
         case .cctScales: CCTScalesList(model: model)
         case .cctScale(let id): CCTScaleEditor(model: model, scaleID: id).handoff(route)
         // Its own title: the media's name, or "Light Show".
-        case .lightShow: LightShowView(model: model).navigationBarTitleDisplayMode(.inline).handoff(route)
+        case .lightShow:
+            LightShowView(model: model).navigationBarTitleDisplayMode(.inline).handoff(route)
         }
     }
 
@@ -220,7 +238,8 @@ struct RootView: View {
                 Label(model.currentName ?? address, systemImage: "lightbulb")
                     .font(.headline)
                 Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
         }
@@ -259,7 +278,8 @@ struct RootView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.linkText)
                         if model.link == .connected {
-                            Text(!model.live ? "No live updates" : model.pushSeen ? "Live updates" : "Live updates (none yet)")
+                            Text(!model.live ? "No live updates"
+                                 : model.pushSeen ? "Live updates" : "Live updates (none yet)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else if model.link == .unreachable, !model.status.isEmpty {
@@ -350,29 +370,40 @@ struct RootView: View {
     @ViewBuilder private var liveRows: some View {
             switch model.mode {
             case .rgbcw:
-                MobileSlider(label: "Red", tint: .red, range: ItemLimits.channel.asDouble, value: model.binding(\.r))
-                MobileSlider(label: "Green", tint: .green, range: ItemLimits.channel.asDouble, value: model.binding(\.g))
-                MobileSlider(label: "Blue", tint: .blue, range: ItemLimits.channel.asDouble, value: model.binding(\.b))
-                MobileSlider(label: "Cool white", tint: ColourTemperature.color(kelvin: 6500), range: ItemLimits.channel.asDouble,
+                MobileSlider(label: "Red", tint: .red, range: ItemLimits.channel.asDouble,
+                             value: model.binding(\.r))
+                MobileSlider(label: "Green", tint: .green, range: ItemLimits.channel.asDouble,
+                             value: model.binding(\.g))
+                MobileSlider(label: "Blue", tint: .blue, range: ItemLimits.channel.asDouble,
+                             value: model.binding(\.b))
+                MobileSlider(label: "Cool white", tint: ColourTemperature.color(kelvin: 6500),
+                             range: ItemLimits.channel.asDouble,
                              value: model.binding(\.c))
-                MobileSlider(label: "Warm white", tint: ColourTemperature.color(kelvin: 2700), range: ItemLimits.channel.asDouble,
+                MobileSlider(label: "Warm white", tint: ColourTemperature.color(kelvin: 2700),
+                             range: ItemLimits.channel.asDouble,
                              value: model.binding(\.w))
             case .temp, .custom:
                 TemperatureScalePicker(model: model)
                 if model.mode == .custom, let range = model.activeScale?.range {
-                    MobileSlider(label: "Temperature", tint: ColourTemperature.color(kelvin: model.customKelvin),
-                                 range: Double(range.lowerBound)...Double(range.upperBound), mired: true,
+                    MobileSlider(label: "Temperature",
+                                 tint: ColourTemperature.color(kelvin: model.customKelvin),
+                                 range: Double(range.lowerBound)...Double(range.upperBound),
+                                 mired: true,
                                  value: model.binding(\.customKelvin))
                 } else {
-                    MobileSlider(label: "Temperature", tint: ColourTemperature.color(kelvin: model.temp), range: model.tempRange,
+                    MobileSlider(label: "Temperature",
+                                 tint: ColourTemperature.color(kelvin: model.temp),
+                                 range: model.tempRange,
                                  mired: true, value: model.binding(\.temp))
                 }
             case .scene:
                 ScenePicker(model: model)
                     .pickerStyle(.navigationLink)
-                MobileSlider(label: "Speed", range: ItemLimits.speed.asDouble, value: model.binding(\.speed))
+                MobileSlider(label: "Speed", range: ItemLimits.speed.asDouble,
+                             value: model.binding(\.speed))
             }
-            MobileSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
+            MobileSlider(label: "Brightness", range: model.minDimming...100, unit: "%",
+                         value: model.binding(\.dimming))
             ControlsFadeRow(model: model)
     }
 
@@ -392,7 +423,8 @@ struct RootView: View {
                     Label(mismatch, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
-                } else if !model.status.isEmpty, model.link != .unreachable { // (shown under the bulb then)
+                } else if !model.status.isEmpty, model.link != .unreachable {
+                    // (shown under the bulb then)
                     Text(model.status).font(.footnote).foregroundStyle(.secondary)
                 }
             }

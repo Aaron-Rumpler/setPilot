@@ -11,7 +11,8 @@ final class LightShowLiveActivity {
     private var activity: Activity<LightShowAttributes>?
     private var lastUpdate = Date.distantPast
     private var pendingUpdate: Task<Void, Never>?
-    /// The system refused one (too many, say): not asked again at every change until the show stops.
+    /// The system refused one (too many, say): not asked again at every change
+    /// until the show stops.
     private var refused = false
     /// Why Play on the activity didn't start the show, until it plays.
     private var note: String?
@@ -25,7 +26,9 @@ final class LightShowLiveActivity {
     /// One left from before (the app was quit or crashed during a show): end it.
     static func endLeftovers() {
         Task {
-            for activity in Activity<LightShowAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+            for activity in Activity<LightShowAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
         }
     }
 
@@ -34,11 +37,15 @@ final class LightShowLiveActivity {
     func changed(_ player: LightShowPlayer, now: Bool = false) {
         if player.isPlaying { note = nil }
         if activity == nil {
-            guard Self.drawn, !refused, player.isPlaying, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-            let attributes = LightShowAttributes(title: player.mediaName ?? "Light Show", show: player.show?.title ?? player.showName)
+            guard Self.drawn, !refused, player.isPlaying,
+                  ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+            let attributes = LightShowAttributes(title: player.mediaName ?? "Light Show",
+                                                 show: player.show?.title ?? player.showName)
             let s = state(player)
             do {
-                activity = try Activity.request(attributes: attributes, content: ActivityContent(state: s, staleDate: Self.stale(s)))
+                activity = try Activity.request(
+                    attributes: attributes,
+                    content: ActivityContent(state: s, staleDate: Self.stale(s)))
             } catch {
                 refused = true
                 return
@@ -57,7 +64,8 @@ final class LightShowLiveActivity {
         let wait = now ? 0 : max(0, 1 - Date.now.timeIntervalSince(lastUpdate))
         pendingUpdate = Task { [weak self, weak player] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            guard !Task.isCancelled, let self, let player, let activity = self.activity else { return }
+            guard !Task.isCancelled, let self, let player,
+                  let activity = self.activity else { return }
             self.lastUpdate = .now
             let s = self.state(player)
             await activity.update(ActivityContent(state: s, staleDate: Self.stale(s)))
@@ -90,8 +98,11 @@ final class LightShowLiveActivity {
     }
 
     private func state(_ player: LightShowPlayer) -> LightShowAttributes.ContentState {
-        let cue = player.currentCue.flatMap { i in player.show.map { $0.cues.indices.contains(i) ? $0.cues[i] : nil } ?? nil }
-        return .init(playing: player.isPlaying, position: player.time, at: .now, duration: player.duration,
+        let cue = player.currentCue.flatMap { i in
+            player.show.map { $0.cues.indices.contains(i) ? $0.cues[i] : nil } ?? nil
+        }
+        return .init(playing: player.isPlaying, position: player.time, at: .now,
+                     duration: player.duration,
                      cue: cue?.label, swatch: player.swatch, note: note)
     }
 }

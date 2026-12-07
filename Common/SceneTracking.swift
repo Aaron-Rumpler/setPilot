@@ -83,7 +83,8 @@ struct SceneTracker {
     /// A change of this device's is starting (the controls', or the console's setPilot or
     /// setState). `previousAnswered`: the change before it was answered. `previousTries`: how
     /// many times the last setPilot went. `end`: when this change's tries end.
-    mutating func changeStarted(previousAnswered: Bool, previousTries: Int, end: Date, at now: Date) {
+    mutating func changeStarted(previousAnswered: Bool, previousTries: Int, end: Date,
+                                at now: Date) {
         // A setPilot that went lately and hasn't been answered, or one that went more than once
         // and was answered just now: a late answer to it can still come, and would be taken for
         // this one's first (replies carry no ID).
@@ -115,7 +116,8 @@ struct SceneTracker {
     /// A setPilot answered ok, while `ticket` is the latest change. `first`: the change's first
     /// answer. `forSpeed`: the answer to its scene's speed, sent after, which doesn't say the
     /// scene went. `chosen`: the custom scene the controls play now.
-    mutating func pilotAnswered(ticket: Int, success: Bool = true, first: Bool, forSpeed: Bool = false, chosen: UUID?, at now: Date) {
+    mutating func pilotAnswered(ticket: Int, success: Bool = true, first: Bool,
+                                forSpeed: Bool = false, chosen: UUID?, at now: Date) {
         // The app's own custom scene taken (this change's first answer is its): known to play.
         // If that answer may be a late one to an earlier setPilot, the next is taken for its
         // own instead.
@@ -156,19 +158,21 @@ struct SceneTracker {
     /// tries lands after it (its retries were stopped): only its fade, with a moment over, not the
     /// change's whole time. `p`: what was read; `before`: what the controls showed before taking it
     /// (nil if values were still to go); `sent`: the keys this change set, checked as sent instead.
-    mutating func readBack(ticket: Int, asSent: Bool, read p: [String: Any] = [:], before c: Controls? = nil,
+    mutating func readBack(ticket: Int, asSent: Bool, read p: [String: Any] = [:],
+                           before c: Controls? = nil,
                            sent: Set<String> = [], at now: Date) {
         // Not as sent: the answer that confirmed its scene may not have been its own.
         if !asSent { forgetConfirmed(by: ticket) }
         // Pushes aren't taken while a change waits, so another device's change meanwhile shows only
-        // here: a scene, speed or brightness this change didn't set and the controls didn't show.
-        // A change that started a scene sent without a speed plays it at the bulb's own speed, which
+        // here: a scene, speed or brightness this change didn't set and the controls didn't show. A
+        // change that started a scene sent without a speed plays it at the bulb's own speed, which
         // the controls' old one needn't be, so its speed isn't compared.
         if let c {
             func num(_ k: String) -> Int? { (p[k] as? NSNumber)?.intValue }
-            let elsewhere = (!sent.contains("sceneId") && num("sceneId").map { $0 != (c.sceneId ?? 0) } == true)
-                || (!sent.contains("speed") && !sent.contains("sceneId") && !c.speedOwed && c.sceneId != nil
-                    && num("speed").map { $0 != c.speed } == true)
+            let elsewhere = (!sent.contains("sceneId")
+                                 && num("sceneId").map { $0 != (c.sceneId ?? 0) } == true)
+                || (!sent.contains("speed") && !sent.contains("sceneId") && !c.speedOwed
+                    && c.sceneId != nil && num("speed").map { $0 != c.speed } == true)
                 || (!sent.contains("dimming") && num("dimming").map { $0 != c.dimming } == true)
             if elsewhere { unjudge() }
         }
@@ -221,7 +225,8 @@ struct SceneTracker {
     /// (or still to go) and, for a push, past its own send's echo: one that shows the light
     /// changed (a push says it did) is another device's doing. Every setPilot plays its custom
     /// scenes under the same inline ID, so what plays isn't known from here.
-    private mutating func changedElsewhere(_ p: [String: Any], push: Bool, _ c: Controls, at now: Date) {
+    private mutating func changedElsewhere(_ p: [String: Any], push: Bool, _ c: Controls,
+                                           at now: Date) {
         guard !c.busy, !push || now > echoUntil else { return }
         // Pushes not known to arrive: a read is the only sign, and a change alike wouldn't show.
         if !push, c.pushesUnseen { return unjudge() }
@@ -297,7 +302,8 @@ struct SceneTracker {
 
     /// Why a faster speed was held back.
     enum Hold: Equatable {
-        /// One of the bulb's stored scenes (Custom Mode 1–10): setPilot can't tell how fast it goes.
+        /// One of the bulb's stored scenes (Custom Mode 1–10): setPilot can't tell
+        /// how fast it goes.
         case storedScene
         /// The inline scene isn't known.
         case unknownScene

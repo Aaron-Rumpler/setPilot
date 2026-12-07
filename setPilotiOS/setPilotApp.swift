@@ -24,7 +24,8 @@ struct SetPilotMobileApp: App {
         // as for the opener below: the system shows nothing of a widget's or control's error.
         WidgetPerformer.handler = { command in
             // A preset deleted since the widget last updated: said as the widget would.
-            if case .applyPreset(let id) = command, !Shared.model.library.presets.contains(where: { $0.id == id }) {
+            if case .applyPreset(let id) = command,
+               !Shared.model.library.presets.contains(where: { $0.id == id }) {
                 Shared.model.say(BulbReasons.statusLine(BulbReasons.presetGone))
                 throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
             }
@@ -53,7 +54,10 @@ struct SetPilotMobileApp: App {
             do {
                 try await openPreset(id)
             } catch let error as WizIntentError {
-                Shared.model.report(BulbReasons.statusLine(String(localized: error.localizedStringResource)), since: mark) // (not a LocalizedError)
+                // (not a LocalizedError)
+                Shared.model.report(
+                    BulbReasons.statusLine(String(localized: error.localizedStringResource)),
+                    since: mark)
             } catch {
                 Shared.model.report(BulbReasons.statusLine(error.localizedDescription), since: mark)
             }
@@ -74,7 +78,8 @@ struct SetPilotMobileApp: App {
         .commands { LightCommands(model: model) } // an iPad's keyboard: ⇧⌘P, ⌘1–⌘9
         .onChange(of: phase) { _, new in
             if new == .active { model.resume() }
-            // Pushes are lost while it's suspended: resume and background wakes tell (Model.noteAwake).
+            // Pushes are lost while it's suspended: resume and
+            // background wakes tell (Model.noteAwake).
             if new == .background { model.enteringBackground() }
             // The widgets with when the bulb was last heard, once, before the app's suspended.
             // At .inactive, just before .background: still in the foreground, so the reload
@@ -85,8 +90,10 @@ struct SetPilotMobileApp: App {
 }
 
 final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
         MainActor.assumeIsolated {
             QuickActions.update(Shared.model.library)
             // Launched in the background (woken by the watch, say): the scene phase doesn't change
@@ -94,7 +101,8 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
             if application.applicationState == .background { Shared.model.enteringBackground() }
         }
         #if WIZ_ICLOUD
-        application.registerForRemoteNotifications() // iCloud tells the sync engine about changes this way
+        // iCloud tells the sync engine about changes this way
+        application.registerForRemoteNotifications()
         #endif
         return true
     }
@@ -102,14 +110,16 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
     #if WIZ_ICLOUD
     /// A silent push. The Control zone's (the account's library changed on another device) has
     /// CloudLibrary look again; the sync engine's own are nothing to do here.
-    func application(_ application: UIApplication,
-                     didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
         await CloudLibrary.shared.remoteNotification(userInfo) ? .newData : .noData
     }
     #endif
 
     /// The scene's delegate takes the Home Screen quick actions (QuickActions.swift).
-    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+    func application(_ application: UIApplication,
+                     configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
         config.delegateClass = PhoneSceneDelegate.self

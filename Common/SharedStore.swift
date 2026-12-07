@@ -9,9 +9,11 @@ enum SharedStore {
     /// On the Mac, Team-ID prefixed (no provisioning profile needed), from the Info.plist key the
     /// build fills in; nil in an ad-hoc build, which has no team.
     static let group: String? = {
-        guard let id = Bundle.main.object(forInfoDictionaryKey: "SetPilotAppGroup") as? String else { return nil }
+        guard let id = Bundle.main.object(forInfoDictionaryKey: "SetPilotAppGroup") as? String
+        else { return nil }
         let team = id.prefix { $0 != "." }
-        return team.count == 10 && team.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) ? id : nil
+        return team.count == 10
+               && team.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) ? id : nil
     }()
     #else
     static let group: String? = "group.nz.aaronrumpler.setPilot"

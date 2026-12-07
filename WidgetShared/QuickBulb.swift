@@ -5,7 +5,8 @@ import Network
 /// the app. Uses the address and ready-made preset requests the app left in the App Group.
 enum QuickBulb {
     static func perform(_ command: WidgetCommand) async throws {
-        guard let host = SharedStore.defaults.string(forKey: SharedStore.addressKey), !host.isEmpty else {
+        guard let host = SharedStore.defaults.string(forKey: SharedStore.addressKey),
+              !host.isEmpty else {
             throw WidgetError(localizedStringResource: "Choose a bulb in setPilot first.")
         }
         // One timeout for the whole tap, reading included (as anything waits): a change that went
@@ -25,7 +26,9 @@ enum QuickBulb {
             let result = reply["result"] as? [String: Any]
             isOn = result?["state"] as? Bool
             if let d = (result?["dimming"] as? NSNumber)?.doubleValue { level = d }
-            guard isOn != nil else { throw WidgetError(localizedStringResource: "Couldn't read whether the bulb is on.") }
+            guard isOn != nil else {
+                throw WidgetError(localizedStringResource: "Couldn't read whether the bulb is on.")
+            }
         }
         switch command {
         case .applyPreset(let id):
@@ -33,7 +36,8 @@ enum QuickBulb {
             // (it has one action); a widget opens the app for one (OpenPresetWidgetIntent), so
             // there this button was drawn before it was one, and hasn't been redrawn yet.
             if SharedStore.asksFirst(id) {
-                // Not in the shared list (rarely: both are written together): gone, as far as this knows.
+                // Not in the shared list (rarely: both are written together): gone, as
+                // far as this knows.
                 guard let preset = SharedStore.presets.first(where: { $0.id == id }) else {
                     throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
                 }
@@ -41,22 +45,27 @@ enum QuickBulb {
                 // flash: worded as the app's runner words it.
                 let stored = (SharedStore.defaults.stringArray(forKey: SharedStore.storedPresetsKey) ?? []).contains(id.uuidString)
                 // Listed with the question off (the Mac app quitting): not told to turn it off.
-                guard SharedStore.defaults.object(forKey: SharedStore.asksKey) as? Bool ?? true else {
+                guard SharedStore.defaults.object(forKey: SharedStore.asksKey) as? Bool
+                      ?? true else {
                     let what = stored ? "may flash quickly" : "flashes quickly"
                     throw WidgetError(localizedStringResource: "“\(preset.name)” \(what). Open setPilot to play it.")
                 }
-                throw WidgetError(localizedStringResource: "\(BulbReasons.flashes(preset.name, unknown: stored))")
+                throw WidgetError(
+                    localizedStringResource: "\(BulbReasons.flashes(preset.name, unknown: stored))")
             }
-            let all = SharedStore.defaults.dictionary(forKey: SharedStore.presetParamsKey) as? [String: Data] ?? [:]
+            let all = SharedStore.defaults.dictionary(
+                forKey: SharedStore.presetParamsKey) as? [String: Data] ?? [:]
             guard let data = all[id.uuidString],
-                  let params = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                  let params =
+                      try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 // Known, but with nothing to send: its custom scene or CCT scale has gone.
                 if SharedStore.presets.contains(where: { $0.id == id }) {
                     throw WidgetError(localizedStringResource: "\(BulbReasons.presetPartGone)")
                 }
                 throw WidgetError(localizedStringResource: "\(BulbReasons.presetGone)")
             }
-            _ = try await send(host, "setPilot", params, by: deadline) // no "state": switches the bulb on
+            // no "state": switches the bulb on
+            _ = try await send(host, "setPilot", params, by: deadline)
             remember { s in
                 s.isOn = true
                 if let d = (params["dimming"] as? NSNumber)?.doubleValue { s.dimming = d }
@@ -65,7 +74,10 @@ enum QuickBulb {
             let on = on ?? !(isOn ?? false)
             // As the app: setPilot with the controls' fade (setState has none).
             var params: [String: Any] = ["state": on]
-            if let trans = SharedStore.defaults.object(forKey: SharedStore.controlsTransKey) as? Int { params["trans"] = trans }
+            if let trans = SharedStore.defaults.object(
+                forKey: SharedStore.controlsTransKey) as? Int {
+                params["trans"] = trans
+            }
             _ = try await send(host, "setPilot", params, by: deadline)
             remember { $0.isOn = on }
         case .dimDelta(let delta):
@@ -74,7 +86,10 @@ enum QuickBulb {
             let floor = SharedStore.snapshot?.minDimming ?? 10
             let target = min(max((level ?? 100) + Double(delta), floor), 100)
             var params: [String: Any] = ["dimming": Int(target)]
-            if let trans = SharedStore.defaults.object(forKey: SharedStore.controlsTransKey) as? Int { params["trans"] = trans }
+            if let trans = SharedStore.defaults.object(
+                forKey: SharedStore.controlsTransKey) as? Int {
+                params["trans"] = trans
+            }
             if isOn == false { params["state"] = false }
             _ = try await send(host, "setPilot", params, by: deadline)
             remember { s in
@@ -98,7 +113,8 @@ enum QuickBulb {
 
     /// Tried as the app tries (BulbTiming), up to `deadline`: nothing goes out after it. One
     /// connection for all the tries, so a reply to any of them counts, until the deadline.
-    static func send(_ host: String, _ method: String, _ params: [String: Any], by deadline: Date) async throws -> [String: Any] {
+    static func send(_ host: String, _ method: String, _ params: [String: Any],
+                     by deadline: Date) async throws -> [String: Any] {
         let key = SigningKeyStore.get(SigningKeyStore.current)
         let conn = NWConnection(host: NWEndpoint.Host(host), port: 38899, using: .udp)
         let inbox = ReplyInbox()
@@ -107,9 +123,11 @@ enum QuickBulb {
         defer { conn.cancel() }
         func answered() throws -> [String: Any]? {
             guard let reply = inbox.reply else { return nil }
-            // An answer, but a refusal (a parameter this firmware doesn't take, say): no use retrying.
+            // An answer, but a refusal (a parameter this firmware doesn't take,
+            // say): no use retrying.
             if let error = reply["error"] as? [String: Any] {
-                let message = error["message"] as? String ?? (error["code"] as? Int).map { "error \($0)" } ?? "an error"
+                let message = error["message"] as? String
+                    ?? (error["code"] as? Int).map { "error \($0)" } ?? "an error"
                 throw WidgetError(localizedStringResource: "The bulb refused \(method): \(message)")
             }
             return reply
@@ -120,7 +138,9 @@ enum QuickBulb {
             let left = deadline.timeIntervalSinceNow
             // The first try only with time for its answer too (what the last try is given): one
             // applied with its reply just too late would be reported as not answered.
-            guard left > (sent ? 0.05 : BulbTiming.answerTimeout - BulbTiming.replyWindow) else { break }
+            guard left > (sent ? 0.05 : BulbTiming.answerTimeout - BulbTiming.replyWindow) else {
+                break
+            }
             // Signed afresh for each try: its own sigTs, in case the bulb refuses a repeat.
             guard let data = RequestSigning.message(method, params: params, key: key) else {
                 throw WidgetError(localizedStringResource: "Couldn't make the request.")
@@ -146,7 +166,11 @@ enum QuickBulb {
 
     private static func receive(_ conn: NWConnection, into inbox: ReplyInbox) {
         conn.receiveMessage { data, _, _, error in
-            if let obj = data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) { inbox.take(obj) }
+            if let obj = data.flatMap({
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }) {
+                inbox.take(obj)
+            }
             if error == nil { receive(conn, into: inbox) }
         }
     }
