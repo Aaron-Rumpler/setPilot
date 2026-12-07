@@ -43,8 +43,9 @@ for (path, line), count in sorted(stale.items()):
     print(f'No longer matches a line (listed {count} more time(s) than found): {path}:{line[:60]}…')
 if found or stale:
     if found:
-        print(f'{found} line(s) over {LIMIT} characters. Wrap them, or, for a string shown to '
-              f"people that can't be split cleanly, add the line to tools/long-lines-allowed.txt.")
+        print(f"{found} line(s) over {LIMIT} characters. Wrap them, or, for a line that can't be "
+              f'split cleanly (usually a string shown to people), add it to '
+              f'tools/long-lines-allowed.txt, once for each time it appears.')
     if stale:
         print('Remove the entries above from tools/long-lines-allowed.txt.')
     sys.exit(1)
