@@ -1,9 +1,12 @@
 import Foundation
 
 /// What an app shares with its widgets and controls, in the App Group's user defaults: the
-/// bulb's last state, the presets, and (on iPhone) the bulb's address and each preset's
-/// ready-made setPilot parameters. Without the App Group (it needs the entitlement) this falls
-/// back to the process's own defaults, and widgets just show nothing useful.
+/// bulb's last state, the presets (with their custom scenes' swatches), and what a widget's
+/// action needs to send itself (the bulb's address, each preset's ready-made setPilot
+/// parameters, which ones to ask about first, and the controls' fade). The Mac's actions always
+/// send it themselves; the iPhone's only when the system runs the action in the extension. Without
+/// the App Group (it needs the entitlement) this falls back to the process's own defaults, and
+/// widgets just show nothing useful.
 enum SharedStore {
     #if os(macOS)
     /// On the Mac, Team-ID prefixed (no provisioning profile needed), from the Info.plist key the
