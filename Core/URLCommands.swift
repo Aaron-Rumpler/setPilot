@@ -32,12 +32,16 @@ extension URLCommands {
         case .open(let link): back = link
         case .absent:
             // Without a callback, a failure shows as the status (there's nowhere else to say it).
-            if let error = result.error { model.report(BulbReasons.statusLine(error.message), since: mark) }
+            if let error = result.error {
+                model.report(BulbReasons.statusLine(error.message), since: mark)
+            }
             return
         case .refused(let reason):
             // One given but not opened: said, after the failure if there was one, so a shortcut
             // left waiting for its answer has a reason shown.
-            let failure = result.error.map { $0.message.hasSuffix(".") ? $0.message + " " : $0.message + ". " } ?? ""
+            let failure = result.error.map {
+                $0.message.hasSuffix(".") ? $0.message + " " : $0.message + ". "
+            } ?? ""
             model.report(BulbReasons.statusLine(failure + reason), since: mark)
             return
         }

@@ -13,8 +13,10 @@ enum SigningKeyStore {
     /// team gets errSecMissingEntitlement).
     private static let dataProtection: Bool = {
         #if os(macOS)
-        let probe: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecUseDataProtectionKeychain as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        let probe: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecUseDataProtectionKeychain as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
         return SecItemCopyMatching(probe as CFDictionary, nil) != errSecMissingEntitlement
         #else
         return true
@@ -22,10 +24,13 @@ enum SigningKeyStore {
     }()
 
     private static func base(_ account: String? = nil) -> [String: Any] {
-        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service]
         if dataProtection { q[kSecUseDataProtectionKeychain as String] = true }
         #if WIZ_APP_GROUPS
-        if dataProtection, let group = SharedStore.group { q[kSecAttrAccessGroup as String] = group }
+        if dataProtection, let group = SharedStore.group {
+            q[kSecAttrAccessGroup as String] = group
+        }
         #endif
         if let account { q[kSecAttrAccount as String] = account }
         return q
@@ -36,7 +41,8 @@ enum SigningKeyStore {
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -53,7 +59,8 @@ enum SigningKeyStore {
         if status == errSecItemNotFound {
             var add = base(account)
             add[kSecValueData as String] = data
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock // widgets run while locked
+            // widgets run while locked
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             status = SecItemAdd(add as CFDictionary, nil)
         }
         return status == errSecSuccess
@@ -68,10 +75,12 @@ enum SigningKeyStore {
             q[kSecReturnAttributes as String] = true
             q[kSecMatchLimit as String] = kSecMatchLimitAll
             var out: CFTypeRef?
-            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let items = out as? [[String: Any]] else { return [:] }
+            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+                  let items = out as? [[String: Any]] else { return [:] }
             var keys: [String: String] = [:]
             for item in items {
-                guard let account = item[kSecAttrAccount as String] as? String, account != current, let key = get(account) else { continue }
+                guard let account = item[kSecAttrAccount as String] as? String, account != current,
+                      let key = get(account) else { continue }
                 keys[account] = key
             }
             return keys
@@ -81,11 +90,13 @@ enum SigningKeyStore {
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitAll
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let items = out as? [[String: Any]] else { return [:] }
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+              let items = out as? [[String: Any]] else { return [:] }
         var keys: [String: String] = [:]
         for item in items {
             guard let account = item[kSecAttrAccount as String] as? String, account != current,
-                  let data = item[kSecValueData as String] as? Data, let key = String(data: data, encoding: .utf8) else { continue }
+                  let data = item[kSecValueData as String] as? Data,
+                  let key = String(data: data, encoding: .utf8) else { continue }
             keys[account] = key
         }
         return keys

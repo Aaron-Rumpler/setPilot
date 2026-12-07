@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A value for VoiceOver: "40%", or for a temperature its colour in words too ("2700 K, warm white").
+/// A value for VoiceOver: "40%", or for a temperature its colour in words too
+/// ("2700 K, warm white").
 func spokenValue(_ value: Double, unit: String) -> String {
     let number = "\(Int(value))\(unit)"
     return unit == " K" ? "\(number), \(ColourNames.name(kelvin: value))" : number
@@ -22,10 +23,13 @@ struct ValueRow: View {
                 HStack {
                     Text(label)
                     Spacer()
-                    Text(verbatim: "\(Int(value))\(unit)").monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: "\(Int(value))\(unit)").monospacedDigit()
+                        .foregroundStyle(.secondary)
                         .accessibilityLabel(spokenValue(value, unit: unit))
                 }
-                Gauge(value: min(max(value, range.lowerBound), range.upperBound), in: range) { EmptyView() }
+                Gauge(value: min(max(value, range.lowerBound), range.upperBound), in: range) {
+                    EmptyView()
+                }
                     .gaugeStyle(.accessoryLinearCapacity)
                     .tint(tint)
                     .accessibilityHidden(true)
@@ -56,7 +60,8 @@ struct ValueEditor: View {
         VStack(spacing: 6) {
             Button { typing = true } label: {
                 Text(verbatim: "\(Int(value))\(unit)")
-                    .font(.system(size: valueSize, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: valueSize, weight: .semibold, design: .rounded)
+                              .monospacedDigit())
                     .minimumScaleFactor(0.4)
                     .lineLimit(1)
             }
@@ -68,14 +73,20 @@ struct ValueEditor: View {
             .accessibilityAdjustableAction { direction in
                 set(Stepping.next(value, up: direction == .increment, by: coarse, in: range))
             }
-            Gauge(value: min(max(value, range.lowerBound), range.upperBound), in: range) { EmptyView() }
+            Gauge(value: min(max(value, range.lowerBound), range.upperBound), in: range) {
+                EmptyView()
+            }
                 .gaugeStyle(.accessoryLinearCapacity)
                 .tint(tint)
                 .accessibilityHidden(true) // the value above says it
             HStack {
-                Button { set(Stepping.next(value, up: false, by: coarse, in: range)) } label: { Image(systemName: "minus") }
+                Button {
+                    set(Stepping.next(value, up: false, by: coarse, in: range))
+                } label: { Image(systemName: "minus") }
                     .accessibilityLabel("Down \(Int(coarse))")
-                Button { set(Stepping.next(value, up: true, by: coarse, in: range)) } label: { Image(systemName: "plus") }
+                Button {
+                    set(Stepping.next(value, up: true, by: coarse, in: range))
+                } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Up \(Int(coarse))")
             }
             Text(verbatim: "\(Int(range.lowerBound))–\(Int(range.upperBound))\(unit)")
@@ -88,8 +99,10 @@ struct ValueEditor: View {
         // would snap back to 2250, and turning up would do nothing.
         // (And up to the multiple above the top, so the top itself, 255 say, lines up with a stop.)
         .digitalCrownRotation($crown, from: (range.lowerBound / snapStep).rounded(.down) * snapStep,
-                              through: (range.upperBound / snapStep).rounded(.up) * snapStep, by: snapStep,
-                              sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
+                              through: (range.upperBound / snapStep).rounded(.up) * snapStep,
+                              by: snapStep,
+                              sensitivity: .medium, isContinuous: false,
+                              isHapticFeedbackEnabled: true)
         .onChange(of: crown) { _, new in
             // Not when the Crown is just being lined up with the value (opening the editor, or
             // after − and +): only a turn changes it, or a value off the round steps would be
@@ -174,7 +187,8 @@ struct NumberPad: View {
                     .buttonStyle(.bordered)
                     .frame(width: stepWidth)
                     .accessibilityLabel("Down \(Int(stepSize))")
-                TextField(String("\(Int(range.lowerBound))–\(Int(range.upperBound))"), text: $text) // String: no "1,541"
+                // String: no "1,541"
+                TextField(String("\(Int(range.lowerBound))–\(Int(range.upperBound))"), text: $text)
                     .textContentType(.telephoneNumber)
                     .multilineTextAlignment(.center)
                     .font(.title3.monospacedDigit())
@@ -203,7 +217,9 @@ struct NumberPad: View {
                         lineUp = number
                     }
                 } label: {
-                    Text(verbatim: ones ? "Steps of 1 · tap for \(Int(medium))" : "Steps of \(Int(medium)) · tap for 1")
+                    Text(verbatim: ones
+                         ? "Steps of 1 · tap for \(Int(medium))"
+                         : "Steps of \(Int(medium)) · tap for 1")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -241,7 +257,8 @@ struct NumberPad: View {
         .focusable()
         // Stops on multiples of the step, as in ValueEditor.
         .digitalCrownRotation($crown, from: (range.lowerBound / stepSize).rounded(.down) * stepSize,
-                              through: (range.upperBound / stepSize).rounded(.up) * stepSize, by: stepSize,
+                              through: (range.upperBound / stepSize).rounded(.up) * stepSize,
+                              by: stepSize,
                               sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
         .onChange(of: crown) { _, new in
             if let lineUp, abs(new - lineUp) <= stepSize / 2 {

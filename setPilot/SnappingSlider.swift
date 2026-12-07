@@ -78,7 +78,8 @@ struct SnappingSlider: NSViewRepresentable {
         if abs(slider.value - value) > 1e-6 { slider.value = value }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: SnapSliderContainer, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: SnapSliderContainer,
+                      context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 200, height: nsView.intrinsicContentSize.height)
     }
 
@@ -94,7 +95,8 @@ struct SnappingSlider: NSViewRepresentable {
         slider.onTracking = onEditingChanged
         // A temperature's colour in words too, for VoiceOver ("2700 K, warm white").
         if colourTemperatureStrip {
-            slider.valueDescription = { kelvin in "\(Int(kelvin.rounded())) K, \(ColourNames.name(kelvin: kelvin))" }
+            slider.valueDescription =
+                { kelvin in "\(Int(kelvin.rounded())) K, \(ColourNames.name(kelvin: kelvin))" }
         } else if !unit.isEmpty {
             let unit = unit
             slider.valueDescription = { "\(Int($0.rounded()))\(unit)" }
@@ -118,8 +120,9 @@ struct SnappingSlider: NSViewRepresentable {
         init(_ parent: SnappingSlider) { self.parent = parent }
 
         @objc func moved(_ sender: SnapSlider) {
-            // Pressing the knob without moving it (say, to hold it for a fine drag) changes nothing:
-            // snapping now would move a value that's off the round steps before it's dragged.
+            // Pressing the knob without moving it (say, to hold it for a fine drag)
+            // changes nothing: snapping now would move a value that's off the round
+            // steps before it's dragged.
             if sender.stillAtPress() { return }
             let snapped = sender.snap(sender.value)
             sender.value = snapped // knob jumps between steps
@@ -153,7 +156,10 @@ final class SnapSlider: NSSlider {
 
     var value: Double {
         get { scale.value(at: doubleValue, in: range) }
-        set { doubleValue = scale.position(of: min(max(newValue, range.lowerBound), range.upperBound), in: range) }
+        set {
+            doubleValue = scale.position(of: min(max(newValue, range.lowerBound), range.upperBound),
+                                         in: range)
+        }
     }
 
     /// The step in effect: whole numbers while Option is held, or during a drag that began with
@@ -221,7 +227,9 @@ final class SnapSlider: NSSlider {
     private func nudge(_ steps: Double) {
         // To the next round step, as the − and + beside it do (37 → 40 or 35, not 45 or 30).
         var v = value
-        for _ in 0..<Int(abs(steps)) { v = Stepping.next(v, up: steps > 0, by: currentStep, in: range) }
+        for _ in 0..<Int(abs(steps)) {
+            v = Stepping.next(v, up: steps > 0, by: currentStep, in: range)
+        }
         value = v
         sendAction(action, to: target)
     }
@@ -239,10 +247,14 @@ final class SnapSlider: NSSlider {
     override func accessibilityPerformIncrement() -> Bool { nudge(1); return true }
     override func accessibilityPerformDecrement() -> Bool { nudge(-1); return true }
     // In the slider's units, not the 0...1 track positions it works in.
-    override func accessibilityValue() -> Any? { NSNumber(value: (value * 1000).rounded() / 1000) } // not 3400.0000000000005
+    override func accessibilityValue() -> Any? {
+        NSNumber(value: (value * 1000).rounded() / 1000) // not 3400.0000000000005
+    }
     override func accessibilityMinValue() -> Any? { NSNumber(value: range.lowerBound) }
     override func accessibilityMaxValue() -> Any? { NSNumber(value: range.upperBound) }
-    override func accessibilityValueDescription() -> String? { valueDescription?(value) ?? super.accessibilityValueDescription() }
+    override func accessibilityValueDescription() -> String? {
+        valueDescription?(value) ?? super.accessibilityValueDescription()
+    }
 
     /// x of the knob's centre at `value`, in this view's coordinates.
     func knobCentreX(at value: Double) -> CGFloat {
@@ -273,7 +285,8 @@ final class SnapSliderContainer: NSView {
     override var isFlipped: Bool { true }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: Self.sliderHeight + (marks.isEmpty ? 0 : Self.marksSpace))
+        NSSize(width: NSView.noIntrinsicMetric,
+               height: Self.sliderHeight + (marks.isEmpty ? 0 : Self.marksSpace))
     }
 
     override func layout() {
@@ -292,7 +305,8 @@ final class SnapSliderContainer: NSView {
         for mark in marks where slider.range.contains(mark) {
             let x = slider.knobCentreX(at: mark)
             NSColor.tertiaryLabelColor.withAlphaComponent(alpha).setFill()
-            NSBezierPath(roundedRect: NSRect(x: x - 0.75, y: y + 1, width: 1.5, height: 4), xRadius: 0.75, yRadius: 0.75).fill()
+            NSBezierPath(roundedRect: NSRect(x: x - 0.75, y: y + 1, width: 1.5, height: 4),
+                         xRadius: 0.75, yRadius: 0.75).fill()
             let label = NSAttributedString(string: String(Int(mark)), attributes: attributes)
             let size = label.size()
             let lx = min(max(x - size.width / 2, 0), bounds.width - size.width)
@@ -311,7 +325,8 @@ final class SnapSliderCell: NSSliderCell {
         super.drawKnob(knobRect)
         guard fine else { return }
         let side = min(knobRect.width, knobRect.height)
-        let ring = NSRect(x: knobRect.midX - side / 2, y: knobRect.midY - side / 2, width: side, height: side).insetBy(dx: 1, dy: 1)
+        let ring = NSRect(x: knobRect.midX - side / 2, y: knobRect.midY - side / 2, width: side,
+                          height: side).insetBy(dx: 1, dy: 1)
         NSColor.controlAccentColor.setStroke()
         let path = NSBezierPath(ovalIn: ring)
         path.lineWidth = 2
@@ -330,7 +345,8 @@ final class SnapSliderCell: NSSliderCell {
         }
         let r = rect.height > 6 ? rect.insetBy(dx: 0, dy: (rect.height - 6) / 2) : rect
         let path = NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2)
-        NSGradient(colors: colours, atLocations: locations, colorSpace: .sRGB)?.draw(in: path, angle: 0)
+        NSGradient(colors: colours, atLocations: locations,
+                   colorSpace: .sRGB)?.draw(in: path, angle: 0)
         NSColor.separatorColor.setStroke()
         path.lineWidth = 0.5
         path.stroke()

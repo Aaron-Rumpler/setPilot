@@ -27,7 +27,8 @@ struct SharedItem: Transferable {
         }
     }
 
-    static let contentType = UTType(exportedAs: "nz.aaronrumpler.setpilot.item", conformingTo: .json)
+    static let contentType = UTType(exportedAs: "nz.aaronrumpler.setpilot.item",
+                                    conformingTo: .json)
 
     @MainActor
     static func preset(_ p: Preset, from library: Library) -> SharedItem {
@@ -38,7 +39,8 @@ struct SharedItem: Transferable {
         case .customCCT(let id, _): scale = library.scale(id)?.scale // not which bulb it's for
         default: break
         }
-        return SharedItem(file: .shared(preset: p, scene: scene, scale: scale), name: p.name, from: library)
+        return SharedItem(file: .shared(preset: p, scene: scene, scale: scale), name: p.name,
+                          from: library)
     }
 
     /// With the library, the scene's newer-build fields go with it.
@@ -47,9 +49,11 @@ struct SharedItem: Transferable {
         SharedItem(file: .shared(scene: s), name: s.name, from: library)
     }
 
-    /// The name, safe as a file's: no "/" or ":" (path characters), nor a dot or space at the start.
+    /// The name, safe as a file's: no "/" or ":" (path characters), nor a dot or
+    /// space at the start.
     var fileName: String {
-        var safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        var safe =
+            name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         while let c = safe.first, c == "." || c.isWhitespace { safe.removeFirst() }
         while let c = safe.last, c.isWhitespace { safe.removeLast() }
         return safe.isEmpty ? "setPilot item" : safe
@@ -68,7 +72,8 @@ struct SharedItem: Transferable {
             guard let data = item.data else { throw CocoaError(.fileWriteUnknown) }
             // Pretty, as a file people may open.
             let json = try JSONSerialization.jsonObject(with: data)
-            return try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+            return try JSONSerialization.data(withJSONObject: json,
+                                              options: [.prettyPrinted, .sortedKeys])
         }
         .suggestedFileName { "\($0.fileName).setpilot" }
         ProxyRepresentation { item in item.link ?? URL(string: "setpilot://")! }
@@ -92,12 +97,15 @@ final class IncomingItems {
 
     var pending: Offer? {
         didSet {
-            if pending != nil { showWindow() } else if oldValue != nil, !waiting.isEmpty { // closed: the next
+            if pending != nil { showWindow() } else if oldValue != nil, !waiting.isEmpty {
+                // closed: the next
                 let next = waiting.removeFirst()
                 DispatchQueue.main.async { // once this question's gone
                     MainActor.assumeIsolated {
                         // Another opened in the moment between: this one's still first.
-                        if self.pending == nil { self.pending = next } else { self.waiting.insert(next, at: 0) }
+                        if self.pending == nil {
+                            self.pending = next
+                        } else { self.waiting.insert(next, at: 0) }
                     }
                 }
             }
@@ -120,11 +128,16 @@ final class IncomingItems {
 
     /// From a setpilot://import link.
     func take(link url: URL) {
-        guard let b64 = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "item" })?.value
+        guard let b64 = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(
+                  where: { $0.name == "item" })?.value
         else { problem = "That link has nothing to add in it."; return }
-        var s = b64.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        var s =
+            b64.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while s.count % 4 != 0 { s += "=" }
-        guard let data = Data(base64Encoded: s) else { problem = "That link is incomplete: it may have been cut short."; return }
+        guard let data = Data(base64Encoded: s) else {
+            problem = "That link is incomplete: it may have been cut short."
+            return
+        }
         take(data: data)
     }
 
@@ -163,13 +176,16 @@ final class IncomingItems {
         let scales = f.allScales
         let names = f.presets.map(\.name) + f.customScenes.map(\.name) + scales.map(\.name)
         guard names.count > 4 else { return names.map { "“\($0)”" }.joined(separator: ", ") }
-        return LibraryFile.counted(presets: f.presets.count, scenes: f.customScenes.count, scales: scales.count)
+        return LibraryFile.counted(presets: f.presets.count, scenes: f.customScenes.count,
+                                   scales: scales.count)
     }
 }
 
 extension View {
     /// Asks before adding items shared with this device.
-    func incomingItemsPrompt(_ model: Model) -> some View { modifier(IncomingItemsPrompt(model: model)) }
+    func incomingItemsPrompt(_ model: Model) -> some View {
+        modifier(IncomingItemsPrompt(model: model))
+    }
 }
 
 private struct IncomingItemsPrompt: ViewModifier {
@@ -194,7 +210,8 @@ private struct IncomingItemsPrompt: ViewModifier {
 
     private func question(for offer: IncomingItems.Offer) -> Question {
         if let shown, shown.id == offer.id { return shown.question }
-        return Question(clashes: model.library.clashes(offer.file, bulb: model.chosenMAC), summary: IncomingItems.summary(of: offer.file))
+        return Question(clashes: model.library.clashes(offer.file, bulb: model.chosenMAC),
+                        summary: IncomingItems.summary(of: offer.file))
     }
 
     func body(content: Content) -> some View {
@@ -226,11 +243,14 @@ private struct IncomingItemsPrompt: ViewModifier {
         // An import's result: shown once no question is being asked.
         .onChange(of: incoming.imported) { _, text in if let text { shownImported = text } }
         .alert(incoming.imported ?? shownImported,
-               isPresented: Binding(get: { incoming.imported != nil && incoming.pending == nil }, set: { if !$0 { incoming.imported = nil } })) {
+               isPresented: Binding(get: { incoming.imported != nil && incoming.pending == nil },
+                                    set: { if !$0 { incoming.imported = nil } })) {
             Button("OK") { incoming.imported = nil }
         }
         .onChange(of: incoming.problem) { _, text in if let text { shownProblem = text } }
-        .alert("Couldn't add it", isPresented: Binding(get: { incoming.problem != nil }, set: { if !$0 { incoming.problem = nil } })) {
+        .alert("Couldn't add it",
+               isPresented: Binding(get: { incoming.problem != nil },
+                                    set: { if !$0 { incoming.problem = nil } })) {
             Button("OK") { incoming.problem = nil }
         } message: {
             Text(incoming.problem ?? shownProblem)
@@ -239,7 +259,8 @@ private struct IncomingItemsPrompt: ViewModifier {
 
     private func add(_ offer: IncomingItems.Offer, _ clash: Library.Clash) {
         keep(offer)
-        let added = model.library.merge(offer.file, bulb: model.chosenMAC, clash: clash, verb: offer.imported ? "Imported" : "Added")
+        let added = model.library.merge(offer.file, bulb: model.chosenMAC, clash: clash,
+                                        verb: offer.imported ? "Imported" : "Added")
         if offer.imported {
             // Said as an import without clashes says it, in an alert (a sentence), once this
             // question's gone.

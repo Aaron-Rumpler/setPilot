@@ -1,7 +1,9 @@
 import XCTest
 
 final class ColourNamesTests: XCTestCase {
-    private func name(_ r: Double, _ g: Double, _ b: Double) -> String { ColourNames.name(RGB(r: r, g: g, b: b)) }
+    private func name(_ r: Double, _ g: Double, _ b: Double) -> String {
+        ColourNames.name(RGB(r: r, g: g, b: b))
+    }
 
     func testHueFamilies() {
         XCTAssertEqual(name(1, 0, 0), "red")

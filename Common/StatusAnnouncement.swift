@@ -35,7 +35,8 @@ extension BulbReasons {
 
     /// A routine answer: the change went (or the state was read), as the controls show.
     static func routine(_ status: String) -> Bool {
-        status.hasSuffix(" ok") || ["Synced", "Bulb confirmed", "Switched on", "Switched off", "Up to date"].contains(status)
+        status.hasSuffix(" ok") || ["Synced", "Bulb confirmed", "Switched on", "Switched off",
+                                    "Up to date"].contains(status)
     }
 }
 
@@ -86,9 +87,9 @@ struct StatusAnnouncements {
         return true
     }
 
-    /// What a view that appeared at event `since` says now, if anything: the latest event, once it's
-    /// newer than both that and the last one said (by this view or another), unless it's a routine
-    /// answer.
+    /// What a view that appeared at event `since` says now, if anything: the latest event,
+    /// once it's newer than both that and the last one said (by this view or another), unless
+    /// it's a routine answer.
     mutating func announcement(since: Int) -> String? {
         guard event > since, event > said else { return nil }
         said = event
@@ -111,7 +112,8 @@ extension View {
     /// shown only while there's something to say, made with its event: its row's). `initial`: said
     /// as the view appears too (that line). Several views can show the same source's line (the
     /// Mac's menu bar panel and main window, the watch's screens): each event is said once.
-    func announcesStatus(of source: some StatusEventSource, since: Int? = nil, initial: Bool = false) -> some View {
+    func announcesStatus(of source: some StatusEventSource, since: Int? = nil,
+                         initial: Bool = false) -> some View {
         modifier(StatusAnnouncer(source: source, since: since, initial: initial))
     }
 }
@@ -133,7 +135,8 @@ extension View {
     func body(content: Content) -> some View {
         content
             .onChange(of: source.statusEvent, initial: initial) {
-                guard let text = source.statusAnnouncements.announcement(since: since ?? appeared) else { return }
+                guard let text = source.statusAnnouncements.announcement(since: since ?? appeared)
+                else { return }
                 AccessibilityNotification.Announcement(AttributedString(text)).post()
             }
     }

@@ -43,16 +43,19 @@ struct ControlsView: View {
                     .overlay {
                         if link.pending.contains("brightness") {
                             ProgressView().accessibilityLabel("Changing brightness")
-                                .allowsHitTesting(false) // taps on the buttons' inner edges still land
+                                // taps on the buttons' inner edges still land
+                                .allowsHitTesting(false)
                         }
                     }
                     .listRowBackground(Color.clear)
-                    ValueRow(label: "Brightness", value: binding(\.dimming, .dimming), range: s.minDimming...100, unit: "%")
+                    ValueRow(label: "Brightness", value: binding(\.dimming, .dimming),
+                             range: s.minDimming...100, unit: "%")
                 }
                 Section {
                     Picker("Mode", selection: Binding(get: { v.mode.choice }, set: { choice in
                         guard choice != v.mode.choice else { return }
-                        // The iPhone decides Temperature's scale (as last used); its reply updates the controls.
+                        // The iPhone decides Temperature's scale (as last used); its
+                        // reply updates the controls.
                         link.send(.modeChoice(choice))
                     })) {
                         ForEach(ModeChoice.allCases) { Text($0.rawValue).tag($0) }
@@ -63,11 +66,15 @@ struct ControlsView: View {
                     ControlsFadePicker(link: link, s: s)
                 }
                 Section {
-                    Button { link.send(.sync) } label: { Label("Sync", systemImage: "arrow.clockwise") }
+                    Button {
+                        link.send(.sync)
+                    } label: { Label("Sync", systemImage: "arrow.clockwise") }
                 }
                 LastCommandSection(s: s)
             } else {
-                Text(link.reachable ? (s?.link == .connected ? "The bulb's state isn't known yet." : "The bulb isn't connected on your iPhone.")
+                Text(link.reachable ? (s?.link == .connected
+                                       ? "The bulb's state isn't known yet."
+                                       : "The bulb isn't connected on your iPhone.")
                                     : "Can't reach your iPhone.")
                     .foregroundStyle(.secondary)
             }
@@ -82,26 +89,35 @@ struct ControlsView: View {
     @ViewBuilder private func modeControls(_ s: LightSnapshot, _ v: LightValues) -> some View {
         switch v.mode {
         case .rgbcw:
-            ValueRow(label: "Red", value: binding(\.r, .colour), range: ItemLimits.channel.asDouble, tint: .red)
-            ValueRow(label: "Green", value: binding(\.g, .colour), range: ItemLimits.channel.asDouble, tint: .green)
-            ValueRow(label: "Blue", value: binding(\.b, .colour), range: ItemLimits.channel.asDouble, tint: .blue)
-            ValueRow(label: "Cool white", value: binding(\.c, .colour), range: ItemLimits.channel.asDouble,
+            ValueRow(label: "Red", value: binding(\.r, .colour), range: ItemLimits.channel.asDouble,
+                     tint: .red)
+            ValueRow(label: "Green", value: binding(\.g, .colour),
+                     range: ItemLimits.channel.asDouble, tint: .green)
+            ValueRow(label: "Blue", value: binding(\.b, .colour),
+                     range: ItemLimits.channel.asDouble, tint: .blue)
+            ValueRow(label: "Cool white", value: binding(\.c, .colour),
+                     range: ItemLimits.channel.asDouble,
                      tint: ColourTemperature.color(kelvin: 6500))
-            ValueRow(label: "Warm white", value: binding(\.w, .colour), range: ItemLimits.channel.asDouble,
+            ValueRow(label: "Warm white", value: binding(\.w, .colour),
+                     range: ItemLimits.channel.asDouble,
                      tint: ColourTemperature.color(kelvin: 2700))
         case .temp, .custom:
             let scales = s.scales ?? []
-            Picker("CCT Scale", selection: Binding(get: { v.mode == .custom ? s.activeScale : nil }, set: { id in
+            Picker("CCT Scale", selection: Binding(get: {
+                v.mode == .custom ? s.activeScale : nil
+            }, set: { id in
                 link.send(.temperatureScale(id))
             })) {
                 Text("Bulb's own").tag(UUID?.none)
                 ForEach(scales) { Text($0.name).tag(Optional($0.id)) }
             }
             if v.mode == .custom, s.customMin < s.customMax {
-                ValueRow(label: "Temperature", value: binding(\.customKelvin, .colour), range: s.customMin...s.customMax,
+                ValueRow(label: "Temperature", value: binding(\.customKelvin, .colour),
+                         range: s.customMin...s.customMax,
                          unit: " K", tint: ColourTemperature.color(kelvin: v.customKelvin))
             } else {
-                ValueRow(label: "Temperature", value: binding(\.temp, .colour), range: s.tempMin...s.tempMax, unit: " K",
+                ValueRow(label: "Temperature", value: binding(\.temp, .colour),
+                         range: s.tempMin...s.tempMax, unit: " K",
                          tint: ColourTemperature.color(kelvin: v.temp))
             }
         case .scene:
@@ -125,12 +141,14 @@ struct ControlsView: View {
                     Text(Scenes.name(v.sceneId)).tag(WatchScene.builtin(v.sceneId))
                 }
             }
-            ValueRow(label: "Speed", value: binding(\.speed, .speed), range: ItemLimits.speed.asDouble)
+            ValueRow(label: "Speed", value: binding(\.speed, .speed),
+                     range: ItemLimits.speed.asDouble)
         }
     }
 
     private func currentScene(_ s: LightSnapshot, _ v: LightValues) -> WatchScene {
-        if v.sceneId == Scenes.inlineCustom, let c = s.customScene, link.scenes.contains(where: { $0.id == c }) { return .custom(c) }
+        if v.sceneId == Scenes.inlineCustom, let c = s.customScene,
+           link.scenes.contains(where: { $0.id == c }) { return .custom(c) }
         return .builtin(v.sceneId)
     }
 
@@ -146,7 +164,8 @@ struct ControlsView: View {
         values = v
     }
 
-    private func binding(_ kp: WritableKeyPath<LightValues, Double>, _ field: PilotField) -> Binding<Double> {
+    private func binding(_ kp: WritableKeyPath<LightValues, Double>,
+                         _ field: PilotField) -> Binding<Double> {
         Binding(
             get: { values?[keyPath: kp] ?? 0 },
             set: { new in
@@ -206,11 +225,16 @@ struct WatchComposeView: View {
                     }
                     switch kind {
                     case .rgbcw:
-                        ValueRow(label: "Red", value: $r, range: ItemLimits.channel.asDouble, tint: .red)
-                        ValueRow(label: "Green", value: $g, range: ItemLimits.channel.asDouble, tint: .green)
-                        ValueRow(label: "Blue", value: $b, range: ItemLimits.channel.asDouble, tint: .blue)
-                        ValueRow(label: "Cool white", value: $c, range: ItemLimits.channel.asDouble, tint: ColourTemperature.color(kelvin: 6500))
-                        ValueRow(label: "Warm white", value: $w, range: ItemLimits.channel.asDouble, tint: ColourTemperature.color(kelvin: 2700))
+                        ValueRow(label: "Red", value: $r, range: ItemLimits.channel.asDouble,
+                                 tint: .red)
+                        ValueRow(label: "Green", value: $g, range: ItemLimits.channel.asDouble,
+                                 tint: .green)
+                        ValueRow(label: "Blue", value: $b, range: ItemLimits.channel.asDouble,
+                                 tint: .blue)
+                        ValueRow(label: "Cool white", value: $c, range: ItemLimits.channel.asDouble,
+                                 tint: ColourTemperature.color(kelvin: 6500))
+                        ValueRow(label: "Warm white", value: $w, range: ItemLimits.channel.asDouble,
+                                 tint: ColourTemperature.color(kelvin: 2700))
                     case .temperature:
                         let range = kelvinRange(s)
                         Picker("CCT Scale", selection: Binding(get: { scale(s)?.id }, set: { id in
@@ -229,14 +253,18 @@ struct WatchComposeView: View {
                             ForEach(link.scenes) { Text($0.name).tag(WatchScene.custom($0.id)) }
                         }
                         Toggle("Change Speed", isOn: $includeSpeed)
-                        if includeSpeed { ValueRow(label: "Speed", value: $speed, range: ItemLimits.speed.asDouble) }
+                        if includeSpeed {
+                            ValueRow(label: "Speed", value: $speed,
+                                     range: ItemLimits.speed.asDouble)
+                        }
                     }
                 }
             }
             Section {
                 Toggle("Change Brightness", isOn: $includeDimming)
                 if includeDimming {
-                    ValueRow(label: "Brightness", value: $dimming, range: (s?.minDimming ?? 10)...100, unit: "%")
+                    ValueRow(label: "Brightness", value: $dimming,
+                             range: (s?.minDimming ?? 10)...100, unit: "%")
                 }
             }
             Section {
@@ -245,24 +273,31 @@ struct WatchComposeView: View {
                 }
             }
             Section {
-                // The iPhone's fade time setting is the default, if it has one.
-                // The setting gone meanwhile (turned off on the iPhone) shows as None, which is what's sent.
-                Picker("Fade", selection: Binding(get: { fadeChoice == .setting && s?.fade == nil ? .none : fadeChoice },
+                // The iPhone's fade time setting is the default, if it has one. The setting gone
+                // meanwhile (turned off on the iPhone) shows as None, which is what's sent.
+                Picker("Fade",
+                       selection: Binding(
+                           get: { fadeChoice == .setting && s?.fade == nil ? .none : fadeChoice },
                                                   set: { fadeChoice = $0 })) {
-                    ForEach(FadeChoice.options(setting: s?.fade), id: \.self) { Text($0.title(setting: s?.fade)).tag($0) }
+                    ForEach(FadeChoice.options(setting: s?.fade), id: \.self) {
+                        Text($0.title(setting: s?.fade)).tag($0)
+                    }
                 }
                 if fadeChoice == .custom {
-                    ValueRow(label: "Fade time", value: $fade, range: 0...Double(Fade.maximum), unit: " ms")
+                    ValueRow(label: "Fade time", value: $fade, range: 0...Double(Fade.maximum),
+                             unit: " ms")
                 }
             }
             Section {
                 Button {
-                    // Closed once it's done: on an error the change stays to try again (as on iPhone).
+                    // Closed once it's done: on an error the change stays to try
+                    // again (as on iPhone).
                     link.send(.compose(change(s))) { ok in if ok { dismiss() } }
                 } label: {
                     Label("Send", systemImage: "paperplane.fill")
                 }
-                .disabled(s?.canControl != true || change(s).isEmpty || change(s).allChannelsZero) // the bulb refuses all zeros
+                // the bulb refuses all zeros
+                .disabled(s?.canControl != true || change(s).isEmpty || change(s).allChannelsZero)
                 Button { load() } label: { Label("From Bulb", systemImage: "arrow.uturn.backward") }
             } footer: {
                 let ch = change(s)
@@ -285,7 +320,9 @@ struct WatchComposeView: View {
             case .rgbcw: ch.colour = .rgbcw(r: Int(r), g: Int(g), b: Int(b), c: Int(c), w: Int(w))
             case .temperature:
                 // Within the range as it is now: the scale may have gone since it was chosen.
-                let k = s.map { r in Int(min(max(kelvin, kelvinRange(r).lowerBound), kelvinRange(r).upperBound)) } ?? Int(kelvin)
+                let k = s.map { r in
+                    Int(min(max(kelvin, kelvinRange(r).lowerBound), kelvinRange(r).upperBound))
+                } ?? Int(kelvin)
                 if let s, let chosen = scale(s) {
                     ch.colour = LightColour.customCCT(scale: chosen.id, kelvin: k)
                 } else {
@@ -293,8 +330,10 @@ struct WatchComposeView: View {
                 }
             case .scenes:
                 switch scene {
-                case .builtin(let id): ch.colour = .scene(id: id, speed: includeSpeed ? Int(speed) : nil)
-                case .custom(let id): ch.colour = .custom(id, speed: includeSpeed ? Int(speed) : nil)
+                case .builtin(let id):
+                    ch.colour = .scene(id: id, speed: includeSpeed ? Int(speed) : nil)
+                case .custom(let id):
+                    ch.colour = .custom(id, speed: includeSpeed ? Int(speed) : nil)
                 }
             }
         }
@@ -365,7 +404,8 @@ struct ControlsFadePicker: View {
         // "The setting" isn't offered while there's no fade time setting; it then means none.
         let current: FadeChoice = stored == .setting && s.fade == nil ? FadeChoice.none : stored
         let time = ms ?? Double(s.controlsFadeMs ?? 1000)
-        Picker("Fade", selection: Binding(get: { current }, set: { link.send(.controlsFade($0, ms: Int(time))) })) {
+        Picker("Fade", selection: Binding(get: { current },
+                                          set: { link.send(.controlsFade($0, ms: Int(time))) })) {
             ForEach(options, id: \.self) { Text($0.title(setting: s.fade)).tag($0) }
         }
         // Once the iPhone has it (or it changed there), show its value; not while a newer turn is
@@ -385,7 +425,8 @@ struct ControlsFadePicker: View {
                     try? await Task.sleep(for: .milliseconds(350))
                     guard !Task.isCancelled else { return }
                     unsent = false
-                    // Out of reach, it won't get there: show the iPhone's value again, not this one.
+                    // Out of reach, it won't get there: show the iPhone's value
+                    // again, not this one.
                     if !link.reachable { ms = nil }
                     link.send(.controlsFade(.custom, ms: Int(new)))
                 }

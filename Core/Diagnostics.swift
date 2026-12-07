@@ -33,15 +33,23 @@ enum Diagnostics {
 
     /// Signing keys and signatures out (MAC and IP addresses stay: they help to debug).
     static func redact(_ text: String) -> String {
-        guard let re = try? NSRegularExpression(pattern: #""(hmac|signingKey|key|udp_signing_key)"\s*:\s*"[^"]*""#) else { return text }
-        return re.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\"$1\":\"(removed)\"")
+        guard let re = try? NSRegularExpression(
+                  pattern: #""(hmac|signingKey|key|udp_signing_key)"\s*:\s*"[^"]*""#)
+        else { return text }
+        return re.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text),
+                                           withTemplate: "\"$1\":\"(removed)\"")
     }
 
     nonisolated private static func systemLog() -> [String] {
-        guard let store = try? OSLogStore(scope: .currentProcessIdentifier) else { return ["Couldn't read it"] }
-        let since = store.position(date: Date.now.addingTimeInterval(-86_400)) // the store holds this run only
+        guard let store = try? OSLogStore(scope: .currentProcessIdentifier) else {
+            return ["Couldn't read it"]
+        }
+        // the store holds this run only
+        let since = store.position(date: Date.now.addingTimeInterval(-86_400))
         let predicate = NSPredicate(format: "subsystem == %@", Log.subsystem)
-        guard let entries = try? store.getEntries(at: since, matching: predicate) else { return ["Couldn't read it"] }
+        guard let entries = try? store.getEntries(at: since, matching: predicate) else {
+            return ["Couldn't read it"]
+        }
         let lines = entries.compactMap { $0 as? OSLogEntryLog }.map {
             "\($0.date.formatted(LogEntry.timeFormat)) [\($0.category)] \($0.composedMessage)"
         }
@@ -69,7 +77,8 @@ final class MetricReports: NSObject, @unchecked Sendable {
     static let shared = MetricReports()
 
     private static var folder: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory,
+                                           in: .userDomainMask)[0]
             .appendingPathComponent("Diagnostics", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -82,16 +91,20 @@ final class MetricReports: NSObject, @unchecked Sendable {
     }
 
     static func saved() -> [String] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
             .prefix(10).compactMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
 
     fileprivate static func save(_ json: Data) {
         let name = "\(Int(Date.now.timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json"
         try? json.write(to: folder.appendingPathComponent(name))
-        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let files = ((try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
         for old in files.dropFirst(10) { try? FileManager.default.removeItem(at: old) }
     }
 }
@@ -121,13 +134,15 @@ struct DiagnosticsExportButton: View {
             }
         }
         .disabled(preparing)
-        .fileExporter(isPresented: Binding(get: { document != nil }, set: { if !$0 { document = nil } }),
+        .fileExporter(isPresented: Binding(get: { document != nil },
+                                           set: { if !$0 { document = nil } }),
                       document: document, contentType: .plainText,
                       defaultFilename: "setPilot Diagnostics \(Date.now.formatted(.iso8601.year().month().day()))") { outcome in
             document = nil
             if case .failure(let error) = outcome { failure = error.localizedDescription }
         }
-        .alert("Couldn't export diagnostics", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
+        .alert("Couldn't export diagnostics",
+               isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
                presenting: failure) { _ in
             Button("OK") { failure = nil }
         } message: { text in

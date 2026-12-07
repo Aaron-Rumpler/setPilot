@@ -58,15 +58,17 @@ func takeFlag(_ name: String) -> Bool {
     return true
 }
 /// Every option and flag, so one isn't taken for another's value.
-let optionNames: Set<String> = ["--json", "--on", "--off", "--scale", "--speed", "--fade", "--rgb", "--temp",
-                                "--scene", "--custom", "--brightness"]
+let optionNames: Set<String> = ["--json", "--on", "--off", "--scale", "--speed", "--fade", "--rgb",
+                                "--temp", "--scene", "--custom", "--brightness"]
 func takeOption(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name) else { return nil }
     // Given twice: which was meant isn't clear.
     if args[(i + 1)...].contains(name) { badArguments("\(name) is given more than once.") }
     // Followed by another option instead (its value left out): not taken for this one's value,
     // or the error would blame the wrong thing.
-    guard i + 1 < args.count, !optionNames.contains(args[i + 1]) else { badArguments("\(name) needs a value.") }
+    guard i + 1 < args.count, !optionNames.contains(args[i + 1]) else {
+        badArguments("\(name) needs a value.")
+    }
     let value = args[i + 1]
     args.removeSubrange(i...(i + 1))
     return value
@@ -118,7 +120,8 @@ let unknownOption = CLIWords.unknownOption(in: args)
 args += nameWords
 
 guard let verb = args.first?.lowercased() else {
-    // Options but no command (an empty variable in a script, say): a mistake, not a request for help.
+    // Options but no command (an empty variable in a script, say): a mistake, not
+    // a request for help.
     if CommandLine.arguments.count > 1 { badArguments("No command given.") }
     print(usage)
     exit(0)
@@ -147,7 +150,9 @@ case "brighter", "dimmer":
     guard (1...100).contains(step) else { badArguments("The step is 1–100.") }
     command = .adjustBrightness(verb == "dimmer" ? -step : step)
 case "colour", "color", "rgb", "rgbcw":
-    guard (3...5).contains(rest.count) else { badArguments("colour takes r g b, and optionally c and w.") }
+    guard (3...5).contains(rest.count) else {
+        badArguments("colour takes r g b, and optionally c and w.")
+    }
     let v = rest.map { int($0, "Each channel") } + Array(repeating: 0, count: 5 - rest.count)
     command = .colour(r: v[0], g: v[1], b: v[2], c: v[3], w: v[4], power: switchOn)
 case "temp", "temperature", "kelvin":
@@ -155,7 +160,8 @@ case "temp", "temperature", "kelvin":
     command = .temperature(int(kelvin, "The kelvin"), scale: scaleOption, power: switchOn)
 case "scene":
     guard !rest.isEmpty else { badArguments("scene takes a scene's name or number.") }
-    command = .scene(rest.joined(separator: " "), speed: speedOption.map { int($0, "The speed") }, power: switchOn)
+    command = .scene(rest.joined(separator: " "), speed: speedOption.map { int($0, "The speed") },
+                     power: switchOn)
 case "custom", "custom-scene", "customscene":
     guard !rest.isEmpty else { badArguments("custom takes one of your custom scenes' names.") }
     command = .customScene(rest.joined(separator: " "), power: switchOn)
@@ -170,14 +176,20 @@ case "switch", "bulb":
     command = .switchBulb(rest.joined(separator: " "))
 case "list":
     guard let kind = rest.first.flatMap({ ScriptList(rawValue: $0.lowercased()) }) else {
-        badArguments("list takes one of: \(ScriptList.allCases.map(\.rawValue).joined(separator: ", ")).")
+        badArguments(
+            "list takes one of: \(ScriptList.allCases.map(\.rawValue).joined(separator: ", ")).")
     }
     command = .list(kind)
 case "set":
     guard !(onFlag && offFlag) else { badArguments("--on or --off, not both.") }
     // An empty part is an error (as in links), not skipped.
-    let rgb = rgbOption.map { $0.split(separator: ",", omittingEmptySubsequences: false).map { int(String($0).trimmingCharacters(in: .whitespaces), "Each channel") } }
-    command = .set(ScriptChange(rgbcw: rgb, temp: tempOption.map { int($0, "The kelvin") }, scale: scaleOption,
+    let rgb = rgbOption.map {
+        $0.split(separator: ",", omittingEmptySubsequences: false).map {
+            int(String($0).trimmingCharacters(in: .whitespaces), "Each channel")
+        }
+    }
+    command = .set(ScriptChange(rgbcw: rgb, temp: tempOption.map { int($0, "The kelvin") },
+                                scale: scaleOption,
                                 scene: sceneOption, customScene: customOption,
                                 speed: speedOption.map { int($0, "The speed") },
                                 brightness: brightnessOption.map { int($0, "The brightness") },
@@ -200,7 +212,8 @@ if let most = maxWords[verb], rest.count > most {
 }
 
 // An option the command doesn't use is a mistake, not something to drop without a word.
-let colourVerbs: Set = ["colour", "color", "rgb", "rgbcw", "temp", "temperature", "kelvin", "scene", "custom", "custom-scene", "customscene", "set"]
+let colourVerbs: Set = ["colour", "color", "rgb", "rgbcw", "temp", "temperature", "kelvin", "scene",
+                        "custom", "custom-scene", "customscene", "set"]
 let optionUse: [(String, Bool, Set<String>)] = [
     ("--on", onFlag, colourVerbs),
     ("--scale", scaleOption != nil, ["temp", "temperature", "kelvin", "set"]),
@@ -208,7 +221,8 @@ let optionUse: [(String, Bool, Set<String>)] = [
     ("--rgb", rgbOption != nil, ["set"]), ("--temp", tempOption != nil, ["set"]),
     ("--scene", sceneOption != nil, ["set"]), ("--custom", customOption != nil, ["set"]),
     ("--brightness", brightnessOption != nil, ["set"]),
-    ("--fade", fadeOption != nil, colourVerbs.union(["on", "off", "toggle", "brightness", "dim", "dimming", "brighter", "dimmer", "preset"])),
+    ("--fade", fadeOption != nil, colourVerbs.union(["on", "off", "toggle", "brightness", "dim",
+                                                     "dimming", "brighter", "dimmer", "preset"])),
 ]
 for (name, given, verbs) in optionUse where given && !verbs.contains(verb) {
     badArguments("\(name) doesn't go with \(verb).")
@@ -231,7 +245,8 @@ let enclosingApp: URL? = {
 /// this tool's own.
 let appGroup: String? = {
     if let app = enclosingApp, let bundle = Bundle(url: app),
-       let id = bundle.object(forInfoDictionaryKey: "SetPilotAppGroup") as? String, ScriptSocket.isTeamGroup(id) {
+       let id = bundle.object(forInfoDictionaryKey: "SetPilotAppGroup") as? String,
+       ScriptSocket.isTeamGroup(id) {
         return id
     }
     return ScriptSocket.appGroup
@@ -265,7 +280,8 @@ func connectToApp() -> Int32 {
     }
     // Started as a login item is (the menu bar item only: no window, no Dock icon).
     open.arguments! += ["--args", "--background"]
-    let cantOpen = ScriptError(code: .appUnavailable, message: "Couldn't open the setPilot app (is it installed?).")
+    let cantOpen = ScriptError(code: .appUnavailable,
+                               message: "Couldn't open the setPilot app (is it installed?).")
     // Not started: waiting on it, or asking how it ended, would raise (an abort, not an exit code).
     do { try open.run() } catch { fail(cantOpen) }
     open.waitUntilExit()
@@ -279,16 +295,20 @@ func connectToApp() -> Int32 {
 
 let fd = connectToApp()
 if !watching {
-    // A hung app doesn't hang the tool: longer than a bulb's retries (about 6 s) plus the read-back,
-    // or for switching, finding a bulb known only by its MAC (which can wait on Local Network access).
+    // A hung app doesn't hang the tool: longer than a bulb's retries (about 6 s) plus the
+    // read-back, or for switching, finding a bulb known only by its MAC (which can wait
+    // on Local Network access).
     var switching = false
     if case .switchBulb = command { switching = true }
     var wait = timeval(tv_sec: switching ? 90 : 30, tv_usec: 0)
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
 }
-let request = Array((encode(ScriptRequest(command: command, fade: fade, watch: watching ? true : nil, asked: started.timeIntervalSince1970)) + "\n").utf8)
+let request = Array((encode(ScriptRequest(command: command, fade: fade,
+                                          watch: watching ? true : nil,
+                                          asked: started.timeIntervalSince1970)) + "\n").utf8)
 // write(2) and read(2), not FileHandle: its methods raise (an abort, not an exit code) on an error.
-guard request.withUnsafeBytes({ Darwin.write(fd, $0.baseAddress, $0.count) }) == request.count else {
+guard request.withUnsafeBytes({ Darwin.write(fd, $0.baseAddress, $0.count) }) == request.count
+else {
     fail(ScriptError(code: .appUnavailable, message: "The setPilot app closed the connection."))
 }
 
@@ -315,7 +335,8 @@ func lines(_ each: (Data) -> Bool) {
 // MARK: Output
 
 func describe(_ s: LightState) -> String {
-    let name = [s.bulb.name, s.bulb.address.map { "(\($0))" }].compactMap { $0 }.joined(separator: " ")
+    let name = [s.bulb.name, s.bulb.address.map { "(\($0))" }].compactMap { $0 }
+        .joined(separator: " ")
     guard s.link == "connected" else {
         let link = switch s.link {
         case "none": "no bulb chosen"
@@ -343,9 +364,11 @@ if watching {
     lines { data in
         guard let state = try? decoder.decode(LightState.self, from: data) else { return true }
         if json {
-            var object = (try? JSONSerialization.jsonObject(with: Data(encode(state).utf8))) as? [String: Any] ?? [:]
+            var object = (try? JSONSerialization.jsonObject(
+                with: Data(encode(state).utf8))) as? [String: Any] ?? [:]
             object["t"] = stamp.string(from: Date())
-            if let out = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) {
+            if let out = try? JSONSerialization.data(
+                withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) {
                 print(String(decoding: out, as: UTF8.self))
             }
         } else {
@@ -375,7 +398,9 @@ guard let result = answer else {
 }
 if let error = result.error { fail(error) }
 if json {
-    if let items = result.items { print(encode(items)) } else if let state = result.state { print(encode(state)) }
+    if let items = result.items {
+        print(encode(items))
+    } else if let state = result.state { print(encode(state)) }
 } else if let items = result.items {
     for item in items { print(item.name == item.id ? item.name : "\(item.name)\t\(item.id)") }
 } else if let state = result.state {

@@ -10,12 +10,15 @@ import XCTest
 @MainActor
 final class WidgetSnapshotTests: XCTestCase {
     func testPresetsWidget() throws {
-        try snapshot("presets-small", PresetsWidgetView(entry: .sample, size: .systemSmall), size: CGSize(width: 170, height: 170))
-        try snapshot("presets-medium", PresetsWidgetView(entry: .sample, size: .systemMedium), size: CGSize(width: 364, height: 170))
+        try snapshot("presets-small", PresetsWidgetView(entry: .sample, size: .systemSmall),
+                     size: CGSize(width: 170, height: 170))
+        try snapshot("presets-medium", PresetsWidgetView(entry: .sample, size: .systemMedium),
+                     size: CGSize(width: 364, height: 170))
     }
 
     func testBulbWidget() throws {
-        try snapshot("bulb-small", StatusWidgetView(entry: .sample, size: .systemSmall), size: CGSize(width: 170, height: 170))
+        try snapshot("bulb-small", StatusWidgetView(entry: .sample, size: .systemSmall),
+                     size: CGSize(width: 170, height: 170))
     }
 
     func testBulbWidgetOff() throws {
@@ -23,7 +26,8 @@ final class WidgetSnapshotTests: XCTestCase {
         var off = base.snapshot ?? LightSnapshot()
         off.isOn = false
         let entry = BulbEntry(date: base.date, snapshot: off, presets: base.presets)
-        try snapshot("bulb-small-off", StatusWidgetView(entry: entry, size: .systemSmall), size: CGSize(width: 170, height: 170))
+        try snapshot("bulb-small-off", StatusWidgetView(entry: entry, size: .systemSmall),
+                     size: CGSize(width: 170, height: 170))
     }
 
     // MARK: Rendering and comparing
@@ -39,14 +43,16 @@ final class WidgetSnapshotTests: XCTestCase {
         let image = try XCTUnwrap(renderer.cgImage, "Couldn't render \(name)")
         let png = try XCTUnwrap(Self.png(image))
 
-        let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0) }
+        let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"]
+            .map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("setPilot-snapshots")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         try png.write(to: out.appendingPathComponent("\(name).png"))
 
         let reference = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Snapshots/\(name).png")
-        guard let data = try? Data(contentsOf: reference), let expected = NSBitmapImageRep(data: data)?.cgImage else {
+        guard let data = try? Data(contentsOf: reference),
+              let expected = NSBitmapImageRep(data: data)?.cgImage else {
             // Also in the log, for when the uploaded pictures can't be fetched.
             print("No picture to compare \(name) with yet: recorded only")
             print("SNAPSHOT \(name) \(png.base64EncodedString())")
@@ -62,7 +68,8 @@ final class WidgetSnapshotTests: XCTestCase {
 
     /// The share of pixels that differ noticeably (1 for a different size).
     private static func difference(_ a: CGImage, _ b: CGImage) -> Double {
-        guard a.width == b.width, a.height == b.height, let pa = pixels(a), let pb = pixels(b) else { return 1 }
+        guard a.width == b.width, a.height == b.height, let pa = pixels(a),
+              let pb = pixels(b) else { return 1 }
         var differing = 0
         for i in stride(from: 0, to: pa.count, by: 4) {
             let d = (0..<3).map { abs(Int(pa[i + $0]) - Int(pb[i + $0])) }.max() ?? 0
@@ -73,9 +80,13 @@ final class WidgetSnapshotTests: XCTestCase {
 
     private static func pixels(_ image: CGImage) -> [UInt8]? {
         var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        guard let ctx = CGContext(data: &data, width: image.width, height: image.height, bitsPerComponent: 8,
-                                  bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let ctx = CGContext(data: &data, width: image.width, height: image.height,
+                                  bitsPerComponent: 8,
+                                  bytesPerRow: image.width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return data
     }
@@ -86,7 +97,8 @@ final class WidgetRefusalTests: XCTestCase {
     func testRefusalTakenOnceWhileRecent() {
         let at = Date(timeIntervalSince1970: 1_000_000)
         SharedStore.noteRefusal("“Party” flashes quickly.", at: at)
-        XCTAssertEqual(SharedStore.takeRefusal(at: at.addingTimeInterval(60)), "“Party” flashes quickly.")
+        XCTAssertEqual(SharedStore.takeRefusal(at: at.addingTimeInterval(60)),
+                       "“Party” flashes quickly.")
         XCTAssertNil(SharedStore.takeRefusal(at: at.addingTimeInterval(60)), "said once")
         // One from long ago isn't about a tap the person remembers.
         SharedStore.noteRefusal("“Party” flashes quickly.", at: at)

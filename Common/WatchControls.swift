@@ -48,7 +48,8 @@ enum WatchLinkInbox {
         let left = defaults.array(forKey: key) as? [[String: Any]] ?? []
         defaults.removeObject(forKey: key)
         return left.compactMap { entry in
-            guard let url = (entry["link"] as? String).flatMap(URL.init(string:)), let at = entry["at"] as? Double else { return nil }
+            guard let url = (entry["link"] as? String).flatMap(URL.init(string:)),
+                  let at = entry["at"] as? Double else { return nil }
             return (url, Date(timeIntervalSince1970: at))
         }
     }

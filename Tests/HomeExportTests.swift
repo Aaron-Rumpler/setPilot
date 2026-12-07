@@ -19,7 +19,8 @@ final class HomeExportTests: XCTestCase {
     }
 
     func testDefaultNames() throws {
-        let plan = HomeImportPlan(try export(), naming: HomeImportNaming(), currentNames: [:], knownMACs: [])
+        let plan = HomeImportPlan(try export(), naming: HomeImportNaming(), currentNames: [:],
+                                  knownMACs: [])
         let names = Dictionary(uniqueKeysWithValues: plan.items.map { ($0.mac, $0.newName) })
         XCTAssertEqual(names["aabbcc000001"], "Lounge - Lamp")
         XCTAssertEqual(names["aabbcc000002"], "Lounge - Ceiling")
@@ -42,14 +43,16 @@ final class HomeExportTests: XCTestCase {
 
     func testKnownFirstWithCurrentNames() throws {
         let plan = HomeImportPlan(try export(), naming: HomeImportNaming(),
-                                  currentNames: ["aabbcc000005": "Desk"], knownMACs: ["aabbcc000005"])
+                                  currentNames: ["aabbcc000005": "Desk"],
+                                  knownMACs: ["aabbcc000005"])
         XCTAssertEqual(plan.items.first?.mac, "aabbcc000005")
         XCTAssertEqual(plan.items.first?.currentName, "Desk")
         XCTAssertTrue(plan.items.first?.known == true)
     }
 
     func testNotAnExport() {
-        XCTAssertEqual(WiZHomeExport.parse(Data("{\"presets\":[]}".utf8)).failureValue, .notAnExport)
+        XCTAssertEqual(WiZHomeExport.parse(Data("{\"presets\":[]}".utf8)).failureValue,
+                       .notAnExport)
     }
 
     func testLoadRejectsNonLinks() async {

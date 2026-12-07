@@ -37,7 +37,8 @@ struct MobileSlider: View {
                 } label: {
                     Text(verbatim: "\(Int(value))\(unit)")
                         .monospacedDigit()
-                        .foregroundStyle(fine ? Color.accentColor : isEnabled ? Color.primary : Color.secondary)
+                        .foregroundStyle(fine ? Color.accentColor
+                                         : isEnabled ? Color.primary : Color.secondary)
                         .frame(minWidth: 52, alignment: .trailing)
                 }
                 .buttonStyle(.borderless)
@@ -79,7 +80,8 @@ struct MobileSlider: View {
         return "\(Int(value)) K, \(ColourNames.name(kelvin: value))"
     }
 
-    /// − or +: to the next round number (borderless, so each button in the list row takes its own taps).
+    /// − or +: to the next round number (borderless, so each button in the list row
+    /// takes its own taps).
     private func stepButton(up: Bool) -> some View {
         Button {
             let v = Stepping.next(value, up: up, by: coarse, in: range)
@@ -106,14 +108,18 @@ struct MobileSlider: View {
     }
 
     private func value(at t: Double) -> Double {
-        guard mired, range.lowerBound > 0 else { return range.lowerBound + t * (range.upperBound - range.lowerBound) }
+        guard mired, range.lowerBound > 0 else {
+            return range.lowerBound + t * (range.upperBound - range.lowerBound)
+        }
         let lo = 1e6 / range.lowerBound, hi = 1e6 / range.upperBound
         return 1e6 / (lo + t * (hi - lo))
     }
 
     private func fraction(of v: Double) -> Double {
         guard range.upperBound > range.lowerBound else { return 0 }
-        guard mired, range.lowerBound > 0 else { return (v - range.lowerBound) / (range.upperBound - range.lowerBound) }
+        guard mired, range.lowerBound > 0 else {
+            return (v - range.lowerBound) / (range.upperBound - range.lowerBound)
+        }
         let lo = 1e6 / range.lowerBound, hi = 1e6 / range.upperBound
         return (1e6 / max(v, 1) - lo) / (hi - lo)
     }

@@ -139,7 +139,9 @@ enum HouseholdPlan {
     /// if its items are still to be brought from it (it's left once they have been).
     static func leaving(_ state: State) -> [Zone] {
         var out = state.left
-        if !state.seeded, case .household(let zone)? = state.previous, !out.contains(zone) { out.append(zone) }
+        if !state.seeded, case .household(let zone)? = state.previous, !out.contains(zone) {
+            out.append(zone)
+        }
         return out
     }
 
@@ -147,7 +149,8 @@ enum HouseholdPlan {
 
     /// The state a join writes, over `state` as read. `base` and `fetchedAsOf`: the joining
     /// device's, which says how far it had the library it's leaving.
-    static func joined(_ state: State, by intent: JoinIntent, base: Base?, fetchedAsOf: Date?, now: Date) -> State {
+    static func joined(_ state: State, by intent: JoinIntent, base: Base?, fetchedAsOf: Date?,
+                       now: Date) -> State {
         let home = Home.household(intent.household)
         var next = State(epoch: state.epoch + 1, home: home)
         next.previous = state.home
@@ -165,7 +168,8 @@ enum HouseholdPlan {
         // The household it was in is left for it (by whichever device gets to): once its items
         // have been brought, if they come along. This one isn't one to leave any more.
         var left = leaving(state).filter { $0 != intent.household }
-        if case .household(let old) = state.home, old != intent.household, next.seeded, !left.contains(old) { left.append(old) }
+        if case .household(let old) = state.home, old != intent.household, next.seeded,
+           !left.contains(old) { left.append(old) }
         next.left = left
         return next
     }
@@ -173,7 +177,8 @@ enum HouseholdPlan {
     /// The state a leave writes (Leave Household, or answering "you're no longer in it"), over
     /// `state` as read: the account's own library, a new zone (`library`), a copy of the
     /// household (`keep`) or empty. Nil if the account isn't in a household by `state`.
-    static func left(_ state: State, keep: Bool, to library: String, writer: UUID, base: Base?, fetchedAsOf: Date?,
+    static func left(_ state: State, keep: Bool, to library: String, writer: UUID, base: Base?,
+                     fetchedAsOf: Date?,
                      now: Date) -> State? {
         guard case .household(let zone) = state.home else { return nil }
         var next = State(epoch: state.epoch + 1, home: .own(library))
@@ -222,7 +227,8 @@ enum HouseholdPlan {
         if state.epoch == intent.epoch { return .notListed }
         guard state.home != .household(intent.household) else { return .joinedElsewhere }
         let beingLeft = leaving(state).contains(intent.household)
-        return .wentElsewhere(leave: zones.contains(intent.household) && !beingLeft, beingLeft: beingLeft)
+        return .wentElsewhere(leave: zones.contains(intent.household) && !beingLeft,
+                              beingLeft: beingLeft)
     }
 
     /// A leave noted here, by the state as read: nil while it's still to be written (the state
@@ -256,9 +262,13 @@ enum HouseholdPlan {
     /// say, mustn't keep the account in both for good). Any other says it as late, so those
     /// that come later still bring all of theirs. Nil: nothing to say.
     static func overdueMark(_ state: State, base: Base?, seeding: Seeding?, now: Date) -> Mark? {
-        let yetToFollow = base.map { $0.home == state.previous && $0.epoch == state.epoch - 1 } == true
-        guard state.carry, !state.seeded, !yetToFollow, seedingOverdue(state, now: now) else { return nil }
-        if let seeding, seeding.epoch == state.epoch { return Mark(asOf: seeding.asOf, late: false) }
+        let yetToFollow =
+            base.map { $0.home == state.previous && $0.epoch == state.epoch - 1 } == true
+        guard state.carry, !state.seeded, !yetToFollow,
+              seedingOverdue(state, now: now) else { return nil }
+        if let seeding, seeding.epoch == state.epoch {
+            return Mark(asOf: seeding.asOf, late: false)
+        }
         return Mark(asOf: state.prevAsOf, late: true)
     }
 
@@ -270,14 +280,17 @@ enum HouseholdPlan {
     static func marked(_ state: State, epoch: Int, asOf: Date?, late: Bool) -> State? {
         guard state.epoch == epoch else { return nil }
         let sayingAgain = state.seeded
-        guard !sayingAgain || (!late && asOf != nil && (state.seededLate == true || state.prevAsOf == nil)) else { return nil }
+        guard !sayingAgain
+              || (!late && asOf != nil
+                  && (state.seededLate == true || state.prevAsOf == nil)) else { return nil }
         var next = state
         next.seeded = true
         next.prevAsOf = asOf
         next.seededLate = late ? true : nil
         // (Said again, the household's left already, or listed to be: not listed again, as one
         // since unlisted is being joined again.)
-        if !sayingAgain, case .household(let zone)? = state.previous, state.home != .household(zone), !state.left.contains(zone) {
+        if !sayingAgain, case .household(let zone)? = state.previous,
+           state.home != .household(zone), !state.left.contains(zone) {
             next.left.append(zone)
         }
         return next
@@ -315,9 +328,13 @@ enum HouseholdPlan {
         case requeue
     }
 
-    static func step(_ state: State, base: Base?, verify: Bool, wasRemoved: Bool, firstRead: Bool, seeded: Bool) -> Step {
+    static func step(_ state: State, base: Base?, verify: Bool, wasRemoved: Bool, firstRead: Bool,
+                     seeded: Bool) -> Step {
         if base != state.target {
-            let prefetch = base.map { state.carry && !state.seeded && state.previous == $0.home && $0.epoch == state.epoch - 1 } == true
+            let prefetch = base.map {
+                state.carry && !state.seeded && state.previous == $0.home
+                    && $0.epoch == state.epoch - 1
+            } == true
             return .follow(prefetch: prefetch)
         }
         if verify || wasRemoved { return .resume }
@@ -329,7 +346,9 @@ enum HouseholdPlan {
     /// joined here, `joining`, or left, or whose items are still being brought.)
     static func stray(_ state: State, zones: [Zone], joining: Zone?) -> Zone? {
         let beingLeft = leaving(state)
-        return zones.first { state.home != .household($0) && !beingLeft.contains($0) && joining != $0 }
+        return zones.first {
+            state.home != .household($0) && !beingLeft.contains($0) && joining != $0
+        }
     }
 
     // MARK: Following
@@ -344,7 +363,8 @@ enum HouseholdPlan {
             case replace
             /// Another Apple ID's, kept on this device only: known there, not sent until changed.
             case keepHereOnly
-            /// What's carried is held here and asked about; with none, the library's taken as it is.
+            /// What's carried is held here and asked about; with none, the library's
+            /// taken as it is.
             case ask
             /// What's carried goes to the library.
             case merge
@@ -376,7 +396,8 @@ enum HouseholdPlan {
     ///   a device that had them says when).
     /// `arrival`: answered about another Apple ID (only with no base). Nil: it's this device's
     /// library already.
-    static func follow(_ state: State, base: Base?, chooser: Bool, arrival: AccountChoice?, fetchedAsOf: Date?) -> Follow? {
+    static func follow(_ state: State, base: Base?, chooser: Bool, arrival: AccountChoice?,
+                       fetchedAsOf: Date?) -> Follow? {
         guard base != state.target else { return nil }
         var from = base
         var fetched = fetchedAsOf
@@ -393,7 +414,9 @@ enum HouseholdPlan {
         }
         // (Its library, as it was just before this change.)
         let direct = from.map { state.previous == $0.home && $0.epoch == state.epoch - 1 } ?? false
-        if (chooser && !state.carry) || (from == nil && arrival == .replace) { return Follow(action: .replace, reset: reset) }
+        if (chooser && !state.carry) || (from == nil && arrival == .replace) {
+            return Follow(action: .replace, reset: reset)
+        }
         let carries = direct && state.carry
         let seeds = carries && !state.seeded
         let asOf = direct ? fetched : nil
@@ -402,7 +425,8 @@ enum HouseholdPlan {
         // there may be none or only part. The first to bring them says when it had them as of,
         // so those after it bring only what's newer.
         let full = carries && state.seeded && (state.seededLate == true || state.prevAsOf == nil)
-        var plan = Follow(action: .merge, reset: reset, all: seeds || full, after: carries ? state.prevAsOf : nil)
+        var plan = Follow(action: .merge, reset: reset, all: seeds || full,
+                          after: carries ? state.prevAsOf : nil)
         if from == nil, arrival == .keepHereOnly {
             plan.action = .keepHereOnly
             return plan
@@ -459,7 +483,8 @@ enum HouseholdPlan {
     /// What's unchanged keeps the old library's times: of two devices bringing it, the newer
     /// version wins, and a change made in the new library since wins over both.
     /// Not `known` (no library yet): all of it, as oldest, so whatever the account has wins.
-    static func carried(_ here: [String: Here], known: Bool, all: Bool, after late: Date?, now: Date) -> [String: Pick] {
+    static func carried(_ here: [String: Here], known: Bool, all: Bool, after late: Date?,
+                        now: Date) -> [String: Pick] {
         var out: [String: Pick] = [:]
         for (name, item) in here {
             if let held = item.held {
@@ -479,7 +504,8 @@ enum HouseholdPlan {
             let isLate = late.map { (synced.serverModified ?? .distantPast) > $0 } ?? false
             guard changed || all || isLate else { continue }
             // Its place: only moved, its content keeps its own older time.
-            out[name] = Pick(modified: synced.edited ? now : synced.modified, orderModified: moved ? now : synced.orderModified)
+            out[name] = Pick(modified: synced.edited ? now : synced.modified,
+                             orderModified: moved ? now : synced.orderModified)
         }
         return out
     }

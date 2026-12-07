@@ -2,8 +2,9 @@ import Foundation
 import WatchConnectivity
 import WidgetKit
 
-/// The watch end of the link: sends commands to setPilot on the iPhone, which talks to the bulb,
-/// and keeps the iPhone's presets, custom scene names and state (cached for when it's out of reach).
+/// The watch end of the link: sends commands to setPilot on the iPhone, which talks to
+/// the bulb, and keeps the iPhone's presets, custom scene names and state (cached for when
+/// it's out of reach).
 @MainActor @Observable
 final class PhoneLink: NSObject {
     static let shared = PhoneLink()
@@ -15,7 +16,9 @@ final class PhoneLink: NSObject {
     private(set) var presetsLocked = false
     private(set) var reachable = false
     /// Activated, and the iPhone in reach: a command can go now.
-    var ready: Bool { WCSession.default.activationState == .activated && WCSession.default.isReachable }
+    var ready: Bool {
+        WCSession.default.activationState == .activated && WCSession.default.isReachable
+    }
     /// A command is waiting for the iPhone's reply (of however many are).
     var busy: Bool { waiting > 0 }
     private var waiting = 0
@@ -26,7 +29,9 @@ final class PhoneLink: NSObject {
             // setting is an event: there's no quiet way to set one.)
             guard let error else { return }
             statusAnnouncements.countAction()
-            if statusAnnouncements.set(BulbReasons.statusLine(error)) { statusEvent = statusAnnouncements.event }
+            if statusAnnouncements.set(BulbReasons.statusLine(error)) {
+                statusEvent = statusAnnouncements.event
+            }
         }
     }
     /// The error row's events, for VoiceOver (ErrorRow, announcesStatus).
@@ -40,9 +45,15 @@ final class PhoneLink: NSObject {
     override init() {
         super.init()
         let decoder = JSONDecoder()
-        if let d = defaults.data(forKey: WatchKey.presets) { presets = (try? decoder.decode([Preset].self, from: d)) ?? [] }
-        if let d = defaults.data(forKey: WatchKey.customScenes) { scenes = (try? decoder.decode([CustomSceneSummary].self, from: d)) ?? [] }
-        if let d = defaults.data(forKey: WatchKey.snapshot) { snapshot = try? decoder.decode(LightSnapshot.self, from: d) }
+        if let d = defaults.data(forKey: WatchKey.presets) {
+            presets = (try? decoder.decode([Preset].self, from: d)) ?? []
+        }
+        if let d = defaults.data(forKey: WatchKey.customScenes) {
+            scenes = (try? decoder.decode([CustomSceneSummary].self, from: d)) ?? []
+        }
+        if let d = defaults.data(forKey: WatchKey.snapshot) {
+            snapshot = try? decoder.decode(LightSnapshot.self, from: d)
+        }
         presetsLocked = defaults.bool(forKey: WatchKey.presetsLocked)
     }
 
@@ -83,7 +94,8 @@ final class PhoneLink: NSObject {
             guard let self else { return }
             self.liveInFlight -= 1
             guard self.liveInFlight == 0 else { return } // the latest is still on its way
-            if let next = self.livePending, Date.now.timeIntervalSince(next.at) < BulbTiming.answerTimeout {
+            if let next = self.livePending,
+               Date.now.timeIntervalSince(next.at) < BulbTiming.answerTimeout {
                 self.livePending = nil
                 self.transmitLive(next.values, fields: next.fields, at: next.at)
             } else {
@@ -105,16 +117,21 @@ final class PhoneLink: NSObject {
     /// iPhone counts its waits from then.
     /// `answer`: the question it was asked about, answered Play. `onAsk`: a question the iPhone
     /// has it ask is for the caller (a Shortcuts action's own confirmation), not the app's.
-    func send(_ command: WatchCommand, quiet: Bool = false, asked: Date = .now, answer: Answer? = nil,
-              onAsk: (@MainActor (WatchQuestion) -> Void)? = nil, done: (@MainActor (Bool) -> Void)? = nil) {
+    func send(_ command: WatchCommand, quiet: Bool = false, asked: Date = .now,
+              answer: Answer? = nil,
+              onAsk: (@MainActor (WatchQuestion) -> Void)? = nil,
+              done: (@MainActor (Bool) -> Void)? = nil) {
         if !quiet, let next = livePending {
             livePending = nil
-            if Date.now.timeIntervalSince(next.at) < BulbTiming.answerTimeout { transmitLive(next.values, fields: next.fields, at: next.at) }
+            if Date.now.timeIntervalSince(next.at) < BulbTiming.answerTimeout {
+                transmitLive(next.values, fields: next.fields, at: next.at)
+            }
         }
         // What's waiting for the iPhone and bulb to confirm, for its spinner.
         let key = Self.pendingKey(command)
         if let key { pendingCounts[key, default: 0] += 1 }
-        transmit(command, quiet: quiet, asked: asked, answer: answer, onAsk: onAsk, then: done) { [weak self] ok in
+        transmit(command, quiet: quiet, asked: asked, answer: answer, onAsk: onAsk,
+                 then: done) { [weak self] ok in
             if let key, let self {
                 // Counted: the same one tapped twice spins until the last has answered.
                 let left = (self.pendingCounts[key] ?? 1) - 1
@@ -139,7 +156,8 @@ final class PhoneLink: NSObject {
 
     // MARK: Asking about flashing light
 
-    /// A question about flashing light answered Play, sent with the command again (WatchKey.confirmed).
+    /// A question about flashing light answered Play, sent with
+    /// the command again (WatchKey.confirmed).
     struct Answer: Sendable {
         var id: String
         /// "Play and Don't Ask Again": the iPhone turns the question off.
@@ -192,7 +210,8 @@ final class PhoneLink: NSObject {
         guard let data = try? encoder.encode(command) else { return false }
         let now = Date.now
         return (questions + (current.map { [$0] } ?? [])).contains {
-            now.timeIntervalSince($0.asked) < Self.questionLife && (try? encoder.encode($0.command)) == data
+            now.timeIntervalSince($0.asked) < Self.questionLife
+                && (try? encoder.encode($0.command)) == data
         }
     }
 
@@ -224,8 +243,10 @@ final class PhoneLink: NSObject {
 
     /// `then`: for a question it raises, the sender's `done` (not a live change's, which has
     /// finished with this one).
-    private func transmit(_ command: WatchCommand, quiet: Bool, asked: Date = .now, answer: Answer? = nil,
-                          onAsk: (@MainActor (WatchQuestion) -> Void)? = nil, then: (@MainActor (Bool) -> Void)? = nil,
+    private func transmit(_ command: WatchCommand, quiet: Bool, asked: Date = .now,
+                          answer: Answer? = nil,
+                          onAsk: (@MainActor (WatchQuestion) -> Void)? = nil,
+                          then: (@MainActor (Bool) -> Void)? = nil,
                           done: (@MainActor (Bool) -> Void)? = nil) {
         let session = WCSession.default
         // Not answered: `done` still comes afterwards, as a reply would.
@@ -248,17 +269,21 @@ final class PhoneLink: NSObject {
             waiting += 1
             error = nil
         }
-        var payload: [String: Any] = [WatchKey.command: data, WatchKey.sentAt: asked.timeIntervalSince1970]
+        var payload: [String: Any] = [WatchKey.command: data,
+                                      WatchKey.sentAt: asked.timeIntervalSince1970]
         if let answer {
             payload[WatchKey.confirmed] = answer.id
             if answer.stopAsking { payload[WatchKey.stopAsking] = true }
         }
         session.sendMessage(payload, replyHandler: { reply in
-            let snapshot = (reply[WatchKey.snapshot] as? Data).flatMap { try? JSONDecoder().decode(LightSnapshot.self, from: $0) }
+            let snapshot = (reply[WatchKey.snapshot] as? Data)
+                .flatMap { try? JSONDecoder().decode(LightSnapshot.self, from: $0) }
             let message = reply[WatchKey.error] as? String
-            let info = (reply[WatchKey.deviceInfo] as? Data).flatMap { try? JSONDecoder().decode([DeviceInfoEntry].self, from: $0) }
+            let info = (reply[WatchKey.deviceInfo] as? Data)
+                .flatMap { try? JSONDecoder().decode([DeviceInfoEntry].self, from: $0) }
             // Refused, to be asked about first: the question comes instead of the refusal.
-            let question = (reply[WatchKey.ask] as? Data).flatMap { try? JSONDecoder().decode(WatchQuestion.self, from: $0) }
+            let question = (reply[WatchKey.ask] as? Data)
+                .flatMap { try? JSONDecoder().decode(WatchQuestion.self, from: $0) }
             Task { @MainActor in
                 if !quiet { self.waiting -= 1 }
                 if let snapshot { self.apply(snapshot) }
@@ -268,7 +293,8 @@ final class PhoneLink: NSObject {
                     if let onAsk {
                         onAsk(question)
                     } else if !self.waitingToAsk(command) {
-                        self.questions.append(Question(question: question, command: command, then: then))
+                        self.questions.append(Question(question: question, command: command,
+                                                       then: then))
                     }
                 } else if let message, !quiet {
                     self.error = message // before `done`, which may read it
@@ -300,11 +326,12 @@ final class PhoneLink: NSObject {
     /// Siri or Shortcuts actions waiting for the session, or for their answer (WatchIntents.swift).
     @ObservationIgnored var intentsWaiting = 0
 
-    /// Asks for the bulb's state, quietly: no error if the iPhone is out of reach. Not while one
-    /// is still on its way, or an action is waiting to go: the iPhone answers one at a time, and
-    /// each can wait for the bulb, so they'd pile up ahead of a tap (whose answer brings the state).
+    /// Asks for the bulb's state, quietly: no error if the iPhone is out of reach. Not while one is
+    /// still on its way, or an action is waiting to go: the iPhone answers one at a time, and each
+    /// can wait for the bulb, so they'd pile up ahead of a tap (whose answer brings the state).
     func refresh() {
-        guard WCSession.default.activationState == .activated, WCSession.default.isReachable, !refreshing,
+        guard WCSession.default.activationState == .activated, WCSession.default.isReachable,
+              !refreshing,
               intentsWaiting == 0 else { return }
         refreshing = true
         send(.state, quiet: true) { [weak self] _ in self?.refreshing = false }
@@ -316,14 +343,19 @@ final class PhoneLink: NSObject {
         // Older than the one we have (a late context or message): keep ours. Unless ours is
         // stamped well ahead of now (the iPhone's clock was set back since): then it can't be
         // trusted to be newer, and would hold every update off.
-        if let new = s.sentAt, let old = snapshot?.sentAt, new < old, old < Date.now.addingTimeInterval(60) {
+        if let new = s.sentAt, let old = snapshot?.sentAt, new < old,
+           old < Date.now.addingTimeInterval(60) {
             // Its settings are as they are now, though, if it's the context (sent with the last
             // good state while the bulb's away): taken, the state left as it is.
             guard context, var kept = snapshot,
-                  (kept.fade, kept.controlsFade, kept.controlsFadeMs, kept.snapSliders) != (s.fade, s.controlsFade, s.controlsFadeMs, s.snapSliders) else { return }
-            (kept.fade, kept.controlsFade, kept.controlsFadeMs, kept.snapSliders) = (s.fade, s.controlsFade, s.controlsFadeMs, s.snapSliders)
+                  (kept.fade, kept.controlsFade, kept.controlsFadeMs, kept.snapSliders)
+                      != (s.fade, s.controlsFade, s.controlsFadeMs, s.snapSliders) else { return }
+            (kept.fade, kept.controlsFade, kept.controlsFadeMs, kept.snapSliders) =
+                (s.fade, s.controlsFade, s.controlsFadeMs, s.snapSliders)
             snapshot = kept
-            if let data = try? JSONEncoder().encode(kept) { defaults.set(data, forKey: WatchKey.snapshot) }
+            if let data = try? JSONEncoder().encode(kept) {
+                defaults.set(data, forKey: WatchKey.snapshot)
+            }
             return
         }
         snapshot = s
@@ -333,8 +365,11 @@ final class PhoneLink: NSObject {
         // does) and this one's fresher. 10, as the iPhone resends when it's heard only that often
         // once the watch app's closed: a shorter window can miss the one that comes.
         SharedStore.save(s, SharedStore.snapshotKey)
-        let key = "\(s.link) \(String(describing: s.isOn)) \(Int(s.dimming / 5)) \(s.bulbName ?? "")"
-        let staling = reloadedHeard.map { Date.now.addingTimeInterval(10 * 60) >= $0.addingTimeInterval(LightSnapshot.trustedFor) } ?? false
+        let key =
+            "\(s.link) \(String(describing: s.isOn)) \(Int(s.dimming / 5)) \(s.bulbName ?? "")"
+        let staling = reloadedHeard.map {
+            Date.now.addingTimeInterval(10 * 60) >= $0.addingTimeInterval(LightSnapshot.trustedFor)
+        } ?? false
         let fresher = staling && (s.heardAt ?? .distantPast) > (reloadedHeard ?? .distantPast)
         trailingReload?.cancel()
         if key != widgetKey || fresher {
@@ -384,7 +419,8 @@ final class PhoneLink: NSObject {
         guard url.scheme == "setpilot" else { return }
         let session = WCSession.default
         // (Only for a change: opening the app is never late.)
-        guard !Self.isChange(url) || Date.now.timeIntervalSince(at) < BulbTiming.answerTimeout else {
+        guard !Self.isChange(url)
+              || Date.now.timeIntervalSince(at) < BulbTiming.answerTimeout else {
             error = "That tap waited too long to be sent, so it wasn't. Tap again."
             return
         }
@@ -413,7 +449,9 @@ final class PhoneLink: NSObject {
         let left = BulbTiming.answerTimeout - Date.now.timeIntervalSince(at)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(max(left, 0)))
-            guard let self, let i = self.waitingURLs.firstIndex(where: { $0.url == url && $0.at == at }) else { return }
+            guard let self,
+                  let i = self.waitingURLs.firstIndex(where: { $0.url == url && $0.at == at })
+            else { return }
             self.waitingURLs.remove(at: i)
             self.stopWaiting(url)
             self.error = "Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."
@@ -426,7 +464,8 @@ final class PhoneLink: NSObject {
     private func openWaitingURL() -> Bool {
         let waiting = waitingURLs
         waitingURLs = []
-        let inTime = waiting.contains { Date.now.timeIntervalSince($0.at) < BulbTiming.answerTimeout }
+        let inTime =
+            waiting.contains { Date.now.timeIntervalSince($0.at) < BulbTiming.answerTimeout }
         for tap in waiting {
             stopWaiting(tap.url)
             open(tap.url, at: tap.at)
@@ -453,9 +492,12 @@ final class PhoneLink: NSObject {
     private func perform(_ url: URL, at: Date) {
         switch url.host() {
         case "preset":
-            if let id = UUID(uuidString: url.lastPathComponent) { send(.applyPreset(id), asked: at) }
+            if let id = UUID(uuidString: url.lastPathComponent) {
+                send(.applyPreset(id), asked: at)
+            }
         case "power":
-            send(.togglePower, asked: at) // the iPhone knows how it is now; our copy may be from last time
+            // the iPhone knows how it is now; our copy may be from last time
+            send(.togglePower, asked: at)
         case "brighter":
             send(.dimDelta(10), asked: at) // from the controls
         case "dimmer":
@@ -479,7 +521,8 @@ final class PhoneLink: NSObject {
             // And Siri learns the preset names (Apply … in setPilot).
             WatchShortcuts.updateAppShortcutParameters()
         }
-        if let d = context[WatchKey.customScenes] as? Data, d != defaults.data(forKey: WatchKey.customScenes),
+        if let d = context[WatchKey.customScenes] as? Data,
+           d != defaults.data(forKey: WatchKey.customScenes),
            let s = try? decoder.decode([CustomSceneSummary].self, from: d) {
             scenes = s
             defaults.set(d, forKey: WatchKey.customScenes)
@@ -488,8 +531,10 @@ final class PhoneLink: NSObject {
             // And Siri learns the scene names (Play … in setPilot).
             WatchShortcuts.updateAppShortcutParameters()
         }
-        // Only when it's changed: the context comes with every state change too, and reloads have a budget.
-        if let d = context[WatchKey.presetUsage] as? Data, d != defaults.data(forKey: WatchKey.presetUsage),
+        // Only when it's changed: the context comes with every state change too, and
+        // reloads have a budget.
+        if let d = context[WatchKey.presetUsage] as? Data,
+           d != defaults.data(forKey: WatchKey.presetUsage),
            let uses = try? decoder.decode([PresetUsage.Use].self, from: d) {
             defaults.set(d, forKey: WatchKey.presetUsage)
             PresetUsage.merge(uses, into: SharedStore.defaults)
@@ -501,7 +546,8 @@ final class PhoneLink: NSObject {
             presetsLocked = locked
             defaults.set(locked, forKey: WatchKey.presetsLocked)
         }
-        if let d = context[WatchKey.snapshot] as? Data, let s = try? decoder.decode(LightSnapshot.self, from: d) {
+        if let d = context[WatchKey.snapshot] as? Data,
+           let s = try? decoder.decode(LightSnapshot.self, from: d) {
             apply(s, context: true)
         }
     }
@@ -511,7 +557,9 @@ final class PhoneLink: NSObject {
 extension PhoneLink: StatusEventSource {}
 
 extension PhoneLink: WCSessionDelegate {
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+    nonisolated func session(_ session: WCSession,
+                             activationDidCompleteWith state: WCSessionActivationState,
+                             error: Error?) {
         let context = session.receivedApplicationContext
         let reachable = session.isReachable
         let box = UncheckedContext(context)
@@ -534,7 +582,8 @@ extension PhoneLink: WCSessionDelegate {
         }
     }
 
-    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+    nonisolated func session(_ session: WCSession,
+                             didReceiveApplicationContext context: [String: Any]) {
         let box = UncheckedContext(context)
         Task { @MainActor in self.applyContext(box.value) }
     }

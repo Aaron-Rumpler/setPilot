@@ -31,14 +31,18 @@ struct LightShowLiveActivityWidget: Widget {
                     LightShowButtons(playing: context.state.playing, stale: context.isStale)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if context.isStale { Text("Not playing").font(.caption).foregroundStyle(.secondary) } else { LightShowProgress(state: context.state) }
+                    if context.isStale {
+                        Text("Not playing").font(.caption).foregroundStyle(.secondary)
+                    } else { LightShowProgress(state: context.state) }
                 }
             } compactLeading: {
                 LightSwatch(rgb: context.state.swatch).frame(width: 18, height: 18)
             } compactTrailing: {
-                Image(systemName: context.isStale ? "stop.fill" : context.state.playing ? "play.fill" : "pause.fill")
+                Image(systemName: context.isStale ? "stop.fill"
+                                  : context.state.playing ? "play.fill" : "pause.fill")
                     // What it's doing, not a button's name.
-                    .accessibilityLabel(context.isStale ? "Not playing" : context.state.playing ? "Playing" : "Paused")
+                    .accessibilityLabel(context.isStale ? "Not playing"
+                                        : context.state.playing ? "Playing" : "Paused")
             } minimal: {
                 LightSwatch(rgb: context.state.swatch).frame(width: 18, height: 18)
             }
@@ -65,7 +69,8 @@ private struct LightShowActivityView: View {
                     } else if context.state.note != nil {
                         // Away from the iPhone (the watch, CarPlay), "Open setPilot" would read as
                         // the app there: the note (only ever that Play needs the app) says where.
-                        Text("Open setPilot on your iPhone to play it: it asks first").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        Text("Open setPilot on your iPhone to play it: it asks first")
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                     } else {
                         LightShowProgress(state: context.state)
                     }
@@ -77,8 +82,12 @@ private struct LightShowActivityView: View {
                 LightSwatch(rgb: context.state.swatch).frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.attributes.title).font(.headline).lineLimit(1)
-                    Text(context.isStale ? "Not playing" : context.state.note ?? context.state.cue ?? context.attributes.show ?? "Light Show")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(context.state.note == nil ? 1 : 2)
+                    Text(context.isStale
+                         ? "Not playing"
+                         : context.state.note ?? context.state.cue ?? context.attributes.show
+                             ?? "Light Show")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(context.state.note == nil ? 1 : 2)
                     if !context.isStale { LightShowProgress(state: context.state) }
                 }
                 LightShowButtons(playing: context.state.playing, stale: context.isStale)
@@ -95,7 +104,9 @@ private struct LightShowProgress: View {
     var body: some View {
         if state.duration > 0 {
             if state.playing {
-                ProgressView(timerInterval: state.start...state.start.addingTimeInterval(state.duration), countsDown: false) {
+                ProgressView(
+                    timerInterval: state.start...state.start.addingTimeInterval(state.duration),
+                    countsDown: false) {
                     EmptyView()
                 } currentValueLabel: {
                     EmptyView()

@@ -45,7 +45,9 @@ struct LightShowControlIntent: LiveActivityIntent {
         } else {
             // No show open (the app was quit or killed with one playing): the activity's left
             // over, and there's nothing to play or pause, so either button ends it.
-            for activity in Activity<LightShowAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+            for activity in Activity<LightShowAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
         }
         return .result()
     }

@@ -9,7 +9,9 @@ enum JSONLayout {
         var out = String.UnicodeScalarView()
         var depth = 0
         var inString = false, escaping = false
-        func isSpace(_ c: Unicode.Scalar) -> Bool { c == " " || c == "\t" || c == "\n" || c == "\r" }
+        func isSpace(_ c: Unicode.Scalar) -> Bool {
+            c == " " || c == "\t" || c == "\n" || c == "\r"
+        }
         func newline() {
             out.append("\n")
             out.append(contentsOf: String(repeating: "  ", count: depth).unicodeScalars)
@@ -20,7 +22,9 @@ enum JSONLayout {
             i += 1
             if inString {
                 out.append(c)
-                if escaping { escaping = false } else if c == "\\" { escaping = true } else if c == "\"" { inString = false }
+                if escaping {
+                    escaping = false
+                } else if c == "\\" { escaping = true } else if c == "\"" { inString = false }
                 continue
             }
             switch c {

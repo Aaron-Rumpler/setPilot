@@ -19,11 +19,13 @@ struct WizIntentError: Error, CustomLocalizedStringResourceConvertible {
 
 struct ApplyPresetIntent: AppIntent {
     static let title: LocalizedStringResource = "Apply Preset"
-    static let description = IntentDescription("Sets the bulb to one of your setPilot presets, switching it on if it's off.")
+    static let description = IntentDescription(
+        "Sets the bulb to one of your setPilot presets, switching it on if it's off.")
 
     @Parameter(title: "Preset")
     var preset: PresetEntity
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
     static var parameterSummary: some ParameterSummary { Summary("Apply \(\.$preset)") { \.$fade } }
 
@@ -48,13 +50,17 @@ enum PowerAction: String, AppEnum {
 
 struct PowerIntent: AppIntent {
     static let title: LocalizedStringResource = "Switch the Bulb On or Off"
-    static let description = IntentDescription("Switches the bulb on, off, or the other way to how it is.")
+    static let description =
+        IntentDescription("Switches the bulb on, off, or the other way to how it is.")
 
     @Parameter(title: "Power", default: .toggle)
     var action: PowerAction
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Switch the bulb \(\.$action)") { \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Switch the bulb \(\.$action)") { \.$fade }
+    }
 
     init() {}
 
@@ -66,7 +72,9 @@ struct PowerIntent: AppIntent {
         case .toggle: nil
         }
         let state = try await script(.power(on), fade: fade)
-        return .result(dialog: state.on == false ? "Switched off." : state.on == true ? "Switched on." : "Done; the bulb's state isn't known yet.",
+        return .result(dialog: state.on == false ? "Switched off."
+                                   : state.on == true ? "Switched on."
+                                   : "Done; the bulb's state isn't known yet.",
                        snippetIntent: LightSnippetIntent())
     }
 }
@@ -77,9 +85,12 @@ struct SetBrightnessIntent: AppIntent {
 
     @Parameter(title: "Brightness", default: 100, inclusiveRange: (1, 100))
     var level: Int
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Set the brightness to \(\.$level)%") { \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Set the brightness to \(\.$level)%") { \.$fade }
+    }
 
     init() {}
 
@@ -103,22 +114,27 @@ enum BrightnessDirection: String, AppEnum {
 
 struct AdjustBrightnessIntent: AppIntent {
     static let title: LocalizedStringResource = "Make Brighter or Dimmer"
-    static let description = IntentDescription("Changes the brightness by a step, relative to wherever it is now.")
+    static let description =
+        IntentDescription("Changes the brightness by a step, relative to wherever it is now.")
 
     @Parameter(title: "Direction", default: .brighter)
     var direction: BrightnessDirection
 
     @Parameter(title: "Step", default: 10, inclusiveRange: (1, 90))
     var step: Int
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Make the bulb \(\.$direction) by \(\.$step)%") { \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Make the bulb \(\.$direction) by \(\.$step)%") { \.$fade }
+    }
 
     init() {}
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetIntent {
-        let state = try await script(.adjustBrightness(direction == .brighter ? step : -step), fade: fade)
+        let state = try await script(.adjustBrightness(direction == .brighter ? step : -step),
+                                     fade: fade)
         return .result(dialog: state.on == false
                        ? "Brightness \(state.dimming)%, for when the bulb's switched on (it's off)."
                        : "Brightness \(state.dimming)%.", snippetIntent: LightSnippetIntent())

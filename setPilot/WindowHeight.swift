@@ -29,7 +29,8 @@ private struct GrowsWithContent: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
             .background(WindowReader(box: window))
             .onChange(of: content) { old, new in
-                guard let old, let new, new > old, shown >= old - 1, let w = window.window else { return }
+                guard let old, let new, new > old, shown >= old - 1,
+                      let w = window.window else { return }
                 var frame = w.frame
                 // Downwards (the title bar stays put), as far as the screen allows.
                 let room = frame.minY - (w.screen?.visibleFrame.minY ?? -.infinity)

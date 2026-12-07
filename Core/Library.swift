@@ -10,16 +10,25 @@ final class Library {
     static let activeCCTScaleKey = "activeCCTScale"
 
     var presets: [Preset] {
-        didSet { dropExtras(of: oldValue.map(\.id), keeping: presets.map(\.id)); save(presets, Self.presetsKey); onChange?() }
+        didSet {
+            dropExtras(of: oldValue.map(\.id), keeping: presets.map(\.id))
+            save(presets, Self.presetsKey)
+            onChange?()
+        }
     }
     var customScenes: [CustomScene] {
-        didSet { dropExtras(of: oldValue.map(\.id), keeping: customScenes.map(\.id)); save(customScenes, Self.customScenesKey); onChange?() }
+        didSet {
+            dropExtras(of: oldValue.map(\.id), keeping: customScenes.map(\.id))
+            save(customScenes, Self.customScenesKey)
+            onChange?()
+        }
     }
     /// Custom CCT scales per bulb (keyed by lower-case MAC), and the one in use for each.
     var cctScales: [String: [CCTScale]] {
         didSet {
             // Across bulbs, so a scale moved to another bulb in one change keeps them.
-            dropExtras(of: oldValue.values.flatMap { $0.map(\.id) }, keeping: cctScales.values.flatMap { $0.map(\.id) })
+            dropExtras(of: oldValue.values.flatMap { $0.map(\.id) },
+                       keeping: cctScales.values.flatMap { $0.map(\.id) })
             save(cctScales, Self.cctScalesKey); onChange?(); onScalesChanged?()
         }
     }
@@ -40,10 +49,14 @@ final class Library {
         unparsed = loaded.unparsed
         rawScales = loaded.rawScales
         // Which scale is in use syncs as a setting (CloudSync).
-        NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil, queue: .main) { [weak self] note in
-            guard (note.object as? [String])?.contains(Self.activeCCTScaleKey) == true else { return }
+        NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil,
+                                               queue: .main) { [weak self] note in
+            guard (note.object as? [String])?.contains(Self.activeCCTScaleKey) == true else {
+                return
+            }
             MainActor.assumeIsolated {
-                guard let self, let v: [String: UUID] = Self.load(Self.activeCCTScaleKey), v != self.activeCCTScale else { return }
+                guard let self, let v: [String: UUID] = Self.load(Self.activeCCTScaleKey),
+                      v != self.activeCCTScale else { return }
                 self.fromCloud = true
                 self.activeCCTScale = v
                 self.fromCloud = false
@@ -108,7 +121,9 @@ final class Library {
     func unreadableIDs(_ key: String) -> Set<String> {
         var ids = Set((unreadable[key] ?? []).compactMap(\.id))
         ids.formUnion(unparsed[key] ?? [])
-        if key == Self.cctScalesKey { for raw in rawScales.values { ids.formUnion(Self.ids(in: raw)) } }
+        if key == Self.cctScalesKey {
+            for raw in rawScales.values { ids.formUnion(Self.ids(in: raw)) }
+        }
         return ids
     }
 
@@ -137,7 +152,9 @@ final class Library {
     /// Stops keeping undecodable elements with these IDs (deleted in iCloud), which go from what's
     /// stored at the list's next save.
     func forgetUnreadable(_ ids: Set<String>) {
-        for key in unreadable.keys { unreadable[key]?.removeAll { $0.id.map(ids.contains) == true } }
+        for key in unreadable.keys {
+            unreadable[key]?.removeAll { $0.id.map(ids.contains) == true }
+        }
         for id in ids { extras[id] = nil }
     }
 
@@ -147,7 +164,9 @@ final class Library {
     /// forgotten comes back at the next launch. The newer-build fields of items still in the
     /// lists stay with them. (Called within `takeFromCloud`, so those saves aren't sent.)
     func forgetUnreadable(keeping keep: Set<String> = []) {
-        for key in unreadable.keys { unreadable[key]?.removeAll { $0.id.map(keep.contains) != true } }
+        for key in unreadable.keys {
+            unreadable[key]?.removeAll { $0.id.map(keep.contains) != true }
+        }
         unreadable = unreadable.filter { !$0.value.isEmpty }
         unparsed = unparsed.filter { !$0.value.isDisjoint(with: keep) }
         rawScales = rawScales.filter { !Self.ids(in: $0.value).isDisjoint(with: keep) }
@@ -181,7 +200,9 @@ final class Library {
         if let note = newerNote(Self.cctScalesKey) { return note }
         guard let mac, rawScaleMACs.contains(mac.lowercased()) else { return nil }
         // Synced only in a build with iCloud (one without may still have them, after a downgrade).
-        let kept = CloudSync.isEnabled ? "are kept apart from the ones the newer version saved, and still sync," : "are kept apart from the ones the newer version saved"
+        let kept = CloudSync.isEnabled
+                       ? "are kept apart from the ones the newer version saved, and still sync,"
+                       : "are kept apart from the ones the newer version saved"
         return "Some of this bulb's CCT scales were saved by a newer version of setPilot, so they aren't shown. Scales made or changed here \(kept) until setPilot is updated on this device."
     }
 
@@ -204,7 +225,8 @@ final class Library {
     /// copy syncs with them. `ids` maps the original's step or point IDs to the copy's.
     func copyExtras(from original: UUID, to copy: UUID, remapping ids: [UUID: UUID]) {
         guard let more = extras[original.uuidString] else { return }
-        let keys = Dictionary(ids.map { ($0.key.uuidString, $0.value.uuidString) }, uniquingKeysWith: { a, _ in a })
+        let keys = Dictionary(ids.map { ($0.key.uuidString, $0.value.uuidString) },
+                              uniquingKeysWith: { a, _ in a })
         extras[copy.uuidString] = Self.remapped(more, keys)
     }
 
@@ -219,14 +241,16 @@ final class Library {
     }
 
     /// Extras with their elements' ID keys changed by `keys`, at any depth.
-    private static func remapped(_ more: [String: Extra], _ keys: [String: String]) -> [String: Extra] {
+    private static func remapped(_ more: [String: Extra],
+                                 _ keys: [String: String]) -> [String: Extra] {
         more.mapValues { extra -> Extra in
             switch extra {
             case .value: return extra
             case .fields(let fields): return .fields(remapped(fields, keys))
             case .elements(let byKey):
-                return .elements(Dictionary(byKey.map { (keys[$0.key] ?? $0.key, remapped($0.value, keys)) },
-                                            uniquingKeysWith: { a, _ in a }))
+                return .elements(Dictionary(
+                    byKey.map { (keys[$0.key] ?? $0.key, remapped($0.value, keys)) },
+                    uniquingKeysWith: { a, _ in a }))
             }
         }
     }
@@ -237,8 +261,11 @@ final class Library {
         let encoder = JSONEncoder()
         encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : .sortedKeys
         guard let data = try? encoder.encode(file) else { return nil }
-        guard !extras.isEmpty, var top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return data }
-        for key in ["presets", "customScenes", "scales"] { // ("scales": a shared item's, LibraryFile.scales)
+        guard !extras.isEmpty,
+              var top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return data }
+        for key in ["presets", "customScenes", "scales"] {
+            // ("scales": a shared item's, LibraryFile.scales)
             if let list = top[key] as? [Any] { top[key] = list.map(addingExtras) }
         }
         if let lists = top["cctScales"] as? [String: Any] {
@@ -247,9 +274,12 @@ final class Library {
                 return list.map(addingExtras)
             }
         }
-        let options: JSONSerialization.WritingOptions = pretty ? [.prettyPrinted, .sortedKeys] : .sortedKeys
+        let options: JSONSerialization.WritingOptions =
+            pretty ? [.prettyPrinted, .sortedKeys] : .sortedKeys
         guard JSONSerialization.isValidJSONObject(top),
-              let out = try? JSONSerialization.data(withJSONObject: top, options: options) else { return data }
+              let out = try? JSONSerialization.data(withJSONObject: top, options: options) else {
+            return data
+        }
         return out
     }
 
@@ -268,7 +298,8 @@ final class Library {
     /// The scale Custom CCT uses for this bulb: the chosen one, or its first.
     func activeScale(for mac: String?) -> CCTScale? {
         let list = scales(for: mac)
-        if let mac, let id = activeCCTScale[mac.lowercased()], let s = list.first(where: { $0.id == id }) { return s }
+        if let mac, let id = activeCCTScale[mac.lowercased()],
+           let s = list.first(where: { $0.id == id }) { return s }
         return list.first
     }
 
@@ -276,14 +307,18 @@ final class Library {
 
     /// A scale on any bulb, with that bulb's MAC.
     func scale(_ id: UUID) -> (mac: String, scale: CCTScale)? {
-        for (mac, list) in cctScales { if let s = list.first(where: { $0.id == id }) { return (mac, s) } }
+        for (mac, list) in cctScales {
+            if let s = list.first(where: { $0.id == id }) { return (mac, s) }
+        }
         return nil
     }
 
     func updateScale(_ scale: CCTScale, for mac: String) {
         let m = mac.lowercased()
         var list = cctScales[m] ?? []
-        if let i = list.firstIndex(where: { $0.id == scale.id }) { list[i] = scale } else { list.append(scale) }
+        if let i = list.firstIndex(where: { $0.id == scale.id }) {
+            list[i] = scale
+        } else { list.append(scale) }
         cctScales[m] = list
     }
 
@@ -379,7 +414,9 @@ final class Library {
 
     /// A list, element by element: the ones that won't decode go into `unread`, not the list.
     /// Any kept aside (`heldKey`) are added.
-    private static func loadList<T: Codable & Identifiable>(_ key: String, _ loaded: inout Loaded) -> [T] where T.ID == UUID {
+    private static func loadList<T: Codable & Identifiable>(
+        _ key: String, _ loaded: inout Loaded
+    ) -> [T] where T.ID == UUID {
         var list: [T] = []
         if let data = UserDefaults.standard.data(forKey: key) {
             if let top = try? JSONSerialization.jsonObject(with: data) {
@@ -444,18 +481,24 @@ final class Library {
 
     /// What's kept aside for a list (`heldKey`), as JSON.
     private static func held(_ key: String) -> Any? {
-        UserDefaults.standard.data(forKey: heldKey(key)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+        UserDefaults.standard.data(forKey: heldKey(key)).flatMap {
+            try? JSONSerialization.jsonObject(with: $0)
+        }
     }
 
-    private static func decode<T: Codable>(_ array: [Any], mac: String?, _ loaded: inout Loaded) -> ([T], [Unread]) {
+    private static func decode<T: Codable>(_ array: [Any], mac: String?,
+                                           _ loaded: inout Loaded) -> ([T], [Unread]) {
         let decoder = JSONDecoder()
         var list: [T] = []
         var rest: [Unread] = []
         for (i, element) in array.enumerated() {
-            if JSONSerialization.isValidJSONObject(element), let d = try? JSONSerialization.data(withJSONObject: element),
+            if JSONSerialization.isValidJSONObject(element),
+               let d = try? JSONSerialization.data(withJSONObject: element),
                let v = try? decoder.decode(T.self, from: d) {
                 list.append(v)
-                if let id = id(of: element), let more = unknownFields(element, of: v) { loaded.extras[id] = more }
+                if let id = id(of: element), let more = unknownFields(element, of: v) {
+                    loaded.extras[id] = more
+                }
             } else {
                 rest.append(Unread(index: i, json: element, id: id(of: element), mac: mac))
             }
@@ -475,14 +518,18 @@ final class Library {
     }
 
     /// The fields of `element` that `value`, decoded from it, doesn't encode: a newer build's.
-    private static func unknownFields<T: Encodable>(_ element: Any, of value: T) -> [String: Extra]? {
-        guard let mine = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) else { return nil }
+    private static func unknownFields<T: Encodable>(_ element: Any,
+                                                    of value: T) -> [String: Extra]? {
+        guard let mine = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) else {
+            return nil
+        }
         return unknownFields(element, mine: mine)
     }
 
     /// The fields of an object that `mine` (the same, as encoded here) hasn't, at any depth.
     private static func unknownFields(_ element: Any, mine: Any) -> [String: Extra]? {
-        guard let dict = element as? [String: Any], let known = mine as? [String: Any] else { return nil }
+        guard let dict = element as? [String: Any],
+              let known = mine as? [String: Any] else { return nil }
         var out: [String: Extra] = [:]
         for (k, v) in dict {
             guard let m = known[k] else {
@@ -493,11 +540,14 @@ final class Library {
                 out[k] = .fields(more)
             } else if let list = v as? [Any], let mineList = m as? [Any] {
                 // Elements by ID (steps, points), so a step moved or deleted here keeps its own.
-                let byID = Dictionary(mineList.enumerated().map { (elementKey($1, $0), $1) }, uniquingKeysWith: { a, _ in a })
+                let byID = Dictionary(mineList.enumerated().map { (elementKey($1, $0), $1) },
+                                      uniquingKeysWith: { a, _ in a })
                 var elements: [String: [String: Extra]] = [:]
                 for (i, e) in list.enumerated() {
                     let key = elementKey(e, i)
-                    if let m = byID[key], let more = unknownFields(e, mine: m) { elements[key] = more }
+                    if let m = byID[key], let more = unknownFields(e, mine: m) {
+                        elements[key] = more
+                    }
                 }
                 if !elements.isEmpty { out[k] = .elements(elements) }
             }
@@ -506,9 +556,12 @@ final class Library {
     }
 
     /// A list element's ID, or for one without, its place.
-    private static func elementKey(_ element: Any, _ index: Int) -> String { id(of: element) ?? "#\(index)" }
+    private static func elementKey(_ element: Any, _ index: Int) -> String {
+        id(of: element) ?? "#\(index)"
+    }
 
-    /// `element` with these fields put back, where it still has what they were in (none it has now).
+    /// `element` with these fields put back, where it still has what they were in
+    /// (none it has now).
     private static func adding(_ more: [String: Extra], to element: Any) -> Any {
         guard var dict = element as? [String: Any] else { return element }
         for (k, extra) in more {
@@ -519,7 +572,8 @@ final class Library {
                 if let v = dict[k] { dict[k] = adding(fields, to: v) }
             case .elements(let byKey):
                 if let list = dict[k] as? [Any] {
-                    dict[k] = list.enumerated().map { i, e in byKey[elementKey(e, i)].map { adding($0, to: e) } ?? e }
+                    dict[k] = list.enumerated()
+                        .map { i, e in byKey[elementKey(e, i)].map { adding($0, to: e) } ?? e }
                 }
             }
         }
@@ -533,15 +587,20 @@ final class Library {
     /// Every element ID anywhere in data this build can't read, so none is taken for deleted.
     private static func ids(in value: Any?) -> Set<String> {
         if let dict = value as? [String: Any] {
-            return dict.values.reduce(Set(id(of: dict).map { [$0] } ?? [])) { $0.union(ids(in: $1)) }
+            return dict.values.reduce(Set(id(of: dict).map { [$0] } ?? [])) {
+                $0.union(ids(in: $1))
+            }
         }
-        if let list = value as? [Any] { return list.reduce(Set<String>()) { $0.union(ids(in: $1)) } }
+        if let list = value as? [Any] {
+            return list.reduce(Set<String>()) { $0.union(ids(in: $1)) }
+        }
         return []
     }
 
     /// Notes the fields of `data` (an item as synced) that `value`, decoded from it, doesn't keep.
     func noteExtras<T: Encodable>(_ data: Data, of value: T) {
-        guard let element = try? JSONSerialization.jsonObject(with: data), let id = Self.id(of: element) else { return }
+        guard let element = try? JSONSerialization.jsonObject(with: data),
+              let id = Self.id(of: element) else { return }
         extras[id] = Self.unknownFields(element, of: value)
     }
 
@@ -550,7 +609,8 @@ final class Library {
     func withExtras(_ data: Data) -> Data {
         guard !extras.isEmpty, let element = try? JSONSerialization.jsonObject(with: data),
               let id = Self.id(of: element), extras[id] != nil,
-              let out = try? JSONSerialization.data(withJSONObject: addingExtras(element), options: .sortedKeys) else { return data }
+              let out = try? JSONSerialization.data(withJSONObject: addingExtras(element),
+                                                    options: .sortedKeys) else { return data }
         return out
     }
 
@@ -574,7 +634,9 @@ final class Library {
         func ids(_ list: [Any]) -> [String] { list.compactMap { Self.id(of: $0) } }
         func merged(_ list: [Any], _ extra: [Unread]) -> [Any] {
             var out = list.map(addingExtras)
-            for u in extra.sorted(by: { $0.index < $1.index }) { out.insert(u.json, at: min(u.index, out.count)) }
+            for u in extra.sorted(by: { $0.index < $1.index }) {
+                out.insert(u.json, at: min(u.index, out.count))
+            }
             return out
         }
         let out: Any
@@ -599,7 +661,8 @@ final class Library {
         }
         unreadable[key] = kept.isEmpty ? nil : kept
         guard JSONSerialization.isValidJSONObject(out),
-              let joined = try? JSONSerialization.data(withJSONObject: out, options: .sortedKeys) else { return data }
+              let joined = try? JSONSerialization.data(withJSONObject: out,
+                                                       options: .sortedKeys) else { return data }
         return joined
     }
 }

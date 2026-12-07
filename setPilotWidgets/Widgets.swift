@@ -71,16 +71,19 @@ struct BulbProvider: TimelineProvider {
     }
 
     private var current: BulbEntry {
-        BulbEntry(date: .now, snapshot: SharedStore.snapshot, presets: SharedStore.presets.favourites)
+        BulbEntry(date: .now, snapshot: SharedStore.snapshot,
+                  presets: SharedStore.presets.favourites)
     }
 }
 
 // MARK: Presets (Home Screen)
 
-/// Which presets the Presets widget shows (Edit Widget): none chosen shows the favourites, in order.
+/// Which presets the Presets widget shows (Edit Widget): none chosen shows
+/// the favourites, in order.
 struct PresetsWidgetConfiguration: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Presets"
-    static let description = IntentDescription("Choose the presets to show, in order; none shows your favourites.")
+    static let description =
+        IntentDescription("Choose the presets to show, in order; none shows your favourites.")
 
     @Parameter(title: "Presets")
     var presets: [PresetEntity]?
@@ -91,13 +94,15 @@ struct PresetsWidgetConfiguration: WidgetConfigurationIntent {
 struct PresetsProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> BulbEntry { .sample }
 
-    func snapshot(for configuration: PresetsWidgetConfiguration, in context: Context) async -> BulbEntry {
+    func snapshot(for configuration: PresetsWidgetConfiguration,
+                  in context: Context) async -> BulbEntry {
         context.isPreview ? .sample : entry(configuration)
     }
 
     /// The app reloads the widgets when the state or presets change; by itself, the state only
     /// turns into the last known.
-    func timeline(for configuration: PresetsWidgetConfiguration, in context: Context) async -> Timeline<BulbEntry> {
+    func timeline(for configuration: PresetsWidgetConfiguration,
+                  in context: Context) async -> Timeline<BulbEntry> {
         let e = entry(configuration)
         return BulbEntry.timeline(snapshot: e.snapshot, presets: e.presets)
     }
@@ -106,14 +111,17 @@ struct PresetsProvider: AppIntentTimelineProvider {
         let all = SharedStore.presets
         // None chosen: the favourites.
         var seen = Set<UUID>() // a preset chosen twice shows once
-        let chosen = (configuration.presets ?? []).compactMap { p in all.first { $0.id == p.id } }.filter { seen.insert($0.id).inserted }
-        return BulbEntry(date: .now, snapshot: SharedStore.snapshot, presets: chosen.isEmpty ? all.favourites : chosen)
+        let chosen = (configuration.presets ?? []).compactMap { p in all.first { $0.id == p.id } }
+            .filter { seen.insert($0.id).inserted }
+        return BulbEntry(date: .now, snapshot: SharedStore.snapshot,
+                         presets: chosen.isEmpty ? all.favourites : chosen)
     }
 }
 
 struct PresetsWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "presets", intent: PresetsWidgetConfiguration.self, provider: PresetsProvider()) { entry in
+        AppIntentConfiguration(kind: "presets", intent: PresetsWidgetConfiguration.self,
+                               provider: PresetsProvider()) { entry in
             NeedsSharing { PresetsWidgetView(entry: entry) }
                 .containerBackground(.fill.tertiary, for: .widget)
         }
@@ -125,7 +133,8 @@ struct PresetsWidget: Widget {
 
 struct PresetsWidgetView: View {
     let entry: BulbEntry
-    /// The size; set only by the snapshot tests (outside a widget the environment's isn't a real one).
+    /// The size; set only by the snapshot tests (outside a widget the environment's
+    /// isn't a real one).
     var size: WidgetFamily? = nil
     @Environment(\.widgetFamily) private var environmentFamily
     private var family: WidgetFamily { size ?? environmentFamily }
@@ -158,16 +167,19 @@ struct PresetsWidgetView: View {
                                 // One the app asks about first (it flashes, or may): opens the app,
                                 // which asks, rather than failing.
                                 if SharedStore.asksFirst(preset.id) {
-                                    Button(intent: OpenPresetWidgetIntent(preset: PresetEntity(preset))) {
+                                    Button(intent: OpenPresetWidgetIntent(
+                                               preset: PresetEntity(preset))) {
                                         tile(preset)
                                     }
                                     .buttonStyle(.plain)
-                                    // It looks like the others. With asking off (listed so while the
-                                    // Mac app's quit, say), the app just plays it.
-                                    .accessibilityHint(SharedStore.defaults.object(forKey: SharedStore.asksKey) as? Bool ?? true
-                                                       ? "Opens setPilot, which asks first" : "Opens setPilot")
+                                    // It looks like the others. With asking off (listed so while
+                                    // the Mac app's quit, say), the app just plays it.
+                                    .accessibilityHint(SharedStore.defaults.object(
+                                        forKey: SharedStore.asksKey) as? Bool ?? true
+                                        ? "Opens setPilot, which asks first" : "Opens setPilot")
                                 } else {
-                                    Button(intent: ApplyPresetWidgetIntent(preset: PresetEntity(preset))) {
+                                    Button(intent: ApplyPresetWidgetIntent(
+                                               preset: PresetEntity(preset))) {
                                         tile(preset)
                                     }
                                     .buttonStyle(.plain)
@@ -183,7 +195,8 @@ struct PresetsWidgetView: View {
 
     private var rows: [[Preset]] {
         let shown = Array(entry.presets.prefix(count))
-        return stride(from: 0, to: shown.count, by: columns).map { Array(shown[$0..<min($0 + columns, shown.count)]) }
+        return stride(from: 0, to: shown.count, by: columns)
+            .map { Array(shown[$0..<min($0 + columns, shown.count)]) }
     }
 
     private var header: some View {
@@ -209,7 +222,9 @@ struct PresetsWidgetView: View {
             // Lit only while it's answering (as the status line says); the toggle goes by the last
             // known state, dimmed while that's all it is.
             Toggle(isOn: entry.snapshot?.isOn ?? false, intent: powerIntent) {
-                Image(systemName: entry.answering && entry.snapshot?.isOn == true ? "lightbulb.fill" : "lightbulb")
+                Image(systemName: entry.answering && entry.snapshot?.isOn == true
+                      ? "lightbulb.fill"
+                      : "lightbulb")
             }
             .toggleStyle(.button)
             .labelStyle(.iconOnly)
@@ -229,7 +244,8 @@ struct PresetsWidgetView: View {
             swatch(preset)
                 .overlay {
                     if preset.colour.isScene {
-                        Image(systemName: "sparkles").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                        Image(systemName: "sparkles").font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
                             .accessibilityLabel("Scene") // not its symbol's name
                     }
                 }
@@ -292,7 +308,8 @@ struct StatusWidget: Widget {
         .configurationDisplayName("Bulb")
         .description("Whether the bulb is on, and how bright, with power and brightness buttons.")
         #if os(iOS)
-        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .systemSmall])
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline,
+                            .systemSmall])
         #else
         .supportedFamilies([.systemSmall])
         #endif
@@ -301,7 +318,8 @@ struct StatusWidget: Widget {
 
 struct StatusWidgetView: View {
     let entry: BulbEntry
-    /// The size; set only by the snapshot tests (outside a widget the environment's isn't a real one).
+    /// The size; set only by the snapshot tests (outside a widget the environment's
+    /// isn't a real one).
     var size: WidgetFamily? = nil
     @Environment(\.widgetFamily) private var environmentFamily
     private var family: WidgetFamily { size ?? environmentFamily }
@@ -324,7 +342,8 @@ struct StatusWidgetView: View {
                     .widgetAccentable()
                     .accessibilityHidden(true) // the status line below says it
                 Text(s?.bulbName ?? "setPilot").font(.headline).lineLimit(1)
-                Text(statusText(s, at: entry.date)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(statusText(s, at: entry.date)).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 HStack {
                     Button(intent: DimStepIntent(step: -10)) { Image(systemName: "sun.min") }
@@ -419,7 +438,8 @@ struct PowerValueProvider: ControlValueProvider {
 
 struct PresetControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        AppIntentControlConfiguration(kind: "preset", intent: PresetControlConfiguration.self) { config in
+        AppIntentControlConfiguration(kind: "preset",
+                                      intent: PresetControlConfiguration.self) { config in
             // (One action only: a control's builder takes no `if`, so one the app asks about
             // first is refused, rather than opening the app as the widgets do. The system shows
             // nothing of that: why is put in the app's status line, seen when it's next opened.
@@ -446,7 +466,9 @@ struct BrighterControl: ControlWidget {
             }
         }
         .displayName(up ? "Brighter" : "Dimmer")
-        .description(up ? "Makes the setPilot bulb brighter by 10%." : "Makes the setPilot bulb dimmer by 10%.")
+        .description(up
+                     ? "Makes the setPilot bulb brighter by 10%."
+                     : "Makes the setPilot bulb dimmer by 10%.")
     }
 }
 
@@ -461,6 +483,8 @@ struct DimmerControl: ControlWidget {
             }
         }
         .displayName(up ? "Brighter" : "Dimmer")
-        .description(up ? "Makes the setPilot bulb brighter by 10%." : "Makes the setPilot bulb dimmer by 10%.")
+        .description(up
+                     ? "Makes the setPilot bulb brighter by 10%."
+                     : "Makes the setPilot bulb dimmer by 10%.")
     }
 }

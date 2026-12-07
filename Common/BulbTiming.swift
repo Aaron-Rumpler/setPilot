@@ -27,7 +27,8 @@ enum BulbReasons {
         var colon = hasColon(line)
         for next in parts.dropFirst() {
             // Not a sentence's end (an abbreviation's, or no word after it): left as it was.
-            guard let first = next.first, first.isLetter || first == "“", let last = line.last, last != "." else {
+            guard let first = next.first, first.isLetter || first == "“", let last = line.last,
+                  last != "." else {
                 line += ". " + next
                 colon = colon || hasColon(next)
                 continue
@@ -76,10 +77,12 @@ enum BulbReasons {
         return false
     }
 
-    /// "Check it's…" as "check it's…"; a first word that isn't just capitalised ("WiZ", "I") as it is.
+    /// "Check it's…" as "check it's…"; a first word that isn't just capitalised ("WiZ",
+    /// "I") as it is.
     private static func lowercasedStart(_ sentence: String) -> String {
         let word = sentence.prefix { $0.isLetter }
-        guard word.count > 1, let first = word.first, first.isUppercase, word.dropFirst().allSatisfy(\.isLowercase) else {
+        guard word.count > 1, let first = word.first, first.isUppercase,
+              word.dropFirst().allSatisfy(\.isLowercase) else {
             return sentence
         }
         return first.lowercased() + sentence.dropFirst()
@@ -99,17 +102,24 @@ enum BulbReasons {
     /// From the hardware model ("iPad13,4"), which any thread (and the widgets) can read; the
     /// simulator gives its own in the environment.
     private static let isPad: Bool = {
-        if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sim.hasPrefix("iPad") }
+        if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] {
+            return sim.hasPrefix("iPad")
+        }
         var info = utsname()
         uname(&info)
-        let machine = withUnsafeBytes(of: info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let machine = withUnsafeBytes(of: info.machine) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+        }
         return machine.hasPrefix("iPad")
     }()
     #endif
-    static var notAnswering: String { "The bulb isn't answering. Check it's powered and on the same network as your \(device)." }
+    static var notAnswering: String {
+        "The bulb isn't answering. Check it's powered and on the same network as your \(device)."
+    }
     static let presetGone = "That preset no longer exists."
     static let sceneGone = "That custom scene no longer exists."
-    static let presetPartGone = "That preset can't be sent: its custom scene or CCT scale has been deleted."
+    static let presetPartGone =
+        "That preset can't be sent: its custom scene or CCT scale has been deleted."
 
     /// The setting that turns the question about flashing off, as Settings labels it.
     #if os(macOS)
@@ -123,7 +133,9 @@ enum BulbReasons {
     /// to ask gets this). `unknown`: one that can't be judged (stored on the bulb), so it may.
     /// With no name (an inline scene setPilot doesn't know), it's said without one.
     static func flashes(_ name: String, fromWatch: Bool = false, unknown: Bool = false) -> String {
-        let what = unknown ? "may flash quickly (setPilot can't tell how fast it changes the light)" : "flashes quickly"
+        let what = unknown
+                       ? "may flash quickly (setPilot can't tell how fast it changes the light)"
+                       : "flashes quickly"
         let scene = name.isEmpty ? "That scene" : "“\(name)”"
         return "\(scene) \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
@@ -152,13 +164,14 @@ enum BulbReasons {
         return "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
-    /// A speed that makes the custom scene playing flash, where it can't be asked about (while
-    /// the question is on): it's already playing, so it's started again with that speed, which asks.
+    /// A speed that makes the custom scene playing flash, where it can't be asked about (while the
+    /// question is on): it's already playing, so it's started again with that speed, which asks.
     static func playingFlashes(_ name: String, fromWatch: Bool = false) -> String {
         "Any faster and “\(name)” flashes quickly, so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
-    /// Where a speed was asked for: the watch (worded on the iPhone, `fromWatch`, or on it), or here.
+    /// Where a speed was asked for: the watch (worded on the iPhone, `fromWatch`, or
+    /// on it), or here.
     private static func here(_ fromWatch: Bool) -> String {
         #if os(watchOS)
         return "your watch"
@@ -177,8 +190,8 @@ enum BulbReasons {
         #endif
     }
 
-    /// Where a scene that scripting won't start (or speed up) is started: on the watch, the
-    /// watch's app asks too; for a watch too old to ask (`fromWatch`, worded on the iPhone), the iPhone.
+    /// Where a scene that scripting won't start (or speed up) is started: on the watch, the watch's
+    /// app asks too; for a watch too old to ask (`fromWatch`, worded on the iPhone), the iPhone.
     private static func startedIn(_ fromWatch: Bool) -> String {
         #if os(watchOS)
         return "in setPilot on your watch or iPhone"

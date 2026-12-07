@@ -23,7 +23,9 @@ enum ColourNames {
         }
 
         var hueName = family(hue)
-        if hueName == "red", saturation < 0.5, value >= 0.6 { return saturation < 0.25 ? "pale pink" : "pink" }
+        if hueName == "red", saturation < 0.5, value >= 0.6 {
+            return saturation < 0.25 ? "pale pink" : "pink"
+        }
         if hueName == "orange", value < 0.6, saturation >= 0.5 { hueName = "brown" }
         if saturation < 0.4, value < 0.7 { return "greyish " + hueName }
         if saturation < 0.45 { return "pale " + hueName }
@@ -59,7 +61,8 @@ enum ColourNames {
 
     private static func clamp(_ v: Double) -> Double { v.isFinite ? min(max(v, 0), 1) : 0 }
 
-    private static func hueDegrees(_ r: Double, _ g: Double, _ b: Double, value: Double, chroma: Double) -> Double {
+    private static func hueDegrees(_ r: Double, _ g: Double, _ b: Double, value: Double,
+                                   chroma: Double) -> Double {
         guard chroma > 0 else { return 0 }
         let h: Double
         if value == r {

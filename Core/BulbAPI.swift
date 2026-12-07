@@ -45,12 +45,15 @@ enum BulbAPI {
         // Reads: the light and identity
         Method(name: "getPilot", kind: .read, summary: "The current light: state, colour or temperature or scene, dimming, speed, effect."),
         Method(name: "getDevInfo", kind: .read, summary: "Device MACs, module and flash."),
-        Method(name: "getSystemConfig", kind: .read, summary: "Identity: MAC, module, firmware, home and room IDs, region."),
+        Method(name: "getSystemConfig", kind: .read,
+               summary: "Identity: MAC, module, firmware, home and room IDs, region."),
         // Configuration
         Method(name: "getModelConfig", kind: .read, summary: "Hardware and colour configuration: CCT range, renderFactor, channel currents, PWM resolution."),
         Method(name: "getUserConfig", kind: .read, summary: "User settings: fadeIn and fadeOut, default dimming, power-on behaviour, dim-to-warm points."),
-        Method(name: "getCctTable", kind: .read, summary: "A custom CCT table, if one is set (only the cloud can set one)."),
-        Method(name: "getColorProfile", kind: .read, summary: "A colour profile, if one is set (only the cloud can set one)."),
+        Method(name: "getCctTable", kind: .read,
+               summary: "A custom CCT table, if one is set (only the cloud can set one)."),
+        Method(name: "getColorProfile", kind: .read,
+               summary: "A colour profile, if one is set (only the cloud can set one)."),
         Method(name: "getPowerProfile", kind: .read, summary: "Power-profile configuration."),
         // Status
         Method(name: "getPower", kind: .read, summary: "Power metering."),
@@ -68,7 +71,8 @@ enum BulbAPI {
         Method(name: "getAcc", kind: .read, summary: "Accessory state."),
         // SpaceSense (Wi-Fi motion sensing)
         Method(name: "getWifiBeaconing", kind: .read, summary: "SpaceSense Wi-Fi beaconing state."),
-        Method(name: "getWifiProcessing", kind: .read, summary: "SpaceSense Wi-Fi processing state."),
+        Method(name: "getWifiProcessing", kind: .read,
+               summary: "SpaceSense Wi-Fi processing state."),
         Method(name: "getWifiProcessingData", kind: .read, summary: "SpaceSense data."),
 
         // Actions
@@ -78,7 +82,8 @@ enum BulbAPI {
         Method(name: "pulse", kind: .action,
                summary: "Identify blink: a brightness change (delta) for duration ms, then back. Keys medium confidence: delta, duration, cct, state.",
                template: #"{"delta": -50, "duration": 600}"#),
-        Method(name: "syncBroadcastPilot", kind: .action, summary: "Applies a broadcast pilot (group sync)."),
+        Method(name: "syncBroadcastPilot", kind: .action,
+               summary: "Applies a broadcast pilot (group sync)."),
         Method(name: "syncAmbience", kind: .action, summary: "Ambience or music sync frame: orig, type, music, syncAreaId, transition. Needs a stream to do anything."),
         Method(name: "syncAccEvt", kind: .action, summary: "Accessory event sync."),
         Method(name: "syncScnrEvt", kind: .action, summary: "Scenario event sync."),

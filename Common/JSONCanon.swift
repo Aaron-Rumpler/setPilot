@@ -5,8 +5,10 @@ import Foundation
 /// written out again by JSONSerialization with sorted keys. Data that isn't JSON comes back as is.
 enum JSONCanon {
     static func canonical(_ data: Data) -> Data {
-        guard let object = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed),
-              let out = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .fragmentsAllowed])
+        guard let object = try? JSONSerialization.jsonObject(with: data,
+                                                             options: .fragmentsAllowed),
+              let out = try? JSONSerialization.data(withJSONObject: object,
+                                                    options: [.sortedKeys, .fragmentsAllowed])
         else { return data }
         return out
     }

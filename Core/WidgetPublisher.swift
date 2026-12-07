@@ -27,20 +27,26 @@ final class WidgetPublisher {
         // the Mac's awake (LightSnapshot.trustedFor is longer here), which saves reloads.
         let workspace = NSWorkspace.shared.notificationCenter
         // For the widgets' links to the app (SharedStore.openTokenKey): made once.
-        if SharedStore.openToken == nil { SharedStore.defaults.set(UUID().uuidString, forKey: SharedStore.openTokenKey) }
-        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+        if SharedStore.openToken == nil {
+            SharedStore.defaults.set(UUID().uuidString, forKey: SharedStore.openTokenKey)
+        }
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil,
+                              queue: .main) { _ in
             MainActor.assumeIsolated {
                 WidgetPublisher.shared.wakeWait?.cancel()
                 WidgetPublisher.shared.asleep = true
                 WidgetPublisher.shared.publishUnknown()
             }
         }
-        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                              queue: .main) { _ in
             MainActor.assumeIsolated { WidgetPublisher.shared.awoke() }
         }
         #endif
         // "Ask before playing it" turned on or off: which presets a widget opens the app for.
-        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                               object: UserDefaults.standard,
+                                               queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, Flashing.asks != self.publishedAsks else { return }
                 self.libraryChanged()
@@ -107,7 +113,8 @@ final class WidgetPublisher {
             publishedKey = signingKey
             SigningKeyStore.set(signingKey, for: SigningKeyStore.current)
         }
-        let key = "\(s.link) \(String(describing: s.isOn)) \(Int(s.dimming / 5)) \(s.bulbName ?? "")"
+        let key =
+            "\(s.link) \(String(describing: s.isOn)) \(Int(s.dimming / 5)) \(s.bulbName ?? "")"
         trailingReload?.cancel()
         if key != widgetKey || wasStale || stampedElsewhere {
             widgetKey = key
@@ -150,7 +157,8 @@ final class WidgetPublisher {
     /// Whether what the widgets show turns into the last known state within `seconds`.
     private func shownStale(within seconds: TimeInterval) -> Bool {
         guard let heard = reloadedHeard else { return false }
-        return Date.now.addingTimeInterval(seconds) >= heard.addingTimeInterval(LightSnapshot.trustedFor)
+        return Date.now.addingTimeInterval(seconds)
+            >= heard.addingTimeInterval(LightSnapshot.trustedFor)
     }
 
     /// The bulb is heard from all the time without the state changing, so once a minute the time
@@ -162,19 +170,21 @@ final class WidgetPublisher {
             while true {
                 try? await Task.sleep(for: .seconds(60))
                 guard let self else { return }
-                guard !self.asleep, let s = self.lastSnapshot, let heard = self.model?.heardAt, heard != self.publishedHeard else { continue }
+                guard !self.asleep, let s = self.lastSnapshot, let heard = self.model?.heardAt,
+                      heard != self.publishedHeard else { continue }
                 let due = self.shownStale(within: 5 * 60)
                 if self.saveState(s) || due { self.reload() }
             }
         }
     }
 
-    /// The app's leaving the foreground (iPhone, at .inactive): what the widgets hold may be up to minutes
-    /// older than the state (they're reloaded only as it's about to show as the last known), and
-    /// nothing rewrites it once the app's suspended. Reloaded once, with when the bulb was last
-    /// heard, so they show it as the bulb's own for the whole of `trustedFor` from now.
+    /// The app's leaving the foreground (iPhone, at .inactive): what the widgets hold may be up
+    /// to minutes older than the state (they're reloaded only as it's about to show as the last
+    /// known), and nothing rewrites it once the app's suspended. Reloaded once, with when the bulb
+    /// was last heard, so they show it as the bulb's own for the whole of `trustedFor` from now.
     func enteringBackground() {
-        guard !asleep, let s = lastSnapshot, let heard = model?.heardAt, heard > (reloadedHeard ?? .distantPast) else { return }
+        guard !asleep, let s = lastSnapshot, let heard = model?.heardAt,
+              heard > (reloadedHeard ?? .distantPast) else { return }
         saveState(s)
         reload()
     }
@@ -246,26 +256,33 @@ final class WidgetPublisher {
     func publishLibrary(storedAlways: Bool = false) {
         guard let model else { return }
         SharedStore.save(model.library.presets, SharedStore.presetsKey)
-        SharedStore.save(model.library.summaries, SharedStore.customScenesKey) // for custom scene swatches
+        // for custom scene swatches
+        SharedStore.save(model.library.summaries, SharedStore.customScenesKey)
         var params: [String: Data] = [:]
         for preset in model.library.presets {
             // Sorted keys: compared below, so unchanged must match.
-            if let p = model.pilotParams(for: preset), let d = try? JSONSerialization.data(withJSONObject: p, options: .sortedKeys) {
+            if let p = model.pilotParams(for: preset),
+               let d = try? JSONSerialization.data(withJSONObject: p, options: .sortedKeys) {
                 params[preset.id.uuidString] = d
             }
         }
         SharedStore.defaults.set(params, forKey: SharedStore.presetParamsKey)
         // Those a tap doesn't play itself while "Ask before playing it" is on: it opens the app,
-        // which asks first (a widget can't). Ones that flash, and those of the bulb's stored scenes,
-        // which may (they can't be judged). With the question off, every one plays.
+        // which asks first (a widget can't). Ones that flash, and those of the bulb's stored
+        // scenes, which may (they can't be judged). With the question off, every one plays.
         publishedAsks = Flashing.asks
         // The setting itself too: a refusal for a preset listed with it off (the Mac app quitting)
         // doesn't say to turn it off.
         SharedStore.defaults.set(publishedAsks, forKey: SharedStore.asksKey)
-        let stored = publishedAsks || storedAlways ? model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString) : []
+        let stored = publishedAsks || storedAlways
+                         ? model.library.presets.filter(\.colour.isStoredScene).map(\.id.uuidString)
+                         : []
         // At the fastest speed: the widgets' requests carry no speed, so it plays at the bulb's.
         let flashing = publishedAsks || storedAlways
-            ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []
+            ? model.library.presets
+                .filter { model.library.customSceneOf($0.colour)?.flashes(atSpeed: 200) == true }
+                .map(\.id.uuidString)
+            : []
         SharedStore.defaults.set(stored + flashing, forKey: SharedStore.flashingPresetsKey)
         SharedStore.defaults.set(stored, forKey: SharedStore.storedPresetsKey)
         SharedStore.defaults.set(model.fadeForControls, forKey: SharedStore.controlsTransKey)
@@ -274,10 +291,13 @@ final class WidgetPublisher {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         // (Which presets open the app too: their buttons are drawn for it. The fade stays last.)
-        let shown = [try? encoder.encode(model.library.presets), try? encoder.encode(model.library.summaries),
-                     try? encoder.encode(params), try? encoder.encode(stored + flashing), try? encoder.encode(model.fadeForControls)]
+        let shown = [try? encoder.encode(model.library.presets),
+                     try? encoder.encode(model.library.summaries),
+                     try? encoder.encode(params), try? encoder.encode(stored + flashing),
+                     try? encoder.encode(model.fadeForControls)]
         guard shown != publishedLibrary else { return }
-        let onlyFade = publishedLibrary.count == shown.count && Array(shown.dropLast()) == Array(publishedLibrary.dropLast())
+        let onlyFade = publishedLibrary.count == shown.count
+                       && Array(shown.dropLast()) == Array(publishedLibrary.dropLast())
         publishedLibrary = shown
         fadeReload?.cancel()
         if onlyFade {

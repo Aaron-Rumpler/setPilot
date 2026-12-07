@@ -26,23 +26,27 @@ private func relay(_ command: ScriptCommand, fade: Int? = nil) async throws -> L
 /// shown is refused as the iPhone refuses it. (Play or Cancel only: a confirmation has no third
 /// choice for "Don't Ask Again".)
 @MainActor
-private func relay(_ command: ScriptCommand, fade: Int? = nil, asking intent: some AppIntent) async throws -> LightSnapshot {
+private func relay(_ command: ScriptCommand, fade: Int? = nil,
+                   asking intent: some AppIntent) async throws -> LightSnapshot {
     switch try await relayOnce(command, fade: fade) {
     case .done(let snapshot): return snapshot
     case .asks(let q):
         let title = Flashing.questionTitle(q.name, unknown: q.unknown)
         let message = Flashing.questionMessage(unknown: q.unknown)
         do {
-            try await intent.requestConfirmation(actionName: .play, dialog: "\(title). \(message) Play it?")
+            try await intent.requestConfirmation(actionName: .play,
+                                                 dialog: "\(title). \(message) Play it?")
         } catch {
-            // Not shown (run without asking, say): why it wasn't played, not the system's own words.
+            // Not shown (run without asking, say): why it wasn't played, not
+            // the system's own words.
             if Flashing.cancelled(error) { throw error }
             throw flashingRefusal(q)
         }
         // A new request, with its own time: the question may have taken longer than anything waits.
         switch try await relayOnce(command, fade: fade, answer: PhoneLink.Answer(id: q.id)) {
         case .done(let snapshot): return snapshot
-        case .asks(let again): throw flashingRefusal(again) // the iPhone lost the question (relaunched, say)
+        // the iPhone lost the question (relaunched, say)
+        case .asks(let again): throw flashingRefusal(again)
         }
     }
 }
@@ -66,7 +70,8 @@ private enum Relayed {
 
 /// `answer`: the question it was asked about, answered Play.
 @MainActor
-private func relayOnce(_ command: ScriptCommand, fade: Int?, answer: PhoneLink.Answer? = nil) async throws -> Relayed {
+private func relayOnce(_ command: ScriptCommand, fade: Int?,
+                       answer: PhoneLink.Answer? = nil) async throws -> Relayed {
     guard let data = try? JSONEncoder().encode(command) else {
         throw WatchIntentError(localizedStringResource: "Couldn't send that.")
     }
@@ -80,7 +85,8 @@ private func relayOnce(_ command: ScriptCommand, fade: Int?, answer: PhoneLink.A
     // counted from now, which goes with it: the iPhone counts its own waits from then too.
     let asked = Date.now
     let until = asked.addingTimeInterval(BulbTiming.answerTimeout)
-    while !link.ready, Date.now < until { try await Task.sleep(for: .milliseconds(100)) } // throws once the action's cancelled
+    // throws once the action's cancelled
+    while !link.ready, Date.now < until { try await Task.sleep(for: .milliseconds(100)) }
     guard link.ready else {
         throw WatchIntentError(localizedStringResource: "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there.")
     }
@@ -88,9 +94,11 @@ private func relayOnce(_ command: ScriptCommand, fade: Int?, answer: PhoneLink.A
     // The reason taken with the answer (the shared error may be cleared by another send before
     // this resumes). A question comes just before it, for this action to ask (not the app).
     let asks = QuestionBox()
-    let (ok, reason) = await withCheckedContinuation { (done: CheckedContinuation<(Bool, String?), Never>) in
+    let (ok, reason) =
+        await withCheckedContinuation { (done: CheckedContinuation<(Bool, String?), Never>) in
         MainActor.assumeIsolated { // called right away, here
-            link.send(.script(data, fade: fade), asked: asked, answer: answer, onAsk: { asks.question = $0 }) { done.resume(returning: ($0, link.error)) }
+            link.send(.script(data, fade: fade), asked: asked, answer: answer,
+                      onAsk: { asks.question = $0 }) { done.resume(returning: ($0, link.error)) }
         }
     }
     if let question = asks.question { return .asks(question) }
@@ -108,8 +116,12 @@ private func summary(_ s: LightSnapshot) -> String {
     guard let on = s.isOn else { return LightSummary.unknown(bulb: name) }
     let colour: String? = switch s.mode {
     case .temp: LightSummary.temperature(Int(s.temp), scale: nil)
-    case .custom: LightSummary.temperature(Int(s.customKelvin), scale: s.scales?.first(where: { $0.id == s.activeScale })?.name)
-    case .scene: s.customScene.flatMap { id in PhoneLink.shared.scenes.first { $0.id == id }?.name } ?? Scenes.name(s.sceneId)
+    case .custom:
+        LightSummary.temperature(Int(s.customKelvin),
+                                 scale: s.scales?.first(where: { $0.id == s.activeScale })?.name)
+    case .scene:
+        s.customScene.flatMap { id in PhoneLink.shared.scenes.first { $0.id == id }?.name }
+            ?? Scenes.name(s.sceneId)
     case .rgbcw: nil
     }
     return LightSummary.text(bulb: name, on: on, colour: colour, brightness: Int(s.dimming))
@@ -219,7 +231,9 @@ struct WatchBulbQuery: EntityQuery {
 
     @MainActor
     func suggestedEntities() async throws -> [WatchBulbEntity] {
-        (PhoneLink.shared.snapshot?.bulbs ?? []).map { WatchBulbEntity(id: $0.id, name: $0.name ?? $0.address) }
+        (PhoneLink.shared.snapshot?.bulbs ?? []).map {
+            WatchBulbEntity(id: $0.id, name: $0.name ?? $0.address)
+        }
     }
 }
 
@@ -227,10 +241,12 @@ struct WatchBulbQuery: EntityQuery {
 
 struct WatchApplyPresetIntent: AppIntent {
     static let title: LocalizedStringResource = "Apply Preset"
-    static let description = IntentDescription("Sets the bulb to one of your setPilot presets, switching it on if it's off.")
+    static let description = IntentDescription(
+        "Sets the bulb to one of your setPilot presets, switching it on if it's off.")
 
     @Parameter(title: "Preset") var preset: WatchPresetEntity
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
     static var parameterSummary: some ParameterSummary { Summary("Apply \(\.$preset)") { \.$fade } }
 
@@ -262,12 +278,16 @@ enum WatchPowerAction: String, AppEnum {
 
 struct WatchPowerIntent: AppIntent {
     static let title: LocalizedStringResource = "Switch the Bulb On or Off"
-    static let description = IntentDescription("Switches the bulb on, off, or the other way to how it is.")
+    static let description =
+        IntentDescription("Switches the bulb on, off, or the other way to how it is.")
 
     @Parameter(title: "Power", default: .toggle) var action: WatchPowerAction
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Switch the bulb \(\.$action)") { \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Switch the bulb \(\.$action)") { \.$fade }
+    }
 
     init() {}
 
@@ -289,19 +309,24 @@ enum WatchBrightnessDirection: String, AppEnum {
 
 struct WatchAdjustBrightnessIntent: AppIntent {
     static let title: LocalizedStringResource = "Make Brighter or Dimmer"
-    static let description = IntentDescription("Changes the brightness by a step, relative to wherever it is now.")
+    static let description =
+        IntentDescription("Changes the brightness by a step, relative to wherever it is now.")
 
     @Parameter(title: "Direction", default: .brighter) var direction: WatchBrightnessDirection
     @Parameter(title: "Step", default: 10, inclusiveRange: (1, 90)) var step: Int
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Make the bulb \(\.$direction) by \(\.$step)%") { \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Make the bulb \(\.$direction) by \(\.$step)%") { \.$fade }
+    }
 
     init() {}
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = try await relay(.adjustBrightness(direction == .brighter ? step : -step), fade: fade)
+        let s = try await relay(.adjustBrightness(direction == .brighter ? step : -step),
+                                fade: fade)
         return .result(dialog: s.isOn == false
                        ? "Brightness \(Int(s.dimming))%, for when the bulb's switched on (it's off)."
                        : "Brightness \(Int(s.dimming))%.")
@@ -313,9 +338,12 @@ struct WatchSetBrightnessIntent: AppIntent {
     static let description = IntentDescription("Sets the bulb's brightness (1–100%, within the bulb's own minimum), leaving its colour as it is.")
 
     @Parameter(title: "Brightness", default: 100, inclusiveRange: (1, 100)) var level: Int
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Set the brightness to \(\.$level)%") { \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Set the brightness to \(\.$level)%") { \.$fade }
+    }
 
     init() {}
 
@@ -330,26 +358,33 @@ struct WatchSetBrightnessIntent: AppIntent {
 
 struct WatchSetColourIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Colour"
-    static let description = IntentDescription("Sets the bulb's red, green, blue, cool white and warm white channels (0–255).")
+    static let description = IntentDescription(
+        "Sets the bulb's red, green, blue, cool white and warm white channels (0–255).")
 
     @Parameter(title: "Red", default: 255, inclusiveRange: (0, 255)) var r: Int
     @Parameter(title: "Green", default: 0, inclusiveRange: (0, 255)) var g: Int
     @Parameter(title: "Blue", default: 0, inclusiveRange: (0, 255)) var b: Int
     @Parameter(title: "Cool White", default: 0, inclusiveRange: (0, 255)) var c: Int
     @Parameter(title: "Warm White", default: 0, inclusiveRange: (0, 255)) var w: Int
-    @Parameter(title: "Switch On", description: "Off leaves the power as it is, as the controls do.", default: false)
+    @Parameter(title: "Switch On",
+               description: "Off leaves the power as it is, as the controls do.", default: false)
     var switchOn: Bool
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Set the colour to \(\.$r), \(\.$g), \(\.$b), \(\.$c), \(\.$w)") { \.$switchOn; \.$fade }
+        Summary("Set the colour to \(\.$r), \(\.$g), \(\.$b), \(\.$c), \(\.$w)") {
+            \.$switchOn
+            \.$fade
+        }
     }
 
     init() {}
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = try await relay(.colour(r: r, g: g, b: b, c: c, w: w, power: switchOn ? true : nil), fade: fade)
+        let s = try await relay(.colour(r: r, g: g, b: b, c: c, w: w, power: switchOn ? true : nil),
+                                fade: fade)
         return .result(dialog: s.isOn == false
                        ? "Colour set, for when the bulb's switched on (it's off)."
                        : "Colour set.")
@@ -358,18 +393,28 @@ struct WatchSetColourIntent: AppIntent {
 
 struct WatchSetTemperatureIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Colour Temperature"
-    static let description = IntentDescription("Sets the bulb to a colour temperature, on its own scale or one of your CCT scales.")
+    static let description = IntentDescription(
+        "Sets the bulb to a colour temperature, on its own scale or one of your CCT scales.")
 
     @Parameter(title: "Temperature", default: 2700, inclusiveRange: (1000, 20000)) var kelvin: Int
-    @Parameter(title: "CCT Scale", description: "Empty: as Temperature was last used.") var scale: WatchScaleEntity?
-    @Parameter(title: "Bulb's Own Scale", description: "Use the bulb's own temperatures, not a CCT scale.", default: false)
+    @Parameter(title: "CCT Scale",
+               description: "Empty: as Temperature was last used.") var scale: WatchScaleEntity?
+    @Parameter(title: "Bulb's Own Scale",
+               description: "Use the bulb's own temperatures, not a CCT scale.", default: false)
     var bulbOwn: Bool
-    @Parameter(title: "Switch On", description: "Off leaves the power as it is, as the controls do.", default: false)
+    @Parameter(title: "Switch On",
+               description: "Off leaves the power as it is, as the controls do.", default: false)
     var switchOn: Bool
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Set the temperature to \(\.$kelvin) K") { \.$scale; \.$bulbOwn; \.$switchOn; \.$fade }
+        Summary("Set the temperature to \(\.$kelvin) K") {
+            \.$scale
+            \.$bulbOwn
+            \.$switchOn
+            \.$fade
+        }
     }
 
     init() {}
@@ -377,7 +422,8 @@ struct WatchSetTemperatureIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let scaleQuery = bulbOwn ? "bulb" : scale?.id.uuidString
-        let s = try await relay(.temperature(kelvin, scale: scaleQuery, power: switchOn ? true : nil), fade: fade)
+        let s = try await relay(.temperature(kelvin, scale: scaleQuery,
+                                             power: switchOn ? true : nil), fade: fade)
         let k = Int(s.mode == .custom ? s.customKelvin : s.temp)
         return .result(dialog: s.isOn == false
                        ? "\(k) K, for when the bulb's switched on (it's off)."
@@ -387,21 +433,27 @@ struct WatchSetTemperatureIntent: AppIntent {
 
 struct WatchSetSceneIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Scene"
-    static let description = IntentDescription("Plays one of the bulb's scenes: built in, or stored on it (Custom Mode 1–10).")
+    static let description = IntentDescription(
+        "Plays one of the bulb's scenes: built in, or stored on it (Custom Mode 1–10).")
 
     @Parameter(title: "Scene") var scene: WatchSceneEntity
     @Parameter(title: "Speed", description: "10–200; empty leaves it as it is.") var speed: Int?
-    @Parameter(title: "Switch On", description: "Off leaves the power as it is, as the controls do.", default: false)
+    @Parameter(title: "Switch On",
+               description: "Off leaves the power as it is, as the controls do.", default: false)
     var switchOn: Bool
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Play \(\.$scene)") { \.$speed; \.$switchOn; \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Play \(\.$scene)") { \.$speed; \.$switchOn; \.$fade }
+    }
 
     init() {}
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = try await relay(.scene(String(scene.id), speed: speed, power: switchOn ? true : nil), fade: fade, asking: self)
+        let s = try await relay(.scene(String(scene.id), speed: speed,
+                                       power: switchOn ? true : nil), fade: fade, asking: self)
         return .result(dialog: s.isOn == false
                        ? "\(scene.name), for when the bulb's switched on (it's off)."
                        : "Playing \(scene.name).")
@@ -415,17 +467,22 @@ struct WatchPlayCustomSceneIntent: AppIntent {
     @Parameter(title: "Custom Scene") var scene: WatchCustomSceneEntity
     // On unless asked otherwise, as the Custom Scenes list and presets: Siri's "Play … in
     // setPilot" goes by the default.
-    @Parameter(title: "Switch On", description: "Off leaves the power as it is, as the controls do.", default: true)
+    @Parameter(title: "Switch On",
+               description: "Off leaves the power as it is, as the controls do.", default: true)
     var switchOn: Bool
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Play \(\.$scene)") { \.$switchOn; \.$fade } }
+    static var parameterSummary: some ParameterSummary {
+        Summary("Play \(\.$scene)") { \.$switchOn; \.$fade }
+    }
 
     init() {}
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = try await relay(.customScene(scene.id.uuidString, power: switchOn ? true : nil), fade: fade, asking: self)
+        let s = try await relay(.customScene(scene.id.uuidString, power: switchOn ? true : nil),
+                                fade: fade, asking: self)
         return .result(dialog: s.isOn == false
                        ? "\(scene.name), for when the bulb's switched on (it's off)."
                        : "Playing \(scene.name).")
@@ -464,27 +521,48 @@ struct WatchSetLightIntent: AppIntent {
     @Parameter(title: "Cool White", default: 0, inclusiveRange: (0, 255)) var c: Int
     @Parameter(title: "Warm White", default: 0, inclusiveRange: (0, 255)) var w: Int
     @Parameter(title: "Temperature", default: 2700, inclusiveRange: (1000, 20000)) var kelvin: Int
-    @Parameter(title: "CCT Scale", description: "Empty: as Temperature was last used.") var scale: WatchScaleEntity?
+    @Parameter(title: "CCT Scale",
+               description: "Empty: as Temperature was last used.") var scale: WatchScaleEntity?
     @Parameter(title: "Scene") var scene: WatchSceneEntity?
     @Parameter(title: "Custom Scene") var customScene: WatchCustomSceneEntity?
     @Parameter(title: "Speed", description: "10–200, for a scene; empty leaves it.") var speed: Int?
     @Parameter(title: "Brightness", description: "1–100; empty leaves it.") var brightness: Int?
     @Parameter(title: "Power", default: .leave) var power: WatchLightPower
-    @Parameter(title: "Fade (ms)", description: "This change's fade; empty for the controls' fade.") var fade: Int?
+    @Parameter(title: "Fade (ms)",
+               description: "This change's fade; empty for the controls' fade.") var fade: Int?
 
     static var parameterSummary: some ParameterSummary {
         Switch(\.$kind) {
             Case(.colour) {
-                Summary("Set the light to \(\.$r), \(\.$g), \(\.$b), \(\.$c), \(\.$w)") { \.$brightness; \.$power; \.$fade }
+                Summary("Set the light to \(\.$r), \(\.$g), \(\.$b), \(\.$c), \(\.$w)") {
+                    \.$brightness
+                    \.$power
+                    \.$fade
+                }
             }
             Case(.temperature) {
-                Summary("Set the light to \(\.$kelvin) K") { \.$scale; \.$brightness; \.$power; \.$fade }
+                Summary("Set the light to \(\.$kelvin) K") {
+                    \.$scale
+                    \.$brightness
+                    \.$power
+                    \.$fade
+                }
             }
             Case(.scene) {
-                Summary("Set the light to \(\.$scene)") { \.$speed; \.$brightness; \.$power; \.$fade }
+                Summary("Set the light to \(\.$scene)") {
+                    \.$speed
+                    \.$brightness
+                    \.$power
+                    \.$fade
+                }
             }
             Case(.customScene) {
-                Summary("Set the light to \(\.$customScene)") { \.$speed; \.$brightness; \.$power; \.$fade }
+                Summary("Set the light to \(\.$customScene)") {
+                    \.$speed
+                    \.$brightness
+                    \.$power
+                    \.$fade
+                }
             }
             DefaultCase {
                 Summary("Set the light: \(\.$kind)") { \.$brightness; \.$power; \.$fade }
@@ -496,7 +574,8 @@ struct WatchSetLightIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        var change = ScriptChange(speed: kind == .scene || kind == .customScene ? speed : nil, brightness: brightness,
+        var change = ScriptChange(speed: kind == .scene || kind == .customScene ? speed : nil,
+                                  brightness: brightness,
                                   power: power == .leave ? nil : power == .on)
         switch kind {
         case .leave: break
@@ -505,10 +584,14 @@ struct WatchSetLightIntent: AppIntent {
             change.temp = kelvin
             change.scale = scale?.id.uuidString
         case .scene:
-            guard let scene else { throw WatchIntentError(localizedStringResource: "Choose a scene.") }
+            guard let scene else {
+                throw WatchIntentError(localizedStringResource: "Choose a scene.")
+            }
             change.scene = String(scene.id)
         case .customScene:
-            guard let customScene else { throw WatchIntentError(localizedStringResource: "Choose a custom scene.") }
+            guard let customScene else {
+                throw WatchIntentError(localizedStringResource: "Choose a custom scene.")
+            }
             change.customScene = customScene.id.uuidString
         }
         let s = try await relay(.set(change), fade: fade, asking: self)
@@ -518,7 +601,8 @@ struct WatchSetLightIntent: AppIntent {
 
 struct WatchSwitchBulbIntent: AppIntent {
     static let title: LocalizedStringResource = "Switch Bulb"
-    static let description = IntentDescription("Makes another of your bulbs the one setPilot controls.")
+    static let description =
+        IntentDescription("Makes another of your bulbs the one setPilot controls.")
 
     @Parameter(title: "Bulb") var bulb: WatchBulbEntity
 
@@ -535,7 +619,8 @@ struct WatchSwitchBulbIntent: AppIntent {
 
 struct WatchGetLightStateIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Light State"
-    static let description = IntentDescription("The bulb's power, mode, colour or scene and brightness, read from the bulb.")
+    static let description = IntentDescription(
+        "The bulb's power, mode, colour or scene and brightness, read from the bulb.")
 
     init() {}
 
@@ -550,31 +635,37 @@ struct WatchShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: WatchApplyPresetIntent(),
-            phrases: ["Apply \(\.$preset) in \(.applicationName)", "Set the light to \(\.$preset) with \(.applicationName)", "Apply a preset in \(.applicationName)"],
+            phrases: ["Apply \(\.$preset) in \(.applicationName)",
+                      "Set the light to \(\.$preset) with \(.applicationName)",
+                      "Apply a preset in \(.applicationName)"],
             shortTitle: "Apply Preset",
             systemImageName: "square.grid.2x2"
         )
         AppShortcut(
             intent: WatchPowerIntent(),
-            phrases: ["Switch the light \(\.$action) with \(.applicationName)", "Switch it \(\.$action) with \(.applicationName)"],
+            phrases: ["Switch the light \(\.$action) with \(.applicationName)",
+                      "Switch it \(\.$action) with \(.applicationName)"],
             shortTitle: "Power",
             systemImageName: "lightbulb"
         )
         AppShortcut(
             intent: WatchAdjustBrightnessIntent(),
-            phrases: ["Make the light \(\.$direction) with \(.applicationName)", "Make it \(\.$direction) with \(.applicationName)"],
+            phrases: ["Make the light \(\.$direction) with \(.applicationName)",
+                      "Make it \(\.$direction) with \(.applicationName)"],
             shortTitle: "Brighter or Dimmer",
             systemImageName: "sun.max"
         )
         AppShortcut(
             intent: WatchPlayCustomSceneIntent(),
-            phrases: ["Play \(\.$scene) in \(.applicationName)", "Play a custom scene in \(.applicationName)"],
+            phrases: ["Play \(\.$scene) in \(.applicationName)",
+                      "Play a custom scene in \(.applicationName)"],
             shortTitle: "Play Custom Scene",
             systemImageName: "sparkles"
         )
         AppShortcut(
             intent: WatchGetLightStateIntent(),
-            phrases: ["What's the light doing in \(.applicationName)", "Get the light state from \(.applicationName)"],
+            phrases: ["What's the light doing in \(.applicationName)",
+                      "Get the light state from \(.applicationName)"],
             shortTitle: "Light State",
             systemImageName: "lightbulb.circle"
         )

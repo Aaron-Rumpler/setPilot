@@ -16,7 +16,8 @@ struct FineValueEditor: View {
 
     private var typedValue: Double? {
         // Rounded first: 100.4 is 100, in a 0–100 range.
-        Double(typed.trimmingCharacters(in: .whitespaces)).map { $0.rounded() }.flatMap { range.contains($0) ? $0 : nil }
+        Double(typed.trimmingCharacters(in: .whitespaces)).map { $0.rounded() }
+            .flatMap { range.contains($0) ? $0 : nil }
     }
 
     var body: some View {
@@ -29,8 +30,12 @@ struct FineValueEditor: View {
                     .multilineTextAlignment(.center)
                     .font(.title2.monospacedDigit())
                     .frame(width: fieldWidth)
-                    .foregroundStyle(typedValue == nil && !typed.isEmpty ? Color.orange : Color.primary)
-                if !unit.isEmpty { Text(unit.trimmingCharacters(in: .whitespaces)).foregroundStyle(.secondary) }
+                    .foregroundStyle(typedValue == nil && !typed.isEmpty
+                                     ? Color.orange
+                                     : Color.primary)
+                if !unit.isEmpty {
+                    Text(unit.trimmingCharacters(in: .whitespaces)).foregroundStyle(.secondary)
+                }
             }
             HStack(spacing: 12) {
                 if let m = Stepping.medium(for: range) {
@@ -39,7 +44,8 @@ struct FineValueEditor: View {
                         .accessibilityLabel("\(label) down \(Int(m))")
                 }
                 // From what's typed, if it's a value: tapping + after typing carries on from it.
-                Stepper(label, value: Binding(get: { typedValue ?? value }, set: { set($0) }), in: range, step: 1)
+                Stepper(label, value: Binding(get: { typedValue ?? value }, set: { set($0) }),
+                        in: range, step: 1)
                     .labelsHidden()
                 if let m = Stepping.medium(for: range) {
                     Button { adjust(m) } label: { Text(verbatim: "+\(Int(m))").monospacedDigit() }
@@ -62,7 +68,9 @@ struct FineValueEditor: View {
         .onAppear { typed = String(Int(value.rounded())) }
     }
 
-    private func adjust(_ delta: Double) { set(min(max((typedValue ?? value) + delta, range.lowerBound), range.upperBound)) }
+    private func adjust(_ delta: Double) {
+        set(min(max((typedValue ?? value) + delta, range.lowerBound), range.upperBound))
+    }
 
     private func set(_ v: Double) {
         value = v
@@ -95,7 +103,8 @@ struct FineDrag: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in if sliding { fine = true } })
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.35)
+                                     .onEnded { _ in if sliding { fine = true } })
             .sensoryFeedback(.selection, trigger: fine) { _, now in now }
     }
 }

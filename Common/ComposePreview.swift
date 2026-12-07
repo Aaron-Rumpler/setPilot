@@ -9,27 +9,34 @@ extension LightChange {
     func preview(isOn: Bool?, owedSpeed: Int? = nil, channels: (UUID, Int) -> String?) -> String {
         var parts: [String] = []
         switch colour {
-        case let .rgbcw(r, g, b, c, w)?: parts.append("\"r\":\(r),\"g\":\(g),\"b\":\(b),\"c\":\(c),\"w\":\(w)")
+        case let .rgbcw(r, g, b, c, w)?:
+            parts.append("\"r\":\(r),\"g\":\(g),\"b\":\(b),\"c\":\(c),\"w\":\(w)")
         case let .temp(k)?: parts.append("\"temp\":\(k)")
         case let .scene(id, _)?: parts.append("\"sceneId\":\(id)")
         case .custom?: parts.append("\"sceneId\":\(Scenes.inlineCustom),\"elm\":{…}")
-        case let .customCCT(id, k)?: parts.append(channels(id, k) ?? "\"r\":…,\"g\":…,\"b\":…,\"c\":…,\"w\":…")
+        case let .customCCT(id, k)?:
+            parts.append(channels(id, k) ?? "\"r\":…,\"g\":…,\"b\":…,\"c\":…,\"w\":…")
         case nil: break
         }
         if let d = dimming { parts.append("\"dimming\":\(d)") }
         // As Model.send: a fade goes with a change or with switching (on or off), never alone.
         if let f = fade, !parts.isEmpty || power != nil { parts.append("\"trans\":\(f)") }
         if power == true { parts.append("\"state\":true") }
-        if power == false || (power == nil && isOn == false && !parts.isEmpty) { parts.append("\"state\":false") }
+        if power == false || (power == nil && isOn == false && !parts.isEmpty) {
+            parts.append("\"state\":false")
+        }
         if parts.isEmpty { return "Nothing to send" }
         var text = "setPilot {" + parts.joined(separator: ",") + "}"
         // As Model.send: no speed while it's (to be) off, as on its own it would switch it on.
         let off = power == false || (power == nil && isOn == false)
         switch colour {
-        case let .scene(_, s?)?, let .custom(_, s?)?: if !off { text += "\nthen setPilot {\"speed\":\(s)}" }
+        case let .scene(_, s?)?, let .custom(_, s?)?:
+            if !off { text += "\nthen setPilot {\"speed\":\(s)}" }
         case nil:
             // At the same moment when only switching on; after the change otherwise.
-            if !off, let s = owedSpeed { text += "\n\(dimming == nil ? "and" : "then") setPilot {\"speed\":\(s)}" }
+            if !off, let s = owedSpeed {
+                text += "\n\(dimming == nil ? "and" : "then") setPilot {\"speed\":\(s)}"
+            }
         default: break
         }
         return text
@@ -42,7 +49,8 @@ extension LightChange {
         return false
     }
 
-    static let allZeroNote = "The bulb refuses all five channels at 0: raise at least one to send this."
+    static let allZeroNote =
+        "The bulb refuses all five channels at 0: raise at least one to send this."
 
     func note(isOn: Bool?) -> String? {
         if allChannelsZero { return Self.allZeroNote }

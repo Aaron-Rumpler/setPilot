@@ -28,7 +28,9 @@ struct OpenCustomSceneIntent: OpenIntent {
         let tapped = Date.now // its time counts from the tap, not from the end of this wait
         // Judged once the light's been read: by a stale speed, one that flashes at the real one
         // would go unasked, and be refused.
-        if let error = await Scripting.readyToJudge(model) { throw WizIntentError(localizedStringResource: "\(error.message)") }
+        if let error = await Scripting.readyToJudge(model) {
+            throw WizIntentError(localizedStringResource: "\(error.message)")
+        }
         if let scene = model.library.customScene(target.id), model.flashes(scene), Flashing.asks {
             // Once confirmed, through the shared runner (it waits for a bulb the launch is still
             // connecting to, and the status says why if it doesn't go).
@@ -43,7 +45,10 @@ struct OpenCustomSceneIntent: OpenIntent {
                 }
                 Task {
                     let mark = model.actionMark
-                    if let error = await Scripting.run(.customScene(id, power: true), confirmed: true, askedAbout: .customScene(scene), on: model).error {
+                    if let error = await Scripting.run(.customScene(id, power: true),
+                                                       confirmed: true,
+                                                       askedAbout: .customScene(scene),
+                                                       on: model).error {
                         model.report(BulbReasons.statusLine(error.message), since: mark)
                     }
                 }
@@ -58,7 +63,8 @@ struct OpenCustomSceneIntent: OpenIntent {
 /// A preset from Spotlight (or Shortcuts' Open): applies it.
 struct OpenPresetIntent: OpenIntent {
     static let title: LocalizedStringResource = "Apply Preset"
-    static let description = IntentDescription("Sets the bulb to one of your setPilot presets, switching it on if it's off.")
+    static let description = IntentDescription(
+        "Sets the bulb to one of your setPilot presets, switching it on if it's off.")
     static let isDiscoverable = false // Spotlight's; Shortcuts has the actions of these names
 
     @Parameter(title: "Preset") var target: PresetEntity
@@ -80,12 +86,15 @@ func openPreset(_ id: UUID) async throws {
     let model = Shared.model
     let tapped = Date.now // its time counts from the tap, not from the end of this wait
     // Judged once the light's been read, as for a custom scene.
-    if let error = await Scripting.readyToJudge(model) { throw WizIntentError(localizedStringResource: "\(error.message)") }
+    if let error = await Scripting.readyToJudge(model) {
+        throw WizIntentError(localizedStringResource: "\(error.message)")
+    }
     if let preset = model.library.presets.first(where: { $0.id == id }), model.asksFirst(preset) {
         model.applyAsking(preset)
         return
     }
-    // Not asked about: through the runner, which waits for a bulb the launch is still connecting to.
+    // Not asked about: through the runner, which waits for a bulb the launch
+    // is still connecting to.
     _ = try await script(.preset(id.uuidString), asked: tapped)
 }
 
@@ -104,7 +113,8 @@ enum SpotlightIndex {
             let presets = library.presets.map(PresetEntity.init)
             let scenes = library.customScenes.map { CustomSceneEntity(id: $0.id, name: $0.name) }
             let index = CSSearchableIndex.default()
-            let before = Set((UserDefaults.standard.stringArray(forKey: indexedKey) ?? []).compactMap(UUID.init(uuidString:)))
+            let before = Set((UserDefaults.standard.stringArray(forKey: indexedKey) ?? [])
+                                 .compactMap(UUID.init(uuidString:)))
             let now = Set(presets.map(\.id) + scenes.map(\.id))
             let gone = Array(before.subtracting(now))
             // Kept as indexed until they're out of the index, so a failed removal is tried again.
@@ -112,7 +122,8 @@ enum SpotlightIndex {
             if !gone.isEmpty {
                 do {
                     try await index.deleteAppEntities(identifiedBy: gone, ofType: PresetEntity.self)
-                    try await index.deleteAppEntities(identifiedBy: gone, ofType: CustomSceneEntity.self)
+                    try await index.deleteAppEntities(identifiedBy: gone,
+                                                      ofType: CustomSceneEntity.self)
                 } catch {
                     stillIndexed = gone
                 }
@@ -123,7 +134,8 @@ enum SpotlightIndex {
             // meanwhile, or not) may have noted its own, and what this one indexed must be noted
             // too, or a deleted item it added would stay in the index.
             let removed = Set(gone).subtracting(stillIndexed)
-            let noted = Set((UserDefaults.standard.stringArray(forKey: indexedKey) ?? []).compactMap(UUID.init(uuidString:)))
+            let noted = Set((UserDefaults.standard.stringArray(forKey: indexedKey) ?? [])
+                                .compactMap(UUID.init(uuidString:)))
             let indexed = noted.union(before).subtracting(removed).union(now)
             UserDefaults.standard.set(indexed.map(\.uuidString), forKey: indexedKey)
         }

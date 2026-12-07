@@ -15,9 +15,10 @@ final class PhoneRelay: NSObject {
     private var pushScheduled = false
     private var lastSnapshot: LightSnapshot?
 
-    /// The watch's commands, run one at a time in the order they came: a Crown change sent just
-    /// before a preset mustn't land after it (each can wait for the bulb, and wake in any order).
-    /// (WatchConnectivity's reply handler isn't marked Sendable, but may be called from any thread.)
+    /// The watch's commands, run one at a time in the order they came: a Crown change sent
+    /// just before a preset mustn't land after it (each can wait for the bulb, and wake
+    /// in any order). (WatchConnectivity's reply handler isn't marked Sendable, but may be
+    /// called from any thread.)
     private struct Incoming: @unchecked Sendable {
         let command: WatchCommand
         let reply: ([String: Any]) -> Void
@@ -50,7 +51,8 @@ final class PhoneRelay: NSObject {
         commandsInHand = max(commandsInHand + change, 0)
         if commandsInHand > 0, backgroundTask == .invalid {
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Watch command") {
-                // Out of time: let go. (The command carries on for as long as the app is still running.)
+                // Out of time: let go. (The command carries on for as long as the
+                // app is still running.)
                 MainActor.assumeIsolated { PhoneRelay.shared.endBackgroundTask() }
             }
         } else if commandsInHand == 0 {
@@ -75,9 +77,11 @@ final class PhoneRelay: NSObject {
         }
         observeState()
         keepContextHeardCurrent()
-        WidgetPublisher.shared.start(model: model) // the widgets and controls (Core/WidgetPublisher.swift)
+        // the widgets and controls (Core/WidgetPublisher.swift)
+        WidgetPublisher.shared.start(model: model)
         // A preset applied here: the watch's Smart Stack learns when (Common/PresetUsage.swift).
-        NotificationCenter.default.addObserver(forName: PresetUsage.recorded, object: nil, queue: .main) { _ in
+        NotificationCenter.default.addObserver(forName: PresetUsage.recorded, object: nil,
+                                               queue: .main) { _ in
             MainActor.assumeIsolated {
                 PhoneRelay.shared.libraryChanged()
                 QuickActions.update(Shared.model.library) // most used first
@@ -110,8 +114,10 @@ final class PhoneRelay: NSObject {
         case .togglePower: (.power(nil), nil)
         case .applyPreset(let id): (.preset(id.uuidString), nil)
         case .dimDelta(let delta): (.adjustBrightness(delta), nil)
-        case let .playCustom(id, switchOn): (.customScene(id.uuidString, power: switchOn ? true : nil), nil)
-        case let .script(data, fade): (try? JSONDecoder().decode(ScriptCommand.self, from: data)).map { ($0, fade) }
+        case let .playCustom(id, switchOn):
+            (.customScene(id.uuidString, power: switchOn ? true : nil), nil)
+        case let .script(data, fade):
+            (try? JSONDecoder().decode(ScriptCommand.self, from: data)).map { ($0, fade) }
         default: nil
         }
     }
@@ -132,7 +138,8 @@ final class PhoneRelay: NSObject {
     /// `fresh`: read afresh first, for a change judged by the bulb's speed or scene (a custom scene
     /// from Compose, a speed alone), not by one from before a push lost while suspended.
     private func bulbReady(_ model: Model, asked: Date? = nil, fresh: Bool = false) async -> Bool {
-        let left = asked.map { Model.answerTimeout - Date.now.timeIntervalSince($0) } ?? Model.answerTimeout
+        let left = asked.map { Model.answerTimeout - Date.now.timeIntervalSince($0) }
+                   ?? Model.answerTimeout
         return await model.waitUntilControllable(timeout: max(left, 0), fresh: fresh)
     }
 
@@ -140,18 +147,22 @@ final class PhoneRelay: NSObject {
     /// its own order). Waiting for the bulb to settle is otherwise left to the caller.
     /// `confirmed`: asked about on the watch, and answered Play; `askedAbout`, what it was then
     /// (checked again, as the runner checks it).
-    private func run(_ command: WatchCommand, asked: Date, arrived: Date, confirmed: Bool, askedAbout: Scripting.AskedAbout?) async -> Outcome {
+    private func run(_ command: WatchCommand, asked: Date, arrived: Date, confirmed: Bool,
+                     askedAbout: Scripting.AskedAbout?) async -> Outcome {
         guard let model else { return .now(LightSnapshot()) }
         if let (scripted, fade) = Self.scripted(command) {
             // The runner waits for the bulb as everything does (failing at once just after it's
             // been found not answering; not for switching bulbs or listing, which don't need it).
             // It also refuses a scene that flashes quickly (once it knows the bulb's speed), with
             // the question the watch asks.
-            return .scripted(await Scripting.run(scripted, fade: fade, asked: asked, arrived: arrived, fromWatch: true,
-                                                 confirmed: confirmed, askedAbout: askedAbout, on: model))
+            return .scripted(await Scripting.run(scripted, fade: fade, asked: asked,
+                                                 arrived: arrived, fromWatch: true,
+                                                 confirmed: confirmed, askedAbout: askedAbout,
+                                                 on: model))
         }
         if case .script = command {
-            return .failed(model.snapshot, "setPilot on your iPhone didn't understand that; update both apps.")
+            return .failed(model.snapshot,
+                           "setPilot on your iPhone didn't understand that; update both apps.")
         }
         // Not while the stored presets are a newer build's (Library.newerNote), as in the app:
         // what's saved or changed here wouldn't reach that list, or iCloud.
@@ -169,7 +180,8 @@ final class PhoneRelay: NSObject {
         var stored: Int?
         switch command {
         case let .set(values, fields):
-            if fields.contains(.colour), values.mode == .scene, Scenes.isStoredSlot(values.sceneId) { stored = values.sceneId }
+            if fields.contains(.colour), values.mode == .scene,
+               Scenes.isStoredSlot(values.sceneId) { stored = values.sceneId }
         case .compose(let change):
             if case .scene(let id, _)? = change.colour, Scenes.isStoredSlot(id) { stored = id }
         default:
@@ -177,9 +189,11 @@ final class PhoneRelay: NSObject {
         }
         if let stored, !confirmed, Flashing.asks {
             let name = Scenes.name(stored)
-            return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                          error: ScriptError(code: .refused, message: BulbReasons.stored(name, fromWatch: true),
-                                                             question: FlashingQuestion(name: name, unknown: true))))
+            return .scripted(ScriptResult(
+                state: Scripting.state(of: model),
+                error: ScriptError(code: .refused,
+                                   message: BulbReasons.stored(name, fromWatch: true),
+                                   question: FlashingQuestion(name: name, unknown: true))))
         }
         switch command {
         case .state:
@@ -191,10 +205,14 @@ final class PhoneRelay: NSObject {
             guard await bulbReady(model) else {
                 // Why, as everything says it (refused, or not answering).
                 return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: Scripting.notReady(model, left: Model.answerTimeout, waitStarted: started)))
+                                              error: Scripting.notReady(model,
+                                                                        left: Model.answerTimeout,
+                                                                        waitStarted: started)))
             }
             // Not every light can be a preset (Rhythm, say): the status says why.
-            guard model.savePreset(named: name) != nil else { return .failed(model.snapshot, model.status) }
+            guard model.savePreset(named: name) != nil else {
+                return .failed(model.snapshot, model.status)
+            }
             return .now(model.snapshot)
         case .deletePreset(let id):
             model.library.presets.removeAll { $0.id == id }
@@ -232,18 +250,26 @@ final class PhoneRelay: NSObject {
         }
         guard await bulbReady(model, asked: asked, fresh: fresh) else {
             // Why, as Shortcuts say it (a refusal, too late, or not answering), with its kind.
-            return .scripted(ScriptResult(state: Scripting.state(of: model), error: Scripting.notReady(model, left: left, waitStarted: waitStarted)))
+            return .scripted(ScriptResult(state: Scripting.state(of: model),
+                                          error: Scripting.notReady(model, left: left,
+                                                                    waitStarted: waitStarted)))
         }
         // Already on the mode asked for (the watch's copy was behind): nothing goes, so not too
         // late either. Compared with the state just read.
-        if case .modeChoice(let choice) = command, choice == model.mode.choice { return .now(model.snapshot) }
+        if case .modeChoice(let choice) = command, choice == model.mode.choice {
+            return .now(model.snapshot)
+        }
         // Ready, but with too little of its time left for a try and its answer: not sent.
         let deadline = asked.addingTimeInterval(Model.answerTimeout)
-        let reads = switch command { case .sync, .deviceInfo, .updatePreset: true; default: false } // nothing sent
+        // nothing sent
+        let reads = switch command { case .sync, .deviceInfo, .updatePreset: true; default: false }
         if deadline.timeIntervalSinceNow < BulbTiming.tryWaits[0], !reads {
-            return .scripted(ScriptResult(state: Scripting.state(of: model), error: ScriptError(code: .notAnswering, message: Model.tooLate)))
+            return .scripted(ScriptResult(state: Scripting.state(of: model),
+                                          error: ScriptError(code: .notAnswering,
+                                                             message: Model.tooLate)))
         }
-        sentFrom = model.ticket // after the wait: a change made meanwhile (a Shortcut) isn't this one's
+        // after the wait: a change made meanwhile (a Shortcut) isn't this one's
+        sentFrom = model.ticket
         // Its tries end with its time, counted from the tap (taken by the change it makes).
         model.changeDeadline = deadline
         defer { model.changeDeadline = nil }
@@ -259,18 +285,23 @@ final class PhoneRelay: NSObject {
             // custom scene it knows that would flash at it (as the watch's intents are refused:
             // held back without a word otherwise, as in the app). No faster than it is goes:
             // slower can't make it flash more. Not asking, any goes (as in the app).
-            if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene, values.speed > model.speed {
+            if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene,
+               values.speed > model.speed {
                 let refusal: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
-                } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
+                } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil,
+                          Flashing.asks {
                     BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen)
-                } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
+                } else if Flashing.asks,
+                          let name = Scripting.playingFlashes(at: Int(values.speed), model) {
                     BulbReasons.playingFlashes(name, fromWatch: true)
                 } else {
                     nil
                 }
                 if let refusal {
-                    return .scripted(ScriptResult(state: Scripting.state(of: model), error: ScriptError(code: .refused, message: refusal)))
+                    return .scripted(ScriptResult(state: Scripting.state(of: model),
+                                                  error: ScriptError(code: .refused,
+                                                                     message: refusal)))
                 }
             }
             model.apply(values, fields: fields)
@@ -284,18 +315,23 @@ final class PhoneRelay: NSObject {
             let scene = change.colour.flatMap(model.library.customSceneOf)
             if confirmed {
                 // As it was asked about: not edited or deleted meanwhile.
-                if case .customScene(let asked)? = askedAbout, model.library.customScene(asked.id) != asked {
-                    return .scripted(ScriptResult(state: Scripting.state(of: model), error: Scripting.changedSinceAsked(asked.name)))
+                if case .customScene(let asked)? = askedAbout,
+                   model.library.customScene(asked.id) != asked {
+                    return .scripted(ScriptResult(state: Scripting.state(of: model),
+                                                  error: Scripting.changedSinceAsked(asked.name)))
                 }
             } else if Flashing.asks, model.flashes(change.colour) {
                 let name = scene?.name ?? "" // (none: said without one)
-                return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: true),
-                                                                 question: FlashingQuestion(name: name))))
+                return .scripted(ScriptResult(
+                    state: Scripting.state(of: model),
+                    error: ScriptError(code: .refused,
+                                       message: BulbReasons.flashes(name, fromWatch: true),
+                                       question: FlashingQuestion(name: name))))
             }
             guard model.send(change) else {
-                return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: ScriptError(code: .refused, message: model.refusal ?? model.status)))
+                return .scripted(ScriptResult(
+                    state: Scripting.state(of: model),
+                    error: ScriptError(code: .refused, message: model.refusal ?? model.status)))
             }
         case .modeChoice(let choice):
             // Already on it (the watch's copy was behind): nothing sent, so a scene playing isn't
@@ -305,7 +341,9 @@ final class PhoneRelay: NSObject {
             // 1–10, which may flash) or a custom scene that flashes: not started again unasked, so
             // the first built-in scene instead, saying why (worded for the watch: choosing it
             // there asks first). With the question off, it plays again.
-            let custom = model.sceneId == Scenes.inlineCustom ? model.customSceneId.flatMap(model.library.customScene) : nil
+            let custom = model.sceneId == Scenes.inlineCustom
+                             ? model.customSceneId.flatMap(model.library.customScene)
+                             : nil
             let skipped: String? = if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                 "“\(Scenes.name(model.sceneId))” is stored on the bulb and may flash quickly, so it wasn't started again (choose it in Scenes to be asked first, or start it in setPilot on your iPhone)"
             } else if let custom, Flashing.asks, model.flashes(custom) {
@@ -330,14 +368,16 @@ final class PhoneRelay: NSObject {
                 return .failed(model.snapshot, BulbReasons.presetGone)
             }
             guard model.currentColour != nil else {
-                return .failed(model.snapshot, "This light can't be saved in a preset (a Rhythm scene, say).")
+                return .failed(model.snapshot,
+                               "This light can't be saved in a preset (a Rhythm scene, say).")
             }
             model.updatePreset(id)
         case .deviceInfo:
             model.readConfig()
             // The reads go out 60 ms apart; give the replies time to come in.
             pause = .milliseconds(2500)
-        case .state, .savePreset, .deletePreset, .chooseBulb, .renamePreset, .movePreset, .favourite, .controlsFade, .renameBulb, .script,
+        case .state, .savePreset, .deletePreset, .chooseBulb, .renamePreset, .movePreset,
+             .favourite, .controlsFade, .renameBulb, .script,
              .power, .togglePower, .applyPreset, .dimDelta, .playCustom:
             break // the runner's (above), or answered without waiting
         }
@@ -346,7 +386,8 @@ final class PhoneRelay: NSObject {
 
     // MARK: Keeping the watch up to date
 
-    /// Sends the state to the watch whenever it changes (at most every 0.3 s), while it's reachable.
+    /// Sends the state to the watch whenever it changes (at most every 0.3
+    /// s), while it's reachable.
     private func observeState() {
         guard let model else { return }
         withObservationTracking {
@@ -369,10 +410,12 @@ final class PhoneRelay: NSObject {
             lastSnapshot = snapshot
             guard WCSession.isSupported() else { return }
             let session = WCSession.default
-            guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+            guard session.activationState == .activated, session.isPaired,
+                  session.isWatchAppInstalled else { return }
             if session.isReachable {
                 if let data = try? JSONEncoder().encode(stamped(snapshot)) {
-                    session.sendMessage([WatchKey.snapshot: data], replyHandler: nil, errorHandler: nil)
+                    session.sendMessage([WatchKey.snapshot: data], replyHandler: nil,
+                                        errorHandler: nil)
                 }
             } else if snapshot.link == .connected {
                 // Out of reach (the watch app isn't open, say): the copy it starts from next time.
@@ -408,12 +451,15 @@ final class PhoneRelay: NSObject {
                 try? await Task.sleep(for: .seconds(60))
                 guard let self else { return }
                 // (While it's reachable, the watch app's own reads bring it.)
-                guard let model = self.model, model.snapshot.link == .connected, let now = model.heardAt,
+                guard let model = self.model, model.snapshot.link == .connected,
+                      let now = model.heardAt,
                       WCSession.isSupported(), !WCSession.default.isReachable else { continue }
                 // 11 minutes: more than the watch's 10 (PhoneLink) by this loop's minute, so the
                 // one it reloads by is never left to go stale first.
                 if let sent = self.sentHeard {
-                    guard now > sent, Date.now.addingTimeInterval(11 * 60) >= sent.addingTimeInterval(LightSnapshot.trustedFor) else { continue }
+                    guard now > sent, Date.now.addingTimeInterval(11 * 60)
+                              >= sent.addingTimeInterval(LightSnapshot.trustedFor)
+                    else { continue }
                 }
                 self.updateContext()
             }
@@ -446,10 +492,12 @@ final class PhoneRelay: NSObject {
             contextScheduled = false
             WidgetPublisher.shared.publishLibrary() // already at most twice a second, here
             updateContext()
-            // A setting the state carries (snapping, the fades; not observed) to a watch that's here now.
+            // A setting the state carries (snapping, the fades; not observed) to a
+            // watch that's here now.
             lastSnapshot = nil
             schedulePush()
-            SetPilotShortcuts.updateAppShortcutParameters() // so Siri knows the preset and custom scene names
+            // so Siri knows the preset and custom scene names
+            SetPilotShortcuts.updateAppShortcutParameters()
         }
     }
 
@@ -458,23 +506,33 @@ final class PhoneRelay: NSObject {
     private func updateContext() {
         guard let model, WCSession.isSupported() else { return }
         let session = WCSession.default
-        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        guard session.activationState == .activated, session.isPaired,
+              session.isWatchAppInstalled else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys // the watch compares the bytes: unchanged must match
         var context: [String: Any] = [:]
-        if let data = try? encoder.encode(model.library.presets) { context[WatchKey.presets] = data }
-        if let data = try? encoder.encode(model.library.summaries) { context[WatchKey.customScenes] = data }
-        if let data = UserDefaults.standard.data(forKey: PresetUsage.key) { context[WatchKey.presetUsage] = data }
+        if let data = try? encoder.encode(model.library.presets) {
+            context[WatchKey.presets] = data
+        }
+        if let data = try? encoder.encode(model.library.summaries) {
+            context[WatchKey.customScenes] = data
+        }
+        if let data = UserDefaults.standard.data(forKey: PresetUsage.key) {
+            context[WatchKey.presetUsage] = data
+        }
         if !model.library.canEdit(Library.presetsKey) { context[WatchKey.presetsLocked] = true }
-        // Only a state worth keeping: "connecting" or "no bulb" would replace the watch's last good one.
-        if model.snapshot.link == .connected, let data = try? encoder.encode(stamped(model.snapshot)) {
+        // Only a state worth keeping: "connecting" or "no bulb" would replace the
+        // watch's last good one.
+        if model.snapshot.link == .connected,
+           let data = try? encoder.encode(stamped(model.snapshot)) {
             context[WatchKey.snapshot] = data
         } else if let kept = session.applicationContext[WatchKey.snapshot] as? Data,
                   var s = try? JSONDecoder().decode(LightSnapshot.self, from: kept) {
             // The last good state, with the settings it carries as they are now (snapping, the
             // fades), so a change to them reaches the watch while the bulb's away too.
             let now = model.snapshot
-            (s.fade, s.controlsFade, s.controlsFadeMs, s.snapSliders) = (now.fade, now.controlsFade, now.controlsFadeMs, now.snapSliders)
+            (s.fade, s.controlsFade, s.controlsFadeMs, s.snapSliders) =
+                (now.fade, now.controlsFade, now.controlsFadeMs, now.snapSliders)
             context[WatchKey.snapshot] = (try? encoder.encode(s)) ?? kept
         }
         try? session.updateApplicationContext(context)
@@ -482,7 +540,9 @@ final class PhoneRelay: NSObject {
 }
 
 extension PhoneRelay: WCSessionDelegate {
-    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+    nonisolated func session(_ session: WCSession,
+                             activationDidCompleteWith state: WCSessionActivationState,
+                             error: Error?) {
         Task { @MainActor in self.updateContext() }
     }
 
@@ -512,12 +572,15 @@ extension PhoneRelay: WCSessionDelegate {
             return
         }
         let arrived = Date.now
-        // The watch's time (a tap that's waited is counted from the tap, and refused if that's too
-        // long ago), unless its clock looks off: ahead (allowing a moment), or implausibly far behind
-        // (the watch drops a waiting tap once its time is up, by its own clock, so one that old
-        // means the clocks differ).
+        // The watch's time (a tap that's waited is counted from the tap, and refused if that's
+        // too long ago), unless its clock looks off: ahead (allowing a moment), or implausibly far
+        // behind (the watch drops a waiting tap once its time is up, by its own clock, so one that
+        // old means the clocks differ).
         let sent = (message[WatchKey.sentAt] as? Double).map(Date.init(timeIntervalSince1970:))
-        let asked = sent.flatMap { $0 <= arrived.addingTimeInterval(1) && arrived.timeIntervalSince($0) < 60 ? min($0, arrived) : nil } ?? arrived
+        let asked = sent.flatMap {
+            $0 <= arrived.addingTimeInterval(1) && arrived.timeIntervalSince($0) < 60
+                ? min($0, arrived) : nil
+        } ?? arrived
         incomingQueue.yield(Incoming(command: command, reply: replyHandler, asked: asked,
                                      confirmed: message[WatchKey.confirmed] as? String,
                                      stopAsking: message[WatchKey.stopAsking] as? Bool ?? false))
@@ -531,7 +594,8 @@ extension PhoneRelay: WCSessionDelegate {
         // going again (and the state read again if the app was suspended) through
         // waitUntilControllable, so changes from elsewhere reach the watch while it's awake.
         let sends = switch message.command {
-        case .applyPreset, .playCustom, .compose, .power, .togglePower, .dimDelta, .modeChoice, .temperatureScale: true
+        case .applyPreset, .playCustom, .compose, .power, .togglePower, .dimDelta, .modeChoice,
+             .temperatureScale: true
         // A script's own say: reading the state and switching bulbs aren't changes to this bulb.
         case .script: Self.scripted(message.command)?.0.changes ?? false // not understood: not sent
         default: false
@@ -550,12 +614,14 @@ extension PhoneRelay: WCSessionDelegate {
         if changes, Date.now.timeIntervalSince(message.asked) > Model.answerTimeout {
             // The mode it's already on (the watch's copy was behind): nothing would go, so it's
             // not too late either (run says so too, for one that isn't late).
-            if case .modeChoice(let choice) = message.command, let model, choice == model.mode.choice {
+            if case .modeChoice(let choice) = message.command, let model,
+               choice == model.mode.choice {
                 finish(message, model.snapshot)
                 return
             }
             let behind = Date.now.timeIntervalSince(message.arrived) > 0.1
-            finish(message, model?.snapshot ?? LightSnapshot(), error: behind ? Model.behindAnother : Model.arrivedLate,
+            finish(message, model?.snapshot ?? LightSnapshot(),
+                   error: behind ? Model.behindAnother : Model.arrivedLate,
                    code: ScriptError.Code.notAnswering.rawValue)
             return
         }
@@ -578,15 +644,19 @@ extension PhoneRelay: WCSessionDelegate {
             // One to ask about: the watch asks, and sends it again if it's to play. The question
             // goes instead of the refusal.
             let question = result.error?.question.map { q in
-                WatchQuestion(name: q.name, unknown: q.unknown, id: keepQuestion(model.flatMap { askedAbout(message.command, $0) }))
+                WatchQuestion(name: q.name, unknown: q.unknown,
+                              id: keepQuestion(model.flatMap { askedAbout(message.command, $0) }))
             }
-            finish(message, model?.snapshot ?? LightSnapshot(), error: question == nil ? result.error?.message : nil,
+            finish(message, model?.snapshot ?? LightSnapshot(),
+                   error: question == nil ? result.error?.message : nil,
                    code: result.error?.code.rawValue, question: question)
         case .settle(let pause):
             Task {
                 try? await Task.sleep(for: pause)
                 // A change waits on its own result below; anything else, for things to settle.
-                if ticket == nil, !sends { await model?.waitUntilSettled() } // a change that sent nothing: done now
+                if ticket == nil, !sends {
+                    await model?.waitUntilSettled() // a change that sent nothing: done now
+                }
                 // What became of the change it sent, as Shortcuts say it: refused, not answered,
                 // not applied, or not known (another change went before it was answered).
                 var why: String?
@@ -599,15 +669,19 @@ extension PhoneRelay: WCSessionDelegate {
                     case .notAnswered(let m), .notKnown(let m): (why, code) = (m, .notAnswering)
                     }
                 }
-                finish(message, model?.snapshot ?? LightSnapshot(), error: why, code: code?.rawValue)
+                finish(message, model?.snapshot ?? LightSnapshot(), error: why,
+                       code: code?.rawValue)
             }
         }
     }
 
     /// What a command would play, as it is now it's asked about (Scripting.askedAbout).
     private func askedAbout(_ command: WatchCommand, _ model: Model) -> Scripting.AskedAbout? {
-        if let (scripted, _) = Self.scripted(command) { return Scripting.askedAbout(scripted, model) }
-        if case .compose(let change) = command, let scene = change.colour.flatMap(model.library.customSceneOf) {
+        if let (scripted, _) = Self.scripted(command) {
+            return Scripting.askedAbout(scripted, model)
+        }
+        if case .compose(let change) = command,
+           let scene = change.colour.flatMap(model.library.customSceneOf) {
             return .customScene(scene)
         }
         return nil
@@ -622,27 +696,34 @@ extension PhoneRelay: WCSessionDelegate {
 
     /// A question answered Play: what it was about (itself optional), once.
     private func takeQuestion(_ id: String) -> Scripting.AskedAbout?? {
-        guard let i = questions.firstIndex(where: { $0.id == id }), Date.now.timeIntervalSince(questions[i].at) < 600 else { return nil }
+        guard let i = questions.firstIndex(where: { $0.id == id }),
+              Date.now.timeIntervalSince(questions[i].at) < 600 else { return nil }
         return .some(questions.remove(at: i).about)
     }
 
-    private func finish(_ message: Incoming, _ snapshot: LightSnapshot, error: String? = nil, code: String? = nil,
+    private func finish(_ message: Incoming, _ snapshot: LightSnapshot, error: String? = nil,
+                        code: String? = nil,
                         question: WatchQuestion? = nil) {
         let command = message.command
         // The presets changed: the watch's copy for when the iPhone is out of reach.
         switch command {
-        case .savePreset, .deletePreset, .renamePreset, .updatePreset, .movePreset, .favourite: updateContext()
+        case .savePreset, .deletePreset, .renamePreset, .updatePreset, .movePreset, .favourite:
+            updateContext()
         default: break
         }
         var response: [String: Any] = [:]
-        if let data = try? JSONEncoder().encode(stamped(snapshot)) { response[WatchKey.snapshot] = data }
+        if let data = try? JSONEncoder().encode(stamped(snapshot)) {
+            response[WatchKey.snapshot] = data
+        }
         if case .deviceInfo = command, let model,
            let data = try? JSONEncoder().encode(model.deviceInfoEntries) {
             response[WatchKey.deviceInfo] = data
         }
         if let error { response[WatchKey.error] = error }
         if let code { response[WatchKey.errorCode] = code }
-        if let question, let data = try? JSONEncoder().encode(question) { response[WatchKey.ask] = data }
+        if let question, let data = try? JSONEncoder().encode(question) {
+            response[WatchKey.ask] = data
+        }
         message.reply(response)
         inHand(-1)
     }

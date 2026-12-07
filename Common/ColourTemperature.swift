@@ -35,7 +35,8 @@ enum ColourTemperature {
         let source = cat02(xyz(kelvin))
         let from = cat02(xyz(adaptingWhite))
         let to = cat02(d65)
-        let adapted = cat02Inverse((source.0 * to.0 / from.0, source.1 * to.1 / from.1, source.2 * to.2 / from.2))
+        let adapted = cat02Inverse((source.0 * to.0 / from.0, source.1 * to.1 / from.1,
+                                    source.2 * to.2 / from.2))
 
         let (X, Y, Z) = adapted
         let r = max(3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z, 0)

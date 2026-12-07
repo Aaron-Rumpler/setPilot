@@ -13,18 +13,26 @@ enum QuickActions {
 
     /// Sets the actions from the presets (at launch and when they change).
     static func update(_ library: Library) {
-        var items = [UIApplicationShortcutItem(type: power, localizedTitle: "Power", localizedSubtitle: "On or off",
-                                               icon: UIApplicationShortcutIcon(systemImageName: "power"))]
+        var items = [UIApplicationShortcutItem(
+            type: power, localizedTitle: "Power", localizedSubtitle: "On or off",
+            icon: UIApplicationShortcutIcon(systemImageName: "power"))]
         // Favourites first, then the ones used most (recent uses counting more), then the first
         // presets, to make up three.
-        let ranked = PresetUsage.mostUsed(PresetUsage.load(.standard)).compactMap { id in library.presets.first { $0.id == id } }
+        let ranked = PresetUsage.mostUsed(PresetUsage.load(.standard))
+            .compactMap { id in library.presets.first { $0.id == id } }
         var chosen = Array(library.presets.filter(\.isFavourite).prefix(3))
-        for p in ranked where chosen.count < 3 && !chosen.contains(where: { $0.id == p.id }) { chosen.append(p) }
-        for p in library.presets where chosen.count < 3 && !chosen.contains(where: { $0.id == p.id }) { chosen.append(p) }
+        for p in ranked where chosen.count < 3 && !chosen.contains(where: { $0.id == p.id }) {
+            chosen.append(p)
+        }
+        for p in library.presets
+            where chosen.count < 3 && !chosen.contains(where: { $0.id == p.id }) {
+            chosen.append(p)
+        }
         for p in chosen {
-            items.append(UIApplicationShortcutItem(type: preset, localizedTitle: p.name, localizedSubtitle: "Preset",
-                                                   icon: UIApplicationShortcutIcon(systemImageName: "square.grid.2x2"),
-                                                   userInfo: ["id": p.id.uuidString as NSString]))
+            items.append(UIApplicationShortcutItem(
+                type: preset, localizedTitle: p.name, localizedSubtitle: "Preset",
+                icon: UIApplicationShortcutIcon(systemImageName: "square.grid.2x2"),
+                userInfo: ["id": p.id.uuidString as NSString]))
         }
         UIApplication.shared.shortcutItems = items
     }
@@ -38,7 +46,9 @@ enum QuickActions {
         case power:
             run(.power(nil), model)
         case preset:
-            guard let id = (item.userInfo?["id"] as? String).flatMap(UUID.init(uuidString:)) else { return }
+            guard let id = (item.userInfo?["id"] as? String).flatMap(UUID.init(uuidString:)) else {
+                return
+            }
             guard model.library.presets.contains(where: { $0.id == id }) else {
                 model.say(BulbReasons.statusLine(BulbReasons.presetGone))
                 return
@@ -90,7 +100,8 @@ enum QuickActions {
 
 /// Quick actions arrive at the scene: when the app is running, and when one launched it.
 final class PhoneSceneDelegate: NSObject, UIWindowSceneDelegate {
-    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
         if let item = connectionOptions.shortcutItem {
             MainActor.assumeIsolated { QuickActions.perform(item) }
         }
@@ -103,12 +114,14 @@ final class PhoneSceneDelegate: NSObject, UIWindowSceneDelegate {
 
     #if WIZ_ICLOUD
     /// An invitation to a household library, opened from Messages or Mail.
-    func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
+    func windowScene(_ windowScene: UIWindowScene,
+                     userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
         MainActor.assumeIsolated { CloudLibrary.shared.offer(cloudKitShareMetadata) }
     }
     #endif
 
-    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+    func windowScene(_ windowScene: UIWindowScene,
+                     performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
         MainActor.assumeIsolated { QuickActions.perform(shortcutItem) }
         completionHandler(true)

@@ -37,12 +37,17 @@ struct SetPilotApp: App {
         case .none: "no bulb chosen"
         case .connecting: "connecting to the bulb"
         case .unreachable: "the bulb isn't answering"
-        case .connected: model.isOn == true ? "bulb on" : model.isOn == false ? "bulb off" : "reading the bulb"
+        case .connected:
+            model.isOn == true ? "bulb on" : model.isOn == false ? "bulb off" : "reading the bulb"
         }
     }
 
     var body: some Scene {
-        Window("setPilot", id: "main") { ContentView(model: model).handoff(.controls).providesUndo(to: model).flashingGuard(outside: true).accountSwitchPrompt().incomingItemsPrompt(model).householdInvitationPrompt() }
+        Window("setPilot", id: "main") {
+            ContentView(model: model).handoff(.controls).providesUndo(to: model)
+                .flashingGuard(outside: true).accountSwitchPrompt().incomingItemsPrompt(model)
+                .householdInvitationPrompt()
+        }
             .windowResizability(.contentSize)
             // setpilot:// links go to the app delegate, not to opening this window.
             .handlesExternalEvents(matching: [])
@@ -53,7 +58,8 @@ struct SetPilotApp: App {
         MenuBarExtra {
             MenuBarPanel(model: model).flashingGuard(elsewhere: true)
         } label: {
-            MenuBarIcon(isOn: model.link == .connected && model.isOn == true, // (lit only while it's answering)
+            // (lit only while it's answering)
+            MenuBarIcon(isOn: model.link == .connected && model.isOn == true,
                         spoken: Self.spokenState(model))
                 // The label exists from launch, even when no window opens (launched at login).
                 .onAppear { model.startIfSaved() }
@@ -72,7 +78,10 @@ struct SetPilotApp: App {
             .handlesExternalEvents(matching: []) // setpilot:// links go to the app delegate
             .defaultSize(width: 760, height: 760)
             .keyboardShortcut("k", modifiers: [.command, .option])
-        Window("Light Show", id: "lightshow") { LightShowView(model: model).frame(minWidth: 640, minHeight: 440).handoff(.lightShow).flashingGuard() }
+        Window("Light Show", id: "lightshow") {
+            LightShowView(model: model).frame(minWidth: 640, minHeight: 440).handoff(.lightShow)
+                .flashingGuard()
+        }
             .handlesExternalEvents(matching: []) // setpilot:// links go to the app delegate
             .defaultSize(width: 960, height: 680)
             .keyboardShortcut("l", modifiers: [.command, .option])
@@ -152,13 +161,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // macOS marks a login-item launch in the "open application" event's properties.
         let event = NSAppleEventManager.shared().currentAppleEvent
         launchedAtLogin = event?.eventID == AEEventID(kAEOpenApplication)
-            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+                == OSType(keyAELaunchedAsLogInItem)
             // The command-line tool starts the app in the background the same way.
             || ProcessInfo.processInfo.arguments.contains("--background")
         NSApp.setActivationPolicy(launchedAtLogin ? .accessory : .regular)
 
         let centre = NotificationCenter.default
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification,
+        for name in [NSWindow.didBecomeKeyNotification,
+                     NSWindow.didChangeOcclusionStateNotification,
                      NSWindow.didMiniaturizeNotification, NSWindow.willCloseNotification] {
             centre.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 // After the close/show has taken effect.
@@ -168,30 +179,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Any window made key, the menu bar panel's too: it opens without making the app active,
         // and its view's onAppear may run only the first time it's shown. A widget's or control's
         // tap that did nothing since is said (once: it's taken).
-        centre.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
+        centre.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil,
+                           queue: .main) { _ in
             MainActor.assumeIsolated { Shared.model.takeWidgetRefusal() }
         }
     }
 
     /// Handoff from another device: the menu bar item (always there) opens the window.
-    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
-                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+    func application(
+        _ application: NSApplication, continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+    ) -> Bool {
         guard let route = HandoffRoute(userActivity) else { return false }
-        let info = userActivity.userInfo.map { Dictionary(uniqueKeysWithValues: $0.compactMap { k, v in (k as? String).map { ($0, v) } }) }
+        let info = userActivity.userInfo.map {
+            Dictionary(uniqueKeysWithValues: $0.compactMap { k, v in
+                (k as? String).map { ($0, v) }
+            })
+        }
         HandoffRouter.shared.open(route, info: info)
         return true
     }
 
     #if WIZ_ICLOUD
     /// An invitation to a household library, opened from Messages or Mail.
-    func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
+    func application(_ application: NSApplication,
+                     userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         CloudLibrary.shared.offer(metadata)
         HandoffRouter.shared.open(.controls) // the main window, where it's asked
     }
 
     /// A silent push. The Control zone's (the account's library changed on another device) has
     /// CloudLibrary look again; the sync engine's own are nothing to do here.
-    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+    func application(_ application: NSApplication,
+                     didReceiveRemoteNotification userInfo: [String: Any]) {
         let info = userInfo as [AnyHashable: Any]
         Task { @MainActor in _ = await CloudLibrary.shared.remoteNotification(info) }
     }
@@ -206,9 +226,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     do {
                         try await openPreset(id)
                     } catch let error as WizIntentError {
-                        Shared.model.report(BulbReasons.statusLine(String(localized: error.localizedStringResource)), since: mark) // (not a LocalizedError)
+                        // (not a LocalizedError)
+                        Shared.model.report(BulbReasons.statusLine(
+                                                String(localized: error.localizedStringResource)),
+                                            since: mark)
                     } catch {
-                        Shared.model.report(BulbReasons.statusLine(error.localizedDescription), since: mark)
+                        Shared.model.report(BulbReasons.statusLine(error.localizedDescription),
+                                            since: mark)
                     }
                 } else {
                     await URLCommands.handle(url, model: Shared.model)
@@ -218,31 +242,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A widget's or control's preset that the app asks about first (WidgetShared's
-    /// OpenPresetWidgetIntent: the Mac's run in their extension, which opens the app with this
-    /// link): asked about here, as from Spotlight, not refused as other links are. Only with the
-    /// App Group's token (SharedStore.openTokenKey): without it, it's any link, refused as others are.
+    /// OpenPresetWidgetIntent: the Mac's run in their extension, which opens the app with
+    /// this link): asked about here, as from Spotlight, not refused as other links are. Only
+    /// with the App Group's token (SharedStore.openTokenKey): without it, it's any link,
+    /// refused as others are.
     private static func widgetPreset(_ url: URL) -> UUID? {
-        guard url.scheme?.lowercased() == "setpilot", url.host()?.lowercased() == "open-preset" else { return nil }
+        guard url.scheme?.lowercased() == "setpilot",
+              url.host()?.lowercased() == "open-preset" else { return nil }
         let items = URLCommands.queryItems(url)
-        guard let token = SharedStore.openToken, items.first(where: { $0.name == "token" })?.value == token else { return nil }
+        guard let token = SharedStore.openToken,
+              items.first(where: { $0.name == "token" })?.value == token else { return nil }
         return items.first { $0.name == "id" }?.value.flatMap(UUID.init(uuidString:))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Back from sleep: the bulb's connection made afresh (the network watcher may not see a
         // change, on a wired network say).
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+                                                          object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Shared.model.networkChanged() }
         }
         #if WIZ_ICLOUD
-        NSApp.registerForRemoteNotifications() // iCloud tells the sync engine about changes this way
+        // iCloud tells the sync engine about changes this way
+        NSApp.registerForRemoteNotifications()
         #endif
         guard launchedAtLogin else { return }
         // Launched at login: just the menu bar item, no window. Close it now, before it's drawn if
         // possible, and again shortly after in case SwiftUI opens it late.
         closeWindows()
         for delay in [0.0, 0.3] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { self.closeWindows() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                MainActor.assumeIsolated { self.closeWindows() }
+            }
         }
     }
 
@@ -256,8 +287,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let systemQuit = event?.attributeDescriptor(forKeyword: quitReason) != nil
         let senderPID: AEKeyword = 0x7370_6964 // 'spid', keySenderPIDAttr
         let sender = event?.attributeDescriptor(forKeyword: senderPID).map { pid_t($0.int32Value) }
-        let scripted = sender.map { $0 != ProcessInfo.processInfo.processIdentifier
-            && NSRunningApplication(processIdentifier: $0)?.bundleIdentifier != "com.apple.dock" } ?? false
+        let scripted = sender.map {
+            $0 != ProcessInfo.processInfo.processIdentifier
+                && NSRunningApplication(processIdentifier: $0)?.bundleIdentifier != "com.apple.dock"
+        } ?? false
         if Self.reallyQuit || systemQuit || scripted { return .terminateNow }
         closeWindows()
         return .terminateCancel
@@ -275,14 +308,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    /// Right-click on the Dock icon (there while a window is open): power and your favourite presets.
+    /// Right-click on the Dock icon (there while a window is open): power
+    /// and your favourite presets.
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let model = Shared.model
         let menu = NSMenu()
         menu.autoenablesItems = false // the items say for themselves whether they can be used
-        let power = NSMenuItem(title: model.isOn == true ? "Switch Off" : "Switch On", action: #selector(dockPower(_:)), keyEquivalent: "")
+        let power = NSMenuItem(title: model.isOn == true ? "Switch Off" : "Switch On",
+                               action: #selector(dockPower(_:)), keyEquivalent: "")
         power.target = self
-        power.representedObject = model.isOn != true // what the title says, even if the light changes meanwhile
+        // what the title says, even if the light changes meanwhile
+        power.representedObject = model.isOn != true
         power.isEnabled = model.canControl
         menu.addItem(power)
         let presets = model.library.presets.favourites
@@ -293,7 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(none)
         }
         for preset in presets.prefix(20) {
-            let item = NSMenuItem(title: preset.name, action: #selector(dockPreset(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: preset.name, action: #selector(dockPreset(_:)),
+                                  keyEquivalent: "")
             item.target = self
             item.representedObject = preset.id.uuidString
             item.isEnabled = model.canControl // (as power is)
@@ -317,10 +354,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Keep running in the menu bar when the window is closed.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// Our normal windows (the main window, Settings, the console, scenes, scales and the light show), not the menu
-    /// bar panel.
+    /// Our normal windows (the main window, Settings, the console, scenes, scales and the light
+    /// show), not the menu bar panel.
     private var appWindows: [NSWindow] {
-        NSApp.windows.filter { $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized) }
+        NSApp.windows.filter {
+            $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized)
+        }
     }
 
     private func closeWindows() {
@@ -339,9 +378,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct SettingsView: View {
     let model: Model
     /// Waiting for approval counts as on, as `refreshLoginItem` has it.
-    @State private var openAtLogin = SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval
+    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
+                                     || SMAppService.mainApp.status == .requiresApproval
     @State private var loginItemNote: String?
-    @AppStorage(ColourTemperature.adaptingWhiteKey) private var adaptingWhite = ColourTemperature.defaultAdaptingWhite
+    @AppStorage(ColourTemperature.adaptingWhiteKey) private var adaptingWhite =
+        ColourTemperature.defaultAdaptingWhite
     @AppStorage(Stepping.snapKey) private var snaps = true
     @AppStorage(Flashing.warnKey) private var warnsFlashing = true
     @AppStorage(Flashing.askKey) private var asksFlashing = true
@@ -416,7 +457,8 @@ struct SettingsView: View {
                         Slider(value: Binding(get: { adaptingWhite },
                                               set: { adaptingWhite = ($0 / 50).rounded() * 50 }),
                                in: 3000...7000)
-                        Text(verbatim: "\(Int(adaptingWhite)) K").monospacedDigit().frame(width: 64, alignment: .trailing)
+                        Text(verbatim: "\(Int(adaptingWhite)) K").monospacedDigit()
+                            .frame(width: 64, alignment: .trailing)
                         Stepper("", value: $adaptingWhite, in: 3000...7000, step: 50).labelsHidden()
                     }
                 }
@@ -428,7 +470,8 @@ struct SettingsView: View {
                                     .fill(Color(nsColor: ColourTemperature.colour(kelvin: k)))
                                     .frame(width: 44, height: 28)
                                     .id(adaptingWhite) // redraw when the setting changes
-                                Text(verbatim: "\(Int(k))").font(.caption2).foregroundStyle(.secondary)
+                                Text(verbatim: "\(Int(k))").font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -462,8 +505,11 @@ struct SettingsView: View {
         loginItemNote = nil // an earlier failure's; a new one sets it again
         do {
             if on, service.status != .enabled { try service.register() }
-            // Waiting for approval counts as on (the toggle shows it so), so it can be turned off too.
-            if !on, service.status == .enabled || service.status == .requiresApproval { try service.unregister() }
+            // Waiting for approval counts as on (the toggle shows it so), so it can
+            // be turned off too.
+            if !on, service.status == .enabled || service.status == .requiresApproval {
+                try service.unregister()
+            }
         } catch {
             var why = error.localizedDescription
             while why.hasSuffix(".") || why.hasSuffix(" ") { why.removeLast() }

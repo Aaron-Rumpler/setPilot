@@ -58,8 +58,11 @@ struct LightShow {
         }
         speeds = cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
         inlineScenes = cues.compactMap { cue in
-            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) { return nil }
-            guard let elm = cue.pilot["elm"] as? [String: Any], elm["steps"] is [[NSNumber]] else { return nil }
+            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) {
+                return nil
+            }
+            guard let elm = cue.pilot["elm"] as? [String: Any],
+                  elm["steps"] is [[NSNumber]] else { return nil }
             return elm
         }
         var start = 0
@@ -75,18 +78,27 @@ struct LightShow {
     struct ParseError: Error { let message: String }
 
     static func parse(_ data: Data) -> Result<LightShow, ParseError> {
-        guard let obj = Net.json(data) else { return .failure(ParseError(message: "Not a JSON object")) }
-        // Exactly 1: not true (an NSNumber too, told apart as in `seconds`), and not 1.5.
-        guard let format = obj["setPilotLightShow"] as? NSNumber, CFGetTypeID(format) != CFBooleanGetTypeID(),
-              format.doubleValue == 1 else {
-            return .failure(ParseError(message: "Not a setPilot light show (no \"setPilotLightShow\": 1)"))
+        guard let obj = Net.json(data) else {
+            return .failure(ParseError(message: "Not a JSON object"))
         }
-        guard let list = obj["cues"] as? [Any] else { return .failure(ParseError(message: "No \"cues\" list")) }
+        // Exactly 1: not true (an NSNumber too, told apart as in `seconds`), and not 1.5.
+        guard let format = obj["setPilotLightShow"] as? NSNumber,
+              CFGetTypeID(format) != CFBooleanGetTypeID(),
+              format.doubleValue == 1 else {
+            return .failure(ParseError(
+                message: "Not a setPilot light show (no \"setPilotLightShow\": 1)"))
+        }
+        guard let list = obj["cues"] as? [Any] else {
+            return .failure(ParseError(message: "No \"cues\" list"))
+        }
         var raw: [(time: Double, pilot: [String: Any], label: String?)] = []
         for (i, item) in list.enumerated() {
-            guard let cue = item as? [String: Any] else { return .failure(ParseError(message: "Cue \(i + 1) isn't an object")) }
+            guard let cue = item as? [String: Any] else {
+                return .failure(ParseError(message: "Cue \(i + 1) isn't an object"))
+            }
             guard let time = cue["t"].flatMap(Self.seconds), time >= 0 else {
-                return .failure(ParseError(message: "Cue \(i + 1) has no valid \"t\" (seconds, or \"m:ss.sss\")"))
+                return .failure(ParseError(
+                    message: "Cue \(i + 1) has no valid \"t\" (seconds, or \"m:ss.sss\")"))
             }
             guard let pilot = cue["pilot"] as? [String: Any], !pilot.isEmpty else {
                 return .failure(ParseError(message: "Cue \(i + 1) has no \"pilot\" params"))
@@ -94,9 +106,14 @@ struct LightShow {
             raw.append((time, pilot, cue["label"] as? String))
         }
         // Stable, so cues at the same time keep the file's order.
-        let sorted = raw.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
-        let cues = sorted.enumerated().map { Cue(id: $0.offset, time: $0.element.time, pilot: $0.element.pilot, label: $0.element.label) }
-        return .success(LightShow(title: obj["title"] as? String, media: obj["media"] as? String, cues: cues))
+        let sorted = raw.enumerated()
+            .sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
+        let cues = sorted.enumerated().map {
+            Cue(id: $0.offset, time: $0.element.time, pilot: $0.element.pilot,
+                label: $0.element.label)
+        }
+        return .success(LightShow(title: obj["title"] as? String, media: obj["media"] as? String,
+                                  cues: cues))
     }
 
     /// Seconds from a number, or from "m:ss.sss" / "h:mm:ss.sss". Only times that can be: 0 or
@@ -105,9 +122,12 @@ struct LightShow {
         func valid(_ t: Double) -> Double? { t >= 0 && t < 10_000_000 ? t : nil } // NaN fails too
         // JSON true/false are NSNumbers too, but `is Bool` can't tell them apart: it holds for any
         // NSNumber that's 0 or 1 (so "t": 0 would be refused). CF's boolean type can.
-        if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { return valid(n.doubleValue) }
+        if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
+            return valid(n.doubleValue)
+        }
         guard let s = value as? String else { return nil }
-        let parts = s.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+        let parts = s.trimmingCharacters(in: .whitespaces).split(separator: ":",
+                                                                 omittingEmptySubsequences: false)
         guard (1...3).contains(parts.count) else { return nil }
         var total = 0.0
         for (i, part) in parts.enumerated() {
@@ -132,7 +152,8 @@ struct LightShow {
     /// without putting the light back), or at the one it started on.
     func flashes(bulbSpeed: Int) -> Bool { cantBeJudged || flashesAsJudged(bulbSpeed: bulbSpeed) }
 
-    /// Whether it flashes by what can be judged (the cues' timing, and inline scenes that can be read).
+    /// Whether it flashes by what can be judged (the cues' timing, and inline scenes
+    /// that can be read).
     func flashesAsJudged(bulbSpeed: Int) -> Bool {
         if cuesFlash { return true }
         let fastest = max(100, bulbSpeed, speeds.max() ?? 100)
@@ -151,7 +172,9 @@ struct LightShow {
         for cue in cues {
             light = state(after: CollectionOfOne(cue), from: light)
             let touchesChannels = channels.contains { cue.pilot[$0] != nil }
-            if touchesChannels, channels.allSatisfy({ (light[$0] as? NSNumber)?.intValue == 0 }) { dark.append(cue) }
+            if touchesChannels, channels.allSatisfy({ (light[$0] as? NSNumber)?.intValue == 0 }) {
+                dark.append(cue)
+            }
         }
         if let first = dark.first {
             out.append("\(dark.count) cue\(dark.count == 1 ? " sets" : "s set") every channel to 0 (first at \(LightShowPlayer.format(first.time))), which the bulb refuses")
@@ -162,7 +185,8 @@ struct LightShow {
     /// The state the show is in after these cues: a colour replaces the previous colour (and its
     /// scene speed), everything else accumulates. Fades are dropped, to jump straight there.
     /// `start`: the state before them (for working through cues one at a time).
-    static func state(after cues: some Sequence<Cue>, from start: [String: Any] = [:]) -> [String: Any] {
+    static func state(after cues: some Sequence<Cue>,
+                      from start: [String: Any] = [:]) -> [String: Any] {
         let channels: Set<String> = ["r", "g", "b", "c", "w"]
         let otherColour: Set<String> = ["temp", "sceneId", "elm", "speed"]
         var state = start
@@ -175,9 +199,10 @@ struct LightShow {
                 // were (the bulb keeps them), as when the cues are played one by one.
                 state = state.filter { !otherColour.contains($0.key) }
             }
-            // A setPilot without "state" switches the bulb on: an earlier off no longer holds. Not a
-            // speed on its own, though: the player holds that while the bulb is off.
-            if cue.pilot["state"] == nil, cue.pilot.keys.contains(where: { $0 != "trans" && $0 != "speed" }) {
+            // A setPilot without "state" switches the bulb on: an earlier off no longer holds. Not
+            // a speed on its own, though: the player holds that while the bulb is off.
+            if cue.pilot["state"] == nil,
+               cue.pilot.keys.contains(where: { $0 != "trans" && $0 != "speed" }) {
                 state["state"] = nil
             }
             state.merge(cue.pilot) { $1 }
@@ -259,7 +284,8 @@ final class LightShowPlayer {
     /// What the delay can be set to, in ms (the slider's range too).
     static let delayRange: ClosedRange<Double> = -500...1500
     /// Off: play the show on screen only.
-    var sendsToBulb = UserDefaults.standard.object(forKey: LightShowPlayer.sendKey) as? Bool ?? true {
+    var sendsToBulb = UserDefaults.standard.object(forKey: LightShowPlayer.sendKey) as? Bool
+                      ?? true {
         didSet {
             UserDefaults.standard.set(sendsToBulb, forKey: Self.sendKey)
             // Turned on part way: bring the bulb to where the show is, not just the cues to come.
@@ -268,7 +294,8 @@ final class LightShowPlayer {
     }
     static let sendKey = "lightShowSends"
     /// Put the light back as it was before the show, when it's stopped or ends.
-    var restores = UserDefaults.standard.object(forKey: LightShowPlayer.restoreKey) as? Bool ?? true {
+    var restores = UserDefaults.standard.object(forKey: LightShowPlayer.restoreKey) as? Bool
+                   ?? true {
         didSet { UserDefaults.standard.set(restores, forKey: Self.restoreKey) }
     }
     static let restoreKey = "lightShowRestores"
@@ -321,7 +348,9 @@ final class LightShowPlayer {
         Self.current = self
         startTicking()
         // These two sync through iCloud (CloudSync).
-        settingsObserver = NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+        settingsObserver =
+            NotificationCenter.default.addObserver(forName: CloudSync.settingsChanged, object: nil,
+                                                   queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let defaults = UserDefaults.standard
@@ -345,7 +374,9 @@ final class LightShowPlayer {
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.ended() }
         }
         player.replaceCurrentItem(with: item)
@@ -397,7 +428,8 @@ final class LightShowPlayer {
             restoreNote = nil // about the last show
             playNote = nil
             #if os(iOS)
-            LightShowLiveActivity.shared.end() // it names the show: the next play starts one for this
+            // it names the show: the next play starts one for this
+            LightShowLiveActivity.shared.end()
             #endif
             show = s
             confirmed = false // this show's flashing hasn't been asked about
@@ -445,7 +477,8 @@ final class LightShowPlayer {
     var showFlashesUnknown: Bool {
         guard let show else { return false }
         let before = playingBefore
-        return (show.cantBeJudged || before.unknown) && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
+        return (show.cantBeJudged || before.unknown)
+               && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
     }
 
     /// A speed the show cues may change the scene the bulb was playing (see LightShow.speeds):
@@ -485,7 +518,8 @@ final class LightShowPlayer {
             pendingSpeed = nil
         }
         runOver = false
-        if saved == nil || Self.flashingNotes.contains(restoreNote ?? "") { restoreNote = nil } // a new run's, or the note asking for Play
+        // a new run's, or the note asking for Play
+        if saved == nil || Self.flashingNotes.contains(restoreNote ?? "") { restoreNote = nil }
         if duration > 0, time >= duration - 0.05 { seek(to: 0) }
         player.play()
     }
@@ -510,7 +544,8 @@ final class LightShowPlayer {
     }
 
     func seek(to seconds: Double) {
-        guard player.currentItem != nil else { return } // no media to go to (a cue tapped with only a show open)
+        // no media to go to (a cue tapped with only a show open)
+        guard player.currentItem != nil else { return }
         #if os(iOS)
         // The Live Activity's progress jumps too: at once, or once a drag of the position ends.
         defer { if !scrubbing { LightShowLiveActivity.shared.changed(self, now: true) } }
@@ -535,7 +570,8 @@ final class LightShowPlayer {
         }
         plainSeek = nil
         seeking = true
-        player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+        player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero,
+                    toleranceAfter: .zero) { _ in
             Task { @MainActor [weak self] in
                 guard let self, self.seekGeneration == generation else { return }
                 self.seeking = false
@@ -565,8 +601,8 @@ final class LightShowPlayer {
         // the media, and a cue at the very end may fall after the last tick): sent now, as they'd
         // have been, unless the light's put back anyway.
         let end = duration + max(delay, 0) / 1000
-        // (Only a seek to the end, or a new delay not sent yet: Stop, a tapped cue or a new show also
-        // clear sentUpTo, and one of those just before the end notification isn't at the end.)
+        // (Only a seek to the end, or a new delay not sent yet: Stop, a tapped cue or a new show
+        // also clear sentUpTo, and one of those just before the end notification isn't at the end.)
         if sentUpTo == nil, time >= duration - 0.05, let show, !show.cues.isEmpty {
             // A seek still landing as it ended (dragged or tapped to the very end), or a delay
             // changed just before: the state there, sent unless the light's put back anyway, and
@@ -637,7 +673,8 @@ final class LightShowPlayer {
     private func tick() {
         let now = CMTimeGetSeconds(player.currentTime())
         guard now.isFinite else { return }
-        if let seek = plainSeek, abs(now - seek.to) < 0.05 || Date.now.timeIntervalSince(seek.at) > 2 {
+        if let seek = plainSeek,
+           abs(now - seek.to) < 0.05 || Date.now.timeIntervalSince(seek.at) > 2 {
             plainSeek = nil
             seeking = false
         }
@@ -659,7 +696,9 @@ final class LightShowPlayer {
             isPlaying = playing
         }
         // Not while a seek lands either: the player still has the old time until then.
-        if !scrubbing, !seeking, abs(now - time) >= 0.05 || !playing { if now != time { time = now } }
+        if !scrubbing, !seeking, abs(now - time) >= 0.05 || !playing {
+            if now != time { time = now }
+        }
         guard playing, let show, !show.cues.isEmpty else { return }
         // Nothing while the position is being dragged or a seek is landing: the state at the new
         // place goes once it's there, not once per step on the way.
@@ -668,7 +707,8 @@ final class LightShowPlayer {
         // for the position: the highlight follows, and the state at the new point goes once the
         // delay has stayed put a moment.
         if delayDragging || Date.now.timeIntervalSince(delayChanged) < Self.delaySettle {
-            let next = show.cues.firstIndex { $0.time > now + delay / 1000 + Self.slack } ?? show.cues.count
+            let next = show.cues.firstIndex { $0.time > now + delay / 1000 + Self.slack }
+                       ?? show.cues.count
             if (next > 0 ? next - 1 : nil) != currentCue { showPosition(at: now) }
             return
         }
@@ -779,7 +819,8 @@ final class LightShowPlayer {
         }
         let off = pilot["state"] as? Bool == false
         if !followUp {
-            let replacing: Set<String> = ["r", "g", "b", "c", "w", "temp", "sceneId", "elm", "speed"]
+            let replacing: Set<String> =
+                ["r", "g", "b", "c", "w", "temp", "sceneId", "elm", "speed"]
             if pilot.keys.contains(where: replacing.contains) {
                 pendingSpeed = nil // out of date: a new colour or scene, or a speed of its own
                 speedTask?.cancel()
@@ -798,7 +839,8 @@ final class LightShowPlayer {
         model.sendLightCue(pilot)
         // On (a setPilot without "state": false switches it on), with a speed waiting: send it.
         // (A fade on its own isn't taken as switching it on, as elsewhere.)
-        if !followUp, !off, pilot.keys.contains(where: { $0 != "trans" }), pendingSpeed != nil, speedTask == nil {
+        if !followUp, !off, pilot.keys.contains(where: { $0 != "trans" }), pendingSpeed != nil,
+           speedTask == nil {
             scheduleSpeed()
         }
     }
@@ -809,7 +851,9 @@ final class LightShowPlayer {
     var swatch: RGB? {
         if let k = (light["temp"] as? NSNumber)?.intValue { return LightColour.temp(k).swatch }
         // A scene with no colour known for it (one sent inline, say) is lit all the same.
-        if let id = (light["sceneId"] as? NSNumber)?.intValue { return Scenes.swatch(id) ?? LightColour.temp(3000).swatch }
+        if let id = (light["sceneId"] as? NSNumber)?.intValue {
+            return Scenes.swatch(id) ?? LightColour.temp(3000).swatch
+        }
         let ch = ["r", "g", "b", "c", "w"].map { Self.channel(light[$0]) }
         return LightColour.rgbcw(r: ch[0], g: ch[1], b: ch[2], c: ch[3], w: ch[4]).swatch
     }
@@ -880,24 +924,31 @@ extension Model {
     }
 
     /// The custom scene only if it's known to play: one that isn't isn't put back as if it were.
-    var savedLight: SavedLight { SavedLight(values: values, customScene: knownCustomScene?.id, isOn: isOn, mac: chosenMAC) }
+    var savedLight: SavedLight {
+        SavedLight(values: values, customScene: knownCustomScene?.id, isOn: isOn, mac: chosenMAC)
+    }
 
     /// Nil, or why only part of it could be put back.
     @discardableResult
     func restore(_ saved: SavedLight) -> String? {
         // Another bulb chosen since: not this one's to put back (and the first isn't reached now).
-        guard saved.mac == chosenMAC else { return "Another bulb was chosen during the show, so the light wasn't put back" }
-        guard canControl else { return "The bulb wasn't answering when the show stopped, so the light wasn't put back" }
+        guard saved.mac == chosenMAC else {
+            return "Another bulb was chosen during the show, so the light wasn't put back"
+        }
+        guard canControl else {
+            return "The bulb wasn't answering when the show stopped, so the light wasn't put back"
+        }
         // The show left it on. Off before: one setPilot with "state": false (the colour kept for
         // when it's switched on, with no flash of it now, and no speed, which would switch it on).
         // (Not known when the show started: as it is now.)
         if let was = saved.isOn { isOn = was }
-        // A scene's speed too: the show may have changed it. A scene that can't be sent (Rhythm, one
-        // newer than this app, a custom scene deleted meanwhile) would become another: only the
+        // A scene's speed too: the show may have changed it. A scene that can't be sent (Rhythm,
+        // one newer than this app, a custom scene deleted meanwhile) would become another: only the
         // brightness and power go back then.
         let v = saved.values
         if v.mode == .scene, !Scenes.isKnown(v.sceneId),
-           !(v.sceneId == Scenes.inlineCustom && saved.customScene.flatMap(library.customScene) != nil) {
+           !(v.sceneId == Scenes.inlineCustom
+             && saved.customScene.flatMap(library.customScene) != nil) {
             apply(v, fields: [.dimming])
             return "The scene from before (\(Scenes.name(v.sceneId))) can't be sent: only the brightness and power were put back"
         }
@@ -905,7 +956,8 @@ extension Model {
         // the brightness and power go back. Judged at the faster of its own speed and the bulb's
         // now: the speed is sent after the scene, which plays at the bulb's speed until then.
         if v.mode == .scene, v.sceneId == Scenes.inlineCustom, Flashing.asks,
-           let scene = saved.customScene.flatMap(library.customScene), flashes(scene, speed: max(Int(v.speed), flashingSpeed)) {
+           let scene = saved.customScene.flatMap(library.customScene),
+           flashes(scene, speed: max(Int(v.speed), flashingSpeed)) {
             apply(v, fields: [.dimming])
             return "“\(scene.name)” flashes quickly, so it wasn't started again: only the brightness and power were put back"
         }

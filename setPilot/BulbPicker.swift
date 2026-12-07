@@ -120,7 +120,9 @@ struct BulbChooser: View {
                         Text(name ?? bulb.ip).monospacedDigit()
                         Text(detail)
                             .font(.caption)
-                            .foregroundStyle(name == nil && bulb.name == nil ? .tertiary : .secondary)
+                            .foregroundStyle(name == nil && bulb.name == nil
+                                             ? .tertiary
+                                             : .secondary)
                     }
                     Spacer()
                     Text(bulb.mac)
@@ -136,7 +138,8 @@ struct BulbChooser: View {
             RenameButton(model: model, mac: bulb.mac)
                 .padding(.trailing, 6)
         }
-        .background(current ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(current ? Color.accentColor.opacity(0.12) : .clear,
+                    in: RoundedRectangle(cornerRadius: 6))
     }
 
     private func useTyped() { pick(typed, mac: nil) }
@@ -216,7 +219,9 @@ struct SigningKeyButton: View {
             Button("Save") {
                 // The next alert once this one has gone (one presented while another is
                 // being dismissed can be dropped).
-                if !model.setSigningKey(draft, for: mac) { DispatchQueue.main.async { invalid = true } }
+                if !model.setSigningKey(draft, for: mac) {
+                    DispatchQueue.main.async { invalid = true }
+                }
             }
             if model.signingKey(for: mac) != nil {
                 Button("Remove Key", role: .destructive) { model.setSigningKey(nil, for: mac) }

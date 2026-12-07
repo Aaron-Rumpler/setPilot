@@ -15,8 +15,11 @@ struct AboutWindow: View {
     /// Everything without scrolling, at the default text size: all of any credits.
     static var defaultHeight: CGFloat {
         guard let credits else { return minHeight }
-        let text = NSAttributedString(string: credits.string, attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1)])
-        let height = text.boundingRect(with: CGSize(width: width - 2 * creditsMargin, height: .greatestFiniteMagnitude),
+        let text =
+            NSAttributedString(string: credits.string,
+                               attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1)])
+        let height = text.boundingRect(with: CGSize(width: width - 2 * creditsMargin,
+                                                    height: .greatestFiniteMagnitude),
                                        options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         return minHeight - 60 + max(60, ceil(height) + 16)
     }
@@ -27,7 +30,8 @@ struct AboutWindow: View {
         .compactMap { try? NSAttributedString(url: $0, options: [:], documentAttributes: nil) }
         .first
 
-    static let copyright = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String
+    static let copyright =
+        Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String
 
     private static let creditsMargin: CGFloat = 20
 
@@ -44,7 +48,8 @@ struct AboutWindow: View {
                 .font(.caption)
                 .textSelection(.enabled)
                 .padding(.top, 4)
-            if let credits = Self.credits, let text = try? AttributedString(credits, including: \.foundation) {
+            if let credits = Self.credits,
+               let text = try? AttributedString(credits, including: \.foundation) {
                 ScrollView {
                     Text(text)
                         .font(.caption)

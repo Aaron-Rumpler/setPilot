@@ -41,12 +41,16 @@ struct WatchBrighterControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: up ? "brighter-control" : "dimmer-control") {
-            ControlWidgetButton(action: WatchLinkIntent(link: up ? "setpilot://brighter" : "setpilot://dimmer")) {
+            ControlWidgetButton(action: WatchLinkIntent(link: up
+                                                        ? "setpilot://brighter"
+                                                        : "setpilot://dimmer")) {
                 Label(up ? "Brighter" : "Dimmer", systemImage: up ? "sun.max.fill" : "sun.min")
             }
         }
         .displayName(up ? "Brighter" : "Dimmer")
-        .description(up ? "Makes the setPilot bulb brighter by 10%." : "Makes the setPilot bulb dimmer by 10%.")
+        .description(up
+                     ? "Makes the setPilot bulb brighter by 10%."
+                     : "Makes the setPilot bulb dimmer by 10%.")
     }
 }
 
@@ -56,12 +60,16 @@ struct WatchDimmerControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: up ? "brighter-control" : "dimmer-control") {
-            ControlWidgetButton(action: WatchLinkIntent(link: up ? "setpilot://brighter" : "setpilot://dimmer")) {
+            ControlWidgetButton(action: WatchLinkIntent(link: up
+                                                        ? "setpilot://brighter"
+                                                        : "setpilot://dimmer")) {
                 Label(up ? "Brighter" : "Dimmer", systemImage: up ? "sun.max.fill" : "sun.min")
             }
         }
         .displayName(up ? "Brighter" : "Dimmer")
-        .description(up ? "Makes the setPilot bulb brighter by 10%." : "Makes the setPilot bulb dimmer by 10%.")
+        .description(up
+                     ? "Makes the setPilot bulb brighter by 10%."
+                     : "Makes the setPilot bulb dimmer by 10%.")
     }
 }
 
@@ -76,8 +84,11 @@ struct WatchPresetControlConfiguration: ControlConfigurationIntent {
 
 struct WatchPresetControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        AppIntentControlConfiguration(kind: "preset-control", intent: WatchPresetControlConfiguration.self) { config in
-            ControlWidgetButton(action: WatchLinkIntent(link: config.preset.map { "setpilot://preset/\($0.id.uuidString)" } ?? "setpilot://open")) {
+        AppIntentControlConfiguration(kind: "preset-control",
+                                      intent: WatchPresetControlConfiguration.self) { config in
+            ControlWidgetButton(action: WatchLinkIntent(link: config.preset.map {
+                "setpilot://preset/\($0.id.uuidString)"
+            } ?? "setpilot://open")) {
                 Label(config.preset?.name ?? "Preset", systemImage: "square.grid.2x2")
             }
         }
@@ -100,21 +111,25 @@ struct BulbEntry: TimelineEntry {
 
     /// Entries every half hour for the next day, each as relevant as `keys` (presets, or power
     /// on/off; any, if nil) usually are then (Common/PresetUsage.swift).
-    static func timeline(preset: Preset?, keys: Set<String>?, snapshot: LightSnapshot?) -> Timeline<BulbEntry> {
+    static func timeline(preset: Preset?, keys: Set<String>?,
+                         snapshot: LightSnapshot?) -> Timeline<BulbEntry> {
         let now = Date.now
         let uses = PresetUsage.load(SharedStore.defaults)
         var entries = (0..<48).map { i -> BulbEntry in
             let date = now.addingTimeInterval(Double(i) * 1800)
             // The middle of the half hour it stands for.
-            let score = PresetUsage.usualness(uses, keys: keys, at: date.addingTimeInterval(900), now: now)
+            let score = PresetUsage.usualness(uses, keys: keys, at: date.addingTimeInterval(900),
+                                              now: now)
             return BulbEntry(date: date, snapshot: snapshot, preset: preset,
                              relevance: TimelineEntryRelevance(score: Float(score), duration: 1800))
         }
         // One more when the state turns into only the last known (the iPhone's stopped sending
         // news: out of reach, or its app suspended), unless that's already on a half hour.
-        if let staleAt = snapshot?.staleAt, staleAt > now, !entries.contains(where: { $0.date == staleAt }) {
+        if let staleAt = snapshot?.staleAt, staleAt > now,
+           !entries.contains(where: { $0.date == staleAt }) {
             let before = entries.last { $0.date < staleAt }
-            entries.append(BulbEntry(date: staleAt, snapshot: snapshot, preset: preset, relevance: before?.relevance))
+            entries.append(BulbEntry(date: staleAt, snapshot: snapshot, preset: preset,
+                                     relevance: before?.relevance))
             entries.sort { $0.date < $1.date }
         }
         // Worked out again tomorrow (or sooner, when the app reloads the widgets).
@@ -127,7 +142,8 @@ struct BulbEntry: TimelineEntry {
         s.bulbName = "Lounge lamp"
         s.isOn = true
         s.dimming = 60
-        return BulbEntry(date: .now, snapshot: s, preset: Preset(name: "Evening", colour: .temp(2700), dimming: 60))
+        return BulbEntry(date: .now, snapshot: s,
+                         preset: Preset(name: "Evening", colour: .temp(2700), dimming: 60))
     }()
 }
 
@@ -158,12 +174,14 @@ func statusText(_ s: LightSnapshot?, at date: Date = .now) -> String {
 // MARK: Status
 
 struct StatusProvider: TimelineProvider {
-    /// What its relevance follows: the power switch for the power complication, anything (nil) for status.
+    /// What its relevance follows: the power switch for the power complication,
+    /// anything (nil) for status.
     var keys: Set<String>? = nil
 
     func placeholder(in context: Context) -> BulbEntry { .sample }
     func getSnapshot(in context: Context, completion: @escaping (BulbEntry) -> Void) {
-        completion(context.isPreview ? .sample : BulbEntry(date: .now, snapshot: SharedStore.snapshot))
+        completion(context.isPreview
+                   ? .sample : BulbEntry(date: .now, snapshot: SharedStore.snapshot))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<BulbEntry>) -> Void) {
         completion(BulbEntry.timeline(preset: nil, keys: keys, snapshot: SharedStore.snapshot))
@@ -179,7 +197,8 @@ struct BulbStatusWidget: Widget {
         }
         .configurationDisplayName("Bulb")
         .description("Whether the bulb is on, and how bright.")
-        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline,
+                            .accessoryCorner])
     }
 }
 
@@ -193,11 +212,14 @@ struct StatusView: View {
         // for the same state.
         let on = entry.answering && s?.isOn == true
         // Off, unknown and on, as the power complication shows them.
-        let symbol = on ? "lightbulb.fill" : entry.answering && s?.isOn == false ? "lightbulb.slash" : "lightbulb"
+        let symbol = on ? "lightbulb.fill"
+            : entry.answering && s?.isOn == false ? "lightbulb.slash" : "lightbulb"
         let status = statusText(s, at: entry.date)
         switch family {
         case .accessoryCircular:
-            Gauge(value: on ? (s?.dimming ?? 0) : 0, in: ItemLimits.percent.asDouble) { Image(systemName: symbol) }
+            Gauge(value: on ? (s?.dimming ?? 0) : 0, in: ItemLimits.percent.asDouble) {
+                Image(systemName: symbol)
+            }
                 .gaugeStyle(.accessoryCircularCapacity)
                 .accessibilityLabel(status) // not a gauge at 0 when it's off
         case .accessoryCorner:
@@ -241,7 +263,8 @@ struct WatchPresetEntity: AppEntity {
 struct WatchPresetQuery: EntityQuery {
     func entities(for identifiers: [UUID]) async throws -> [WatchPresetEntity] {
         let presets = SharedStore.presets // in the order asked
-        return identifiers.compactMap { id in presets.first { $0.id == id } }.map(WatchPresetEntity.init)
+        return identifiers.compactMap { id in presets.first { $0.id == id } }
+            .map(WatchPresetEntity.init)
     }
 
     func suggestedEntities() async throws -> [WatchPresetEntity] {
@@ -262,40 +285,49 @@ struct PresetWidgetConfiguration: WidgetConfigurationIntent {
 struct PresetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> BulbEntry { .sample }
 
-    func snapshot(for configuration: PresetWidgetConfiguration, in context: Context) async -> BulbEntry {
+    func snapshot(for configuration: PresetWidgetConfiguration,
+                  in context: Context) async -> BulbEntry {
         context.isPreview ? .sample : entry(configuration)
     }
 
-    func timeline(for configuration: PresetWidgetConfiguration, in context: Context) async -> Timeline<BulbEntry> {
+    func timeline(for configuration: PresetWidgetConfiguration,
+                  in context: Context) async -> Timeline<BulbEntry> {
         let e = entry(configuration)
         // No preset chosen: nothing to bring forward (an empty set, not nil, which means any).
-        return BulbEntry.timeline(preset: e.preset, keys: e.preset.map { [$0.id.uuidString] } ?? [], snapshot: e.snapshot)
+        return BulbEntry.timeline(preset: e.preset, keys: e.preset.map { [$0.id.uuidString] } ?? [],
+                                  snapshot: e.snapshot)
     }
 
     /// The watch has no widget configuration screen: one suggestion per preset, favourites first.
     func recommendations() -> [AppIntentRecommendation<PresetWidgetConfiguration>] {
         let presets = SharedStore.presets
         return (presets.favourites + presets.filter { !$0.isFavourite }).map {
-            AppIntentRecommendation(intent: PresetWidgetConfiguration(preset: WatchPresetEntity($0)), description: Text($0.name))
+            AppIntentRecommendation(
+                intent: PresetWidgetConfiguration(preset: WatchPresetEntity($0)),
+                description: Text($0.name))
         }
     }
 
     private func entry(_ configuration: PresetWidgetConfiguration) -> BulbEntry {
-        let preset = configuration.preset.flatMap { p in SharedStore.presets.first { $0.id == p.id } }
+        let preset =
+            configuration.preset.flatMap { p in SharedStore.presets.first { $0.id == p.id } }
         return BulbEntry(date: .now, snapshot: SharedStore.snapshot, preset: preset)
     }
 }
 
 struct PresetWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "preset", intent: PresetWidgetConfiguration.self, provider: PresetProvider()) { entry in
+        AppIntentConfiguration(kind: "preset", intent: PresetWidgetConfiguration.self,
+                               provider: PresetProvider()) { entry in
             PresetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
-                .widgetURL(URL(string: entry.preset.map { "setpilot://preset/\($0.id.uuidString)" } ?? "setpilot://open"))
+                .widgetURL(URL(string: entry.preset.map { "setpilot://preset/\($0.id.uuidString)" }
+                               ?? "setpilot://open"))
         }
         .configurationDisplayName("Preset")
         .description("Applies a preset when tapped.")
-        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline,
+                            .accessoryCorner])
     }
 }
 
@@ -312,7 +344,8 @@ struct PresetView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
                     Circle().fill(colour).frame(width: 14, height: 14)
-                    Text(name).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(name).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 .padding(4)
             }
@@ -342,18 +375,23 @@ struct PresetView: View {
 
 struct PowerWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "power", provider: StatusProvider(keys: [PresetUsage.powerOn, PresetUsage.powerOff])) { entry in
+        StaticConfiguration(kind: "power",
+                            provider: StatusProvider(keys: [PresetUsage.powerOn,
+                                                            PresetUsage.powerOff])) { entry in
             // Known only while it's answering (as the status complication shows it).
             let isOn = entry.answering ? entry.snapshot?.isOn : nil
             let on = isOn == true
             ZStack {
                 AccessoryWidgetBackground()
                 // Unknown: neutral, as the status complication shows it.
-                Image(systemName: on ? "lightbulb.fill" : isOn == false ? "lightbulb.slash" : "lightbulb").font(.title3)
+                Image(systemName: on ? "lightbulb.fill"
+                                  : isOn == false ? "lightbulb.slash" : "lightbulb")
+                    .font(.title3)
             }
             .containerBackground(.fill.tertiary, for: .widget)
             .widgetURL(URL(string: "setpilot://power/toggle"))
-            .accessibilityLabel(isOn == nil ? "Switch the bulb on or off" : on ? "Switch the bulb off" : "Switch the bulb on")
+            .accessibilityLabel(isOn == nil ? "Switch the bulb on or off"
+                                : on ? "Switch the bulb off" : "Switch the bulb on")
         }
         .configurationDisplayName("Power")
         .description("Switches the bulb on or off when tapped.")

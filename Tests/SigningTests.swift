@@ -3,9 +3,9 @@ import XCTest
 final class SigningTests: XCTestCase {
     /// The example in docs/UDP-API.md (pywizlight's scheme): a made-up key.
     func testDocumentedExample() throws {
-        let data = try XCTUnwrap(RequestSigning.message("setPilot", params: ["state": true],
-                                                        key: "00112233445566778899aabbccddeeff",
-                                                        now: Date(timeIntervalSince1970: 1790441723)))
+        let data = try XCTUnwrap(RequestSigning.message(
+            "setPilot", params: ["state": true], key: "00112233445566778899aabbccddeeff",
+            now: Date(timeIntervalSince1970: 1790441723)))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["hmac"] as? String, "vARMv4JpVsxYabcBovABd25ISBzYT8+71v0CUtpU1sg=")
         XCTAssertEqual(object["env"] as? String, "pro")
@@ -21,7 +21,8 @@ final class SigningTests: XCTestCase {
     }
 
     func testKeyNormalising() {
-        XCTAssertEqual(RequestSigning.normalised(" 00112233445566778899AABBCCDDEEFF "), "00112233445566778899aabbccddeeff")
+        XCTAssertEqual(RequestSigning.normalised(" 00112233445566778899AABBCCDDEEFF "),
+                       "00112233445566778899aabbccddeeff")
         XCTAssertNil(RequestSigning.normalised("not a key"))
         XCTAssertNil(RequestSigning.normalised("0011"))
     }

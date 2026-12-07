@@ -35,19 +35,24 @@ struct CustomSceneEditor: View {
                         .disabled(locked)
                     HStack {
                         Button {
-                            // At speed 100, so the preview shows the steps as timed. Judged at the
-                            // bulb's speed too, which it plays at until its own arrives. On the Mac, a
-                            // number being typed reaches the step only once its field ends editing.
+                            // At speed 100, so the preview shows the steps as timed. Judged at
+                            // the bulb's speed too, which it plays at until its own arrives.
+                            // On the Mac, a number being typed reaches the step only once
+                            // its field ends editing.
                             #if os(macOS)
                             NSApp.keyWindow?.makeFirstResponder(nil)
                             #endif
                             DispatchQueue.main.async {
                                 if let scene = model.library.customScene(sceneID) {
-                                    confirmFlashing(scene.name, flashes: model.flashes(scene, speed: 100)) { model.playAsked(scene, speed: 100) }
+                                    confirmFlashing(scene.name,
+                                                    flashes: model.flashes(scene, speed: 100)) {
+                                        model.playAsked(scene, speed: 100)
+                                    }
                                 }
                             }
                         } label: {
-                            Label(isPlaying ? "Play Again" : "Play on Bulb", systemImage: "play.fill")
+                            Label(isPlaying ? "Play Again" : "Play on Bulb",
+                                  systemImage: "play.fill")
                         }
                         .disabled(!model.canControl)
                         if isPlaying {
@@ -61,7 +66,8 @@ struct CustomSceneEditor: View {
                         if warnsFlashing, Flashing.flashes(binding.wrappedValue) {
                             Label(Flashing.warning, systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
-                        } else if warnsFlashing, Flashing.flashes(binding.wrappedValue, speed: 200) {
+                        } else if warnsFlashing,
+                                  Flashing.flashes(binding.wrappedValue, speed: 200) {
                             // As timed it doesn't; played faster (a speed over 100) it can.
                             Label(Flashing.fasterWarning, systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.orange)
@@ -75,7 +81,8 @@ struct CustomSceneEditor: View {
                     }
                     Picker("Start At", selection: startStep(binding)) {
                         // Only the steps that are played (the first 12) can be the start.
-                        ForEach(0..<min(binding.wrappedValue.steps.count, CustomScene.maxSteps), id: \.self) { Text("Step \($0 + 1)").tag($0) }
+                        ForEach(0..<min(binding.wrappedValue.steps.count, CustomScene.maxSteps),
+                                id: \.self) { Text("Step \($0 + 1)").tag($0) }
                     }
                 } header: {
                     Text("Playback")
@@ -87,8 +94,10 @@ struct CustomSceneEditor: View {
                 .disabled(locked)
                 // Live, while previewing: the two settings that apply to a playing scene.
                 Section {
-                    LiveSlider(label: "Speed", range: ItemLimits.speed.asDouble, value: model.binding(\.speed))
-                    LiveSlider(label: "Brightness", range: model.minDimming...100, unit: "%", value: model.binding(\.dimming))
+                    LiveSlider(label: "Speed", range: ItemLimits.speed.asDouble,
+                               value: model.binding(\.speed))
+                    LiveSlider(label: "Brightness", range: model.minDimming...100, unit: "%",
+                               value: model.binding(\.dimming))
                 } header: {
                     Text("Preview")
                 } footer: {
@@ -104,7 +113,8 @@ struct CustomSceneEditor: View {
                 } footer: {
                     Text(stepsNote(binding.wrappedValue))
                 }
-                // Not disabled when locked: choosing a step only shows it (adding is, in the strip).
+                // Not disabled when locked: choosing a step only shows it (adding
+                // is, in the strip).
             }
             .formStyle(.grouped)
             .navigationTitle(binding.wrappedValue.name)
@@ -117,7 +127,9 @@ struct CustomSceneEditor: View {
             }
             .toolbar {
                 ToolbarItem {
-                    Button { showsStep.toggle() } label: { Label("Step", systemImage: "sidebar.trailing") }
+                    Button {
+                        showsStep.toggle()
+                    } label: { Label("Step", systemImage: "sidebar.trailing") }
                         .help("Show or hide the chosen step's settings")
                 }
             }
@@ -131,10 +143,11 @@ struct CustomSceneEditor: View {
         if let i = selectedIndex(binding.wrappedValue) {
             let id = binding.wrappedValue.steps[i].id
             Section {
-                StepEditor(step: stepBinding(binding, id),
-                           kelvinRange: Int(model.tempRange.lowerBound)...Int(model.tempRange.upperBound),
-                           levelRange: ItemLimits.percent,
-                           ownTiming: binding.wrappedValue.timing == .steps)
+                StepEditor(
+                    step: stepBinding(binding, id),
+                    kelvinRange: Int(model.tempRange.lowerBound)...Int(model.tempRange.upperBound),
+                    levelRange: ItemLimits.percent,
+                    ownTiming: binding.wrappedValue.timing == .steps)
                     .disabled(locked)
                     .id(id)
             } header: {
@@ -174,12 +187,15 @@ struct CustomSceneEditor: View {
     }
 
     /// One step, looked up by its ID each time (the steps can change under it: iCloud, moves).
-    private func stepBinding(_ scene: Binding<CustomScene>, _ id: UUID) -> Binding<CustomScene.Step> {
+    private func stepBinding(_ scene: Binding<CustomScene>,
+                             _ id: UUID) -> Binding<CustomScene.Step> {
         let fallback = scene.wrappedValue.steps.first { $0.id == id } ?? CustomScene.Step()
         return Binding(
             get: { scene.wrappedValue.steps.first { $0.id == id } ?? fallback },
             set: { new in
-                if let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) { scene.wrappedValue.steps[i] = new }
+                if let i = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) {
+                    scene.wrappedValue.steps[i] = new
+                }
             }
         )
     }
@@ -201,25 +217,32 @@ struct CustomSceneEditor: View {
                                     selected = step.id
                                     showsStep = true
                                 } label: {
-                                    StepChip(step: step, number: i + 1, isStart: i == start, isSelected: i == current,
+                                    StepChip(step: step, number: i + 1, isStart: i == start,
+                                             isSelected: i == current,
                                              ownTiming: scene.wrappedValue.timing == .steps)
                                 }
                                 .buttonStyle(.plain)
                             }
-                            // One past the steps that go (from a file or a newer build): shown, but not played.
+                            // One past the steps that go (from a file or a newer build):
+                            // shown, but not played.
                             .opacity(i >= CustomScene.maxSteps ? 0.4 : 1)
                             .help(i >= CustomScene.maxSteps ? "Not played: a scene plays its first \(CustomScene.maxSteps) steps" : "")
                             .contextMenu { stepActions(scene, id: step.id).disabled(locked) }
                             .id(step.id)
                             .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")\(i >= CustomScene.maxSteps ? ", not played" : "")")
-                            .accessibilityValue(step.spokenSummary(ownTiming: scene.wrappedValue.timing == .steps))
+                            .accessibilityValue(
+                                step.spokenSummary(ownTiming: scene.wrappedValue.timing == .steps))
                             .accessibilityHint("Shows the step's settings")
                             .accessibilityAddTraits(i == current ? .isSelected : [])
                             // For VoiceOver: moving a step without dragging it.
                             .accessibilityActions {
                                 if !locked {
-                                    if i > 0 { Button("Move Left") { moveStep(scene, step.id, by: -1) } }
-                                    if i < steps.count - 1 { Button("Move Right") { moveStep(scene, step.id, by: 1) } }
+                                    if i > 0 {
+                                        Button("Move Left") { moveStep(scene, step.id, by: -1) }
+                                    }
+                                    if i < steps.count - 1 {
+                                        Button("Move Right") { moveStep(scene, step.id, by: 1) }
+                                    }
                                 }
                             }
                         }
@@ -258,13 +281,17 @@ struct CustomSceneEditor: View {
                 .overlay {
                     if dropTarget == id {
                         RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                            .strokeBorder(Color.accentColor,
+                                          style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                     }
                 }
                 .draggable(StepDrag(id: id))
                 .dropDestination(for: StepDrag.self) { items, _ in
                     guard let dragged = items.first,
-                          let to = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else { return false }
+                          let to =
+                              scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) else {
+                        return false
+                    }
                     return moveStep(scene, dragged.id, to: to)
                 } isTargeted: { over in
                     if over { dropTarget = id } else if dropTarget == id { dropTarget = nil }
@@ -276,7 +303,8 @@ struct CustomSceneEditor: View {
     /// the view: iCloud).
     private func selectStep(_ scene: Binding<CustomScene>, from id: UUID, by offset: Int) {
         let steps = scene.wrappedValue.steps
-        guard let i = steps.firstIndex(where: { $0.id == id }), steps.indices.contains(i + offset) else { return }
+        guard let i = steps.firstIndex(where: { $0.id == id }),
+              steps.indices.contains(i + offset) else { return }
         selected = steps[i + offset].id
     }
 
@@ -297,7 +325,8 @@ struct CustomSceneEditor: View {
         var copy = scene.wrappedValue.steps[i]
         copy.id = UUID()
         // Before it's added (and saved).
-        model.library.copyElementExtras(in: scene.wrappedValue.id, list: "steps", from: id, to: copy.id)
+        model.library.copyElementExtras(in: scene.wrappedValue.id, list: "steps", from: id,
+                                        to: copy.id)
         insert(scene, copy, at: i + 1)
     }
 
@@ -339,7 +368,8 @@ struct CustomSceneEditor: View {
     @discardableResult
     private func moveStep(_ scene: Binding<CustomScene>, _ id: UUID, to: Int) -> Bool {
         var s = scene.wrappedValue
-        guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to), to != i else { return false }
+        guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to),
+              to != i else { return false }
         let start = s.steps[sentStart(s)].id
         let chosen = selectedIndex(s).map { s.steps[$0].id }
         s.steps.insert(s.steps.remove(at: i), at: to)
@@ -371,7 +401,8 @@ struct CustomSceneEditor: View {
         return count + " Level dims steps of only warm or cool white; most colours look much the same until it's very low. To dim the whole scene, use Brightness above."
     }
 
-    /// The step it starts on, as sent: one of the steps that go (the first 12), as the bulb is told.
+    /// The step it starts on, as sent: one of the steps that go (the first 12), as
+    /// the bulb is told.
     private func sentStart(_ scene: CustomScene) -> Int {
         min(max(scene.startStep, 0), max(min(scene.steps.count, CustomScene.maxSteps) - 1, 0))
     }
@@ -381,7 +412,8 @@ struct CustomSceneEditor: View {
     private var locked: Bool { !model.library.canEdit(Library.customScenesKey) }
 
     private var isPlaying: Bool {
-        model.mode == .scene && model.sceneId == Scenes.inlineCustom && model.knownCustomScene?.id == sceneID
+        model.mode == .scene && model.sceneId == Scenes.inlineCustom
+            && model.knownCustomScene?.id == sceneID
     }
 
     private var sceneBinding: Binding<CustomScene>? {
@@ -390,8 +422,11 @@ struct CustomSceneEditor: View {
         return Binding(
             get: { lib.customScene(sceneID) ?? scene },
             set: { new in
-                guard lib.canEdit(Library.customScenesKey) else { return } // (the views are disabled too)
-                if let i = lib.customScenes.firstIndex(where: { $0.id == sceneID }) { lib.customScenes[i] = new }
+                // (the views are disabled too)
+                guard lib.canEdit(Library.customScenesKey) else { return }
+                if let i = lib.customScenes.firstIndex(where: { $0.id == sceneID }) {
+                    lib.customScenes[i] = new
+                }
             }
         )
     }
@@ -420,9 +455,12 @@ struct CustomSceneEditor: View {
         Button("Insert Step After") { insertStep(scene, beside: id, after: true) }.disabled(full)
         Divider()
         Button("Make Start Step") {
-            if let j = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) { startStep(scene).wrappedValue = j }
+            if let j = scene.wrappedValue.steps.firstIndex(where: { $0.id == id }) {
+                startStep(scene).wrappedValue = j
+            }
         }
-        .disabled(i == startStep(scene).wrappedValue || i >= CustomScene.maxSteps) // (one after those played: never played)
+        // (one after those played: never played)
+        .disabled(i == startStep(scene).wrappedValue || i >= CustomScene.maxSteps)
         Divider()
         Button("Move Left") { moveStep(scene, id, by: -1) }.disabled(i == 0)
         Button("Move Right") { moveStep(scene, id, by: 1) }.disabled(i >= steps.count - 1)
@@ -453,7 +491,8 @@ struct StepEditor: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             RoundedRectangle(cornerRadius: 5)
-                .fill((step.colour.swatch?.color ?? .black).opacity(Double(max(step.level, 15)) / 100))
+                .fill((step.colour.swatch?.color ?? .black)
+                          .opacity(Double(max(step.level, 15)) / 100))
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
                 .frame(width: 36, height: 22)
                 .accessibilityElement()
@@ -471,8 +510,10 @@ struct StepEditor: View {
             IntSliderRow(label: "Red", value: $step.r, range: ItemLimits.channel, tint: .red)
             IntSliderRow(label: "Green", value: $step.g, range: ItemLimits.channel, tint: .green)
             IntSliderRow(label: "Blue", value: $step.b, range: ItemLimits.channel, tint: .blue)
-            IntSliderRow(label: "Cool white", value: $step.c, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 6500))
-            IntSliderRow(label: "Warm white", value: $step.w, range: ItemLimits.channel, tint: ColourTemperature.color(kelvin: 2700))
+            IntSliderRow(label: "Cool white", value: $step.c, range: ItemLimits.channel,
+                         tint: ColourTemperature.color(kelvin: 6500))
+            IntSliderRow(label: "Warm white", value: $step.w, range: ItemLimits.channel,
+                         tint: ColourTemperature.color(kelvin: 2700))
         }
         if !step.dark {
             IntSliderRow(label: "Level", value: $step.level, range: levelRange, unit: "%")
@@ -485,10 +526,14 @@ struct StepEditor: View {
         // Tucked away unless the step uses it.
         DisclosureGroup(isExpanded: $showsVariation) {
             Picker("Vary Hold", selection: $step.holdJitter) {
-                ForEach(CustomScene.Step.holdJitters, id: \.self) { Text(Self.jitterName($0)).tag($0) }
+                ForEach(CustomScene.Step.holdJitters, id: \.self) {
+                    Text(Self.jitterName($0)).tag($0)
+                }
             }
             Picker("Vary Fade", selection: $step.fadeJitter) {
-                ForEach(CustomScene.Step.fadeJitters, id: \.self) { Text(Self.jitterName($0)).tag($0) }
+                ForEach(CustomScene.Step.fadeJitters, id: \.self) {
+                    Text(Self.jitterName($0)).tag($0)
+                }
             }
             if step.jitters {
                 Picker("How Often", selection: $step.jitterChance) {
@@ -516,7 +561,8 @@ struct StepEditor: View {
 struct StepDrag: Codable, Sendable, Transferable {
     let id: UUID
 
-    static let contentType = UTType(exportedAs: "nz.aaronrumpler.setpilot.step", conformingTo: .data)
+    static let contentType = UTType(exportedAs: "nz.aaronrumpler.setpilot.step",
+                                    conformingTo: .data)
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: contentType)
@@ -535,10 +581,15 @@ struct StepChip: View {
     var body: some View {
         VStack(spacing: 3) {
             RoundedRectangle(cornerRadius: 6)
-                .fill(step.dark ? Color.black : (step.colour.swatch?.color ?? .black).opacity(Double(max(step.level, 15)) / 100))
+                .fill(step.dark ? Color.black
+                          : (step.colour.swatch?.color ?? .black)
+                              .opacity(Double(max(step.level, 15)) / 100))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
                 .overlay {
-                    if step.dark { Image(systemName: "moon.fill").font(.caption2).foregroundStyle(.white.opacity(0.7)) }
+                    if step.dark {
+                        Image(systemName: "moon.fill").font(.caption2)
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
                 }
                 .overlay(alignment: .topLeading) {
                     if isStart {
@@ -553,15 +604,21 @@ struct StepChip: View {
                 }
                 .frame(width: 52, height: 30)
             Text(verbatim: "\(number)").font(.caption.weight(.semibold))
-            Text(verbatim: ownTiming ? "\(Self.seconds(step.hold)) + \(Self.seconds(step.fade))" : " ")
+            Text(verbatim: ownTiming
+                 ? "\(Self.seconds(step.hold)) + \(Self.seconds(step.fade))"
+                 : " ")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .padding(5)
-        .background(isSelected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 1.5))
+        .background(isSelected ? Color.accentColor.opacity(0.18) : .clear,
+                    in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+                     .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
-        .help(ownTiming ? "Hold \(Self.seconds(step.hold)), then fade \(Self.seconds(step.fade))" : "")
+        .help(ownTiming
+              ? "Hold \(Self.seconds(step.hold)), then fade \(Self.seconds(step.fade))"
+              : "")
     }
 
     /// "1.5s", "0.4s", "12s"; under a tenth of a second, "40ms" (not "0s"). Any Int: in seconds
@@ -572,7 +629,8 @@ struct StepChip: View {
         return s >= 10 || s == s.rounded() ? "\(Int(s.rounded()))s" : String(format: "%.1fs", s)
     }
 
-    /// The same in words, for VoiceOver (which reads "1.5s" as letters): "1.5 seconds", "40 milliseconds".
+    /// The same in words, for VoiceOver (which reads "1.5s" as letters):
+    /// "1.5 seconds", "40 milliseconds".
     static func spokenSeconds(_ ms: Int) -> String {
         if ms > 0, ms < 100 { return ms == 1 ? "1 millisecond" : "\(ms) milliseconds" }
         let s = (Double(ms) / 100).rounded() / 10
@@ -616,10 +674,13 @@ struct LiveSlider: View {
     var body: some View {
         #if os(macOS)
         ChannelSlider(label: label, tint: kelvin ? nil : tint, range: range,
-                      marks: kelvin ? [2200, 2700, 4200, 6500] : [], scale: kelvin ? .mired : .linear,
-                      colourTemperatureStrip: kelvin, value: $value, onEditingChanged: onEditingChanged)
+                      marks: kelvin ? [2200, 2700, 4200, 6500] : [],
+                      scale: kelvin ? .mired : .linear,
+                      colourTemperatureStrip: kelvin, value: $value,
+                      onEditingChanged: onEditingChanged)
         #else
-        MobileSlider(label: label, tint: tint, range: range, mired: kelvin, unit: unit, value: $value,
+        MobileSlider(label: label, tint: tint, range: range, mired: kelvin, unit: unit,
+                     value: $value,
                      onEditingChanged: onEditingChanged)
         #endif
     }
@@ -635,8 +696,10 @@ struct IntSliderRow: View {
     var tint: Color? = nil
 
     var body: some View {
-        LiveSlider(label: label, tint: tint, range: Double(range.lowerBound)...Double(range.upperBound), unit: unit,
-                   kelvin: kelvin, value: Binding(get: { Double(value) }, set: { value = Int($0.rounded()) }))
+        LiveSlider(label: label, tint: tint,
+                   range: Double(range.lowerBound)...Double(range.upperBound), unit: unit,
+                   kelvin: kelvin,
+                   value: Binding(get: { Double(value) }, set: { value = Int($0.rounded()) }))
     }
 }
 
@@ -650,7 +713,8 @@ struct MillisecondsRow: View {
     var body: some View {
         HStack {
             Text(label).frame(minWidth: labelWidth, alignment: .leading)
-            MillisecondsField(label: label, value: $value, maximum: .max) // no limit (a step's hold or fade)
+            // no limit (a step's hold or fade)
+            MillisecondsField(label: label, value: $value, maximum: .max)
             Text("ms").foregroundStyle(.secondary)
         }
     }
@@ -689,7 +753,8 @@ extension CustomScene.Step {
         return level < 100 ? "\(colourText), level \(level)%" : colourText
     }
 
-    /// The colour, then the times when the scene uses them: "pale blue, hold 1 second, fade 0.5 seconds".
+    /// The colour, then the times when the scene uses them: "pale blue, hold 1
+    /// second, fade 0.5 seconds".
     func spokenSummary(ownTiming: Bool) -> String {
         guard ownTiming else { return spokenColour }
         return "\(spokenColour), hold \(StepChip.spokenSeconds(hold)), fade \(StepChip.spokenSeconds(fade))"
@@ -712,8 +777,10 @@ extension Library {
         copy.steps = scene.steps.map { var s = $0; s.id = UUID(); return s }
         // Before it's added (and saved): a newer build's fields go with it.
         copyExtras(from: scene.id, to: copy.id,
-                   remapping: Dictionary(zip(scene.steps.map(\.id), copy.steps.map(\.id)), uniquingKeysWith: { a, _ in a }))
-        let i = customScenes.firstIndex { $0.id == scene.id }.map { $0 + 1 } ?? customScenes.endIndex
+                   remapping: Dictionary(zip(scene.steps.map(\.id), copy.steps.map(\.id)),
+                                         uniquingKeysWith: { a, _ in a }))
+        let i = customScenes.firstIndex { $0.id == scene.id }
+            .map { $0 + 1 } ?? customScenes.endIndex
         customScenes.insert(copy, at: i)
         return copy
     }
