@@ -317,7 +317,8 @@ final class SceneTrackingTests: XCTestCase {
         XCTAssertFalse(tracker.awake(at: at(11)))
         XCTAssertFalse(tracker.awake(at: at(12)))
         XCTAssertEqual(tracker.known, edge, "awake each second")
-        XCTAssertTrue(tracker.awake(at: at(16)), "suspended for 4 s: said, for the light's parts too")
+        XCTAssertTrue(tracker.awake(at: at(16)),
+                      "suspended for 4 s: said, for the light's parts too")
         XCTAssertNil(tracker.known)
     }
 

@@ -190,7 +190,8 @@ extension Model {
         scene.map { !$0.played().judged(atSpeed: max(speed ?? 0, flashingSpeed)) } ?? false
     }
 
-    /// The same for a colour: one of the bulb's stored scenes, or a custom scene that can't be judged.
+    /// The same for a colour: one of the bulb's stored scenes, or a custom scene
+    /// that can't be judged.
     func cantJudge(_ colour: LightColour?) -> Bool {
         guard let colour else { return false }
         // At its own speed, if it has one (as `flashes` judges it).
@@ -202,7 +203,9 @@ extension Model {
     /// The speed something with no speed of its own is judged at for flashing: the bulb's (at
     /// least as timed); not read yet (just launched, by a quick action say), or with the light's
     /// parts maybe playing different scenes or speeds (partsDiffer), the fastest.
-    var flashingSpeed: Int { isOn == nil || partsDiffer != .alike ? ItemLimits.speed.upperBound : max(100, Int(speed)) }
+    var flashingSpeed: Int {
+        isOn == nil || partsDiffer != .alike ? ItemLimits.speed.upperBound : max(100, Int(speed))
+    }
 
     /// Plays a custom scene that was asked about: only as it was then (not edited or deleted
     /// meanwhile; the Mac's menu bar panel asks in the main window, others stay usable). `speed`:
@@ -242,7 +245,8 @@ extension Model {
             let scene = library.customSceneOf(preset.colour)
             // Once confirmed, through the shared runner: it waits for the bulb if need be (a quick
             // action that launched the app), and the status says why if it doesn't go.
-            FlashingRequests.shared.ask(preset.name, unknown: cantJudge(preset.colour), key: preset.id.uuidString) { [self] in
+            FlashingRequests.shared.ask(preset.name, unknown: cantJudge(preset.colour),
+                                        key: preset.id.uuidString) { [self] in
                 // What was asked about: not a preset edited or deleted meanwhile.
                 guard unchanged(library.presets.first(where: { $0.id == preset.id }), asked: preset,
                                 scene: scene) else {

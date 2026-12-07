@@ -159,7 +159,8 @@ enum BulbReasons {
     /// device's scene and starting it again doesn't make it known: started with that speed instead.
     /// `someParts`: setPilot's changes go to only some of the light's parts (Advanced Light
     /// Options), so no scene it starts is known: started with that speed, or with every part.
-    static func unknownSceneSpeed(fromWatch: Bool = false, liveOff: Bool = false, someParts: Bool = false) -> String {
+    static func unknownSceneSpeed(fromWatch: Bool = false, liveOff: Bool = false,
+                                  someParts: Bool = false) -> String {
         if someParts {
             return "setPilot can't tell which custom scene each of the light's parts is playing (its changes go to only some of them), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first, or start it with no part ticked (or turn off \(askSetting) in \(settings(fromWatch)))."
         }
@@ -170,12 +171,14 @@ enum BulbReasons {
     }
 
     /// A speed for the scene playing while the light's parts may be playing different scenes
-    /// (PartsAgreement): it goes to every part, so any but the slowest may be faster for one of them.
-    /// `speeds`: the same scene, maybe at different speeds, and one that can't be judged from the
-    /// slowest (stored, unknown or with raw values of its own), asked no faster than the controls
-    /// show: held only for the parts' sake, so not said as made faster.
+    /// (PartsAgreement): it goes to every part, so any but the slowest may be faster for one of
+    /// them. `speeds`: the same scene, maybe at different speeds, and one that can't be judged
+    /// from the slowest (stored, unknown or with raw values of its own), asked no faster than the
+    /// controls show: held only for the parts' sake, so not said as made faster.
     static func partsSpeed(fromWatch: Bool = false, speeds: Bool = false) -> String {
-        let what = speeds ? "what speed each of the light's parts is playing at" : "what each of the light's parts is playing"
+        let what = speeds
+                       ? "what speed each of the light's parts is playing at"
+                       : "what each of the light's parts is playing"
         return "setPilot can't tell \(what) (they may differ, and a speed goes to all of them), so the speed isn't changed from \(here(fromWatch)), except to the slowest (\(ItemLimits.speed.lowerBound)). To play a scene at another speed, start it with that speed \(startedIn(fromWatch)), which asks first if it may flash (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
@@ -185,16 +188,19 @@ enum BulbReasons {
         "setPilot can't tell how fast “\(name)” changes the light (it sends raw values of its own), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 
-    /// A speed that makes the custom scene playing flash, where it can't be asked about (while
-    /// the question is on): it's already playing, so it's started again with that speed, which asks.
+    /// A speed that makes the custom scene playing flash, where it can't be asked about (while the
+    /// question is on): it's already playing, so it's started again with that speed, which asks.
     /// `already`: it's expected to flash as it is (by its modifier), so not "any faster and".
     /// `slower`: no faster than the controls show, but the light's parts may be at slower speeds
     /// (PartsAgreement), so it flashes at that speed on some part: not said as made faster.
-    static func playingFlashes(_ name: String, fromWatch: Bool = false, already: Bool = false, slower: Bool = false) -> String {
+    static func playingFlashes(_ name: String, fromWatch: Bool = false, already: Bool = false,
+                               slower: Bool = false) -> String {
         if slower {
             return "“\(name)” flashes quickly at that speed (the light's parts may be at different speeds, and a speed goes to all of them), so it isn't sent from \(here(fromWatch)). To play it at that speed, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
         }
-        let what = already ? "“\(name)” is expected to flash quickly on a multi-zone light" : "Any faster and “\(name)” flashes quickly"
+        let what = already
+                       ? "“\(name)” is expected to flash quickly on a multi-zone light"
+                       : "Any faster and “\(name)” flashes quickly"
         return "\(what), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
     }
 

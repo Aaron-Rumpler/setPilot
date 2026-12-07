@@ -98,8 +98,11 @@ extension Model {
     /// What will be sent: with Advanced Light Options on, the speed a custom scene goes with
     /// (transmit's `withSceneSpeed`) and the parts ticked (`sentParts`) too.
     var draftPreview: String {
-        draftChange.preview(isOn: isOn, owedSpeed: owedSpeed, sceneSpeed: draftSceneSpeed, devices: sentParts) { id, k in
-            library.scale(id)?.scale.channels(at: k).map { "\"r\":\($0.r),\"g\":\($0.g),\"b\":\($0.b),\"c\":\($0.c),\"w\":\($0.w)" }
+        draftChange.preview(isOn: isOn, owedSpeed: owedSpeed, sceneSpeed: draftSceneSpeed,
+                            devices: sentParts) { id, k in
+            library.scale(id)?.scale.channels(at: k).map {
+                "\"r\":\($0.r),\"g\":\($0.g),\"b\":\($0.b),\"c\":\($0.c),\"w\":\($0.w)"
+            }
         }
     }
 
@@ -112,7 +115,8 @@ extension Model {
     }
 
     var draftNote: String? {
-        draftAllZero ? LightChange.allZeroNote : draftChange.note(isOn: isOn, sceneSpeed: draftSceneSpeed)
+        draftAllZero
+            ? LightChange.allZeroNote : draftChange.note(isOn: isOn, sceneSpeed: draftSceneSpeed)
     }
 
     /// Starts the draft from the bulb's current state.
@@ -191,7 +195,8 @@ extension Model {
         if case .custom(let id, _)? = change.colour, let scene = library.customScene(id) {
             // What was asked about goes: not the draft as it may be by the time it's answered
             // (the Mac's menu bar panel stays open to editing while the main window asks).
-            confirm(scene.name, flashes: flashes(change.colour), unknown: cantJudge(change.colour)) { [weak self] in
+            confirm(scene.name, flashes: flashes(change.colour),
+                    unknown: cantJudge(change.colour)) { [weak self] in
                 guard let self else { return }
                 // Its scene as asked about too (not edited or deleted meanwhile).
                 guard library.customScene(id) == scene else {

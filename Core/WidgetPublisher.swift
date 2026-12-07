@@ -45,9 +45,12 @@ final class WidgetPublisher {
         #endif
         // "Ask before playing it" turned on or off: which presets a widget opens the app for. And
         // Advanced Light Options: what a custom scene's preset sends, and whether it's judged.
-        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                               object: UserDefaults.standard,
+                                               queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, Flashing.asks != self.publishedAsks || AdvancedLight.isOn != self.publishedAdvanced else { return }
+                guard let self, Flashing.asks != self.publishedAsks
+                      || AdvancedLight.isOn != self.publishedAdvanced else { return }
                 self.libraryChanged()
             }
         }
@@ -257,7 +260,8 @@ final class WidgetPublisher {
     func publishLibrary(storedAlways: Bool = false) {
         guard let model else { return }
         SharedStore.save(model.library.presets, SharedStore.presetsKey)
-        SharedStore.save(model.library.summaries, SharedStore.customScenesKey) // for custom scene swatches
+        // for custom scene swatches
+        SharedStore.save(model.library.summaries, SharedStore.customScenesKey)
         // (Read before the requests are made, so they match: pilotParams takes it too.)
         publishedAdvanced = AdvancedLight.isOn
         var params: [String: Data] = [:]
@@ -282,12 +286,17 @@ final class WidgetPublisher {
                          : []
         // At the fastest speed: the widgets' requests carry no speed, so it plays at the bulb's.
         let flashing = publishedAsks || storedAlways
-            ? model.library.presets.filter { model.library.customSceneOf($0.colour)?.played(advanced: publishedAdvanced).flashes(atSpeed: 200) == true }.map(\.id.uuidString) : []
+            ? model.library.presets.filter {
+                model.library.customSceneOf($0.colour)?.played(advanced: publishedAdvanced)
+                    .flashes(atSpeed: 200) == true
+            }.map(\.id.uuidString)
+            : []
         // Of those, the custom scenes that can't be judged (raw values of their own, but for a
         // modifier known to be fast): "may flash", as stored ones.
         let unjudged = model.library.presets.filter { preset in
             flashing.contains(preset.id.uuidString)
-                && model.library.customSceneOf(preset.colour).map { !$0.played(advanced: publishedAdvanced).judged(atSpeed: 200) } == true
+                && model.library.customSceneOf(preset.colour)
+                    .map { !$0.played(advanced: publishedAdvanced).judged(atSpeed: 200) } == true
         }.map(\.id.uuidString)
         SharedStore.defaults.set(stored + flashing, forKey: SharedStore.flashingPresetsKey)
         SharedStore.defaults.set(stored + unjudged, forKey: SharedStore.storedPresetsKey)

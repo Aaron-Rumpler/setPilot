@@ -454,7 +454,10 @@ struct ConsoleComposer: View {
             let light = ["sceneId", "elm", "r", "g", "b", "c", "w", "temp"]
             if let p = params, let speed, !light.contains(where: { p[$0] != nil }) {
                 if let name = Scripting.playingFlashes(at: speed, model) {
-                    confirmFlashing(name, flashes: true, unknown: Scripting.playingCantJudge(at: speed, model)) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing(name, flashes: true,
+                                    unknown: Scripting.playingCantJudge(at: speed, model)) {
+                        send(confirmed: confirmed, flashOK: true, asked: message)
+                    }
                     return
                 }
                 if let name = playingUnjudged {
@@ -504,9 +507,13 @@ struct ConsoleComposer: View {
                     if key == "speed", let s = Flashing.judgedSpeed(value) { speeds.append(s) }
                     return light.contains(key)
                 }
-                if !lit, let speed = speeds.first(where: { Scripting.playingFlashes(at: $0, model) != nil }),
+                if !lit,
+                   let speed = speeds.first(where: { Scripting.playingFlashes(at: $0, model) != nil }),
                    let name = Scripting.playingFlashes(at: speed, model) {
-                    confirmFlashing(name, flashes: true, unknown: Scripting.playingCantJudge(at: speed, model)) { send(confirmed: confirmed, flashOK: true, asked: message) }
+                    confirmFlashing(name, flashes: true,
+                                    unknown: Scripting.playingCantJudge(at: speed, model)) {
+                        send(confirmed: confirmed, flashOK: true, asked: message)
+                    }
                     return
                 }
                 if !lit, !speeds.isEmpty, let name = playingUnjudged {

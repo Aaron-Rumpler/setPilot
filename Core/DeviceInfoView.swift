@@ -132,7 +132,9 @@ struct DevicesOverrideRow: View {
     /// while it's being read (each connection reads it again), only once reading it has failed,
     /// or while parts are ticked, which changes still go to.
     static func shows(_ model: Model) -> Bool {
-        guard let layout = model.layout else { return model.infoErrors["getModelConfig"] != nil || model.devicesOverride != nil }
+        guard let layout = model.layout else {
+            return model.infoErrors["getModelConfig"] != nil || model.devicesOverride != nil
+        }
         return layout.addressing != .single
     }
 
@@ -144,7 +146,8 @@ struct DevicesOverrideRow: View {
                 if let chosen = model.devicesOverride {
                     note(unread(chosen))
                     Button("Send to Every Part") { model.chooseParts(nil) }
-                        .buttonStyle(.borderless) // (in a Form row, only the button: not the note above it)
+                        // (in a Form row, only the button: not the note above it)
+                        .buttonStyle(.borderless)
                 } else {
                     note("setPilot couldn't read how the light is laid out (getModelConfig), so its changes go to all of it. Opening Device Info reads it again.")
                 }

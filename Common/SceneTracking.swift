@@ -103,7 +103,8 @@ struct SceneTracker {
     /// may play different things from now: no scene is known for the light (not this one either)
     /// until one is sent to all of it and answered. A light's parts aren't read one by one, so
     /// one scene for all of it is the only kind that can be known.
-    mutating func pilotSent(ticket: Int, scene: CustomScene? = nil, fade: Int? = nil, end: Date, someParts: Bool = false) {
+    mutating func pilotSent(ticket: Int, scene: CustomScene? = nil, fade: Int? = nil, end: Date,
+                            someParts: Bool = false) {
         expectEcho(fade: fade, from: end)
         if someParts {
             unjudge()
@@ -336,7 +337,8 @@ struct SceneTracker {
     /// as the speed. Held, it's `current`: nothing goes. A faster speed asked for is never turned
     /// into a slower one than `current`: where the fastest calm speed is below it, it's held.
     func allowedSpeed(_ new: Double, current: Double, sceneId: Int, starting: CustomScene? = nil,
-                      withScene: Bool = false, parts: PartsAgreement.Difference = .alike) -> (speed: Double, held: Hold?) {
+                      withScene: Bool = false,
+                      parts: PartsAgreement.Difference = .alike) -> (speed: Double, held: Hold?) {
         let slowest = Double(ItemLimits.speed.lowerBound)
         let differ = withScene ? PartsAgreement.Difference.alike : parts
         if differ == .scenes {
@@ -363,11 +365,13 @@ struct SceneTracker {
         guard scene.canBeJudged else {
             guard !withScene else { return (new, nil) }
             if forParts { return (current, .partsDiffer) }
-            return (current, scene.knownFast(atSpeed: Int(new)) ? .flashes(scene) : .unjudged(scene))
+            return (current,
+                    scene.knownFast(atSpeed: Int(new)) ? .flashes(scene) : .unjudged(scene))
         }
         guard scene.fasterNeedsAsking(from: from, to: new) else { return (new, nil) }
         // As fast as it doesn't flash (on every part, from the slowest), else held where it is.
-        guard let fastest = stride(from: Int(new), through: Int(from), by: -1).first(where: { !scene.flashes(atSpeed: $0) }),
+        guard let fastest = stride(from: Int(new), through: Int(from), by: -1)
+                  .first(where: { !scene.flashes(atSpeed: $0) }),
               new <= current || Double(fastest) >= current else {
             return (current, .flashes(scene))
         }
@@ -381,7 +385,8 @@ struct SceneTracker {
     /// raised from there: with the parts alike, it goes as it always has. Nil: none goes (held
     /// where it is, it would still change the other parts). Else the speed that goes (a known
     /// scene's fastest calm speed, say), with why it isn't the one owed, if it isn't.
-    func owedSpeed(_ owed: Double, sceneId: Int, parts: PartsAgreement.Difference) -> (speed: Double?, held: Hold?) {
+    func owedSpeed(_ owed: Double, sceneId: Int,
+                   parts: PartsAgreement.Difference) -> (speed: Double?, held: Hold?) {
         let (speed, held) = allowedSpeed(owed, current: owed, sceneId: sceneId, parts: parts)
         return (held != nil && speed == owed ? nil : speed, held)
     }
@@ -447,10 +452,12 @@ struct PartsAgreement: Equatable {
         /// From a push or getPilot's answer (a number no light sends counts as none).
         init(_ p: [String: Any]) {
             func num(_ k: String) -> Int? {
-                guard let v = (p[k] as? NSNumber)?.doubleValue, v.isFinite, abs(v) < 100_000 else { return nil }
+                guard let v = (p[k] as? NSNumber)?.doubleValue, v.isFinite,
+                      abs(v) < 100_000 else { return nil }
                 return Int(v)
             }
-            self.init(scene: p["schdPsetId"] != nil ? Scenes.rhythm : num("sceneId") ?? 0, speed: num("speed"))
+            self.init(scene: p["schdPsetId"] != nil ? Scenes.rhythm : num("sceneId") ?? 0,
+                      speed: num("speed"))
         }
     }
 
@@ -509,7 +516,9 @@ struct PartsAgreement: Equatable {
         said[part] = Said(p)
         let now = Self.difference(Array(said.values))
         kept = max(kept, now)
-        if now == .alike, let parts, parts > 1, (0..<parts).allSatisfy({ said[$0] != nil }) { kept = .alike }
+        if now == .alike, let parts, parts > 1, (0..<parts).allSatisfy({ said[$0] != nil }) {
+            kept = .alike
+        }
     }
 
     /// A scene or colour (`light`), or a speed, went (setPilot's own, the console's, a light

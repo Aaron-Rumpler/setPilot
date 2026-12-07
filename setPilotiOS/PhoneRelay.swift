@@ -287,19 +287,30 @@ final class PhoneRelay: NSObject {
             // slower can't make it flash more. Not asking, any goes (as in the app).
             // With the light's parts maybe playing other scenes, only the slowest goes; maybe at
             // other speeds, any is judged as raised from the slowest (Model.speedFloor).
-            if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene, values.speed > model.speedFloor {
+            if fields.contains(.speed), !fields.contains(.colour), model.mode == .scene,
+               values.speed > model.speedFloor {
                 let refusal: String? = if model.partsDiffer == .scenes, Flashing.asks {
                     BulbReasons.partsSpeed(fromWatch: true)
-                } else if Flashing.asks, model.partsSlower(values.speed), Scenes.isStoredSlot(model.sceneId) || model.sceneId == Scenes.inlineCustom && model.knownCustomScene?.canBeJudged != true {
-                    BulbReasons.partsSpeed(fromWatch: true, speeds: true) // no faster than shown: for the parts' sake
+                } else if Flashing.asks, model.partsSlower(values.speed),
+                          Scenes.isStoredSlot(model.sceneId)
+                              || model.sceneId == Scenes.inlineCustom
+                                  && model.knownCustomScene?.canBeJudged != true {
+                    // no faster than shown: for the parts' sake
+                    BulbReasons.partsSpeed(fromWatch: true, speeds: true)
                 } else if Scenes.isStoredSlot(model.sceneId), Flashing.asks {
                     BulbReasons.storedSpeed(Scenes.name(model.sceneId), fromWatch: true)
-                } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil, Flashing.asks {
-                    BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen, someParts: model.someParts)
-                } else if Flashing.asks, let name = Scripting.playingFlashes(at: Int(values.speed), model) {
-                    model.heldForParts(values.speed) ? BulbReasons.playingFlashes(name, fromWatch: true, slower: true)
-                        : Scripting.playingCantJudge(at: Int(values.speed), model) ? BulbReasons.unjudgedSpeed(name, fromWatch: true)
-                        : BulbReasons.playingFlashes(name, fromWatch: true, already: Scripting.playingAlreadyFlashes(model))
+                } else if model.sceneId == Scenes.inlineCustom, model.knownCustomScene == nil,
+                          Flashing.asks {
+                    BulbReasons.unknownSceneSpeed(fromWatch: true, liveOff: model.pushesUnseen,
+                                                  someParts: model.someParts)
+                } else if Flashing.asks,
+                          let name = Scripting.playingFlashes(at: Int(values.speed), model) {
+                    model.heldForParts(values.speed)
+                        ? BulbReasons.playingFlashes(name, fromWatch: true, slower: true)
+                        : Scripting.playingCantJudge(at: Int(values.speed), model)
+                        ? BulbReasons.unjudgedSpeed(name, fromWatch: true)
+                        : BulbReasons.playingFlashes(
+                            name, fromWatch: true, already: Scripting.playingAlreadyFlashes(model))
                 } else {
                     nil
                 }
@@ -327,10 +338,14 @@ final class PhoneRelay: NSObject {
                 }
             } else if Flashing.asks, model.flashes(change.colour) {
                 let name = scene?.name ?? "" // (none: said without one)
-                let unknown = model.cantJudge(change.colour) // (raw values of its own: it may flash; at its speed, as `flashes`)
-                return .scripted(ScriptResult(state: Scripting.state(of: model),
-                                              error: ScriptError(code: .refused, message: BulbReasons.flashes(name, fromWatch: true, unknown: unknown),
-                                                                 question: FlashingQuestion(name: name, unknown: unknown))))
+                // (raw values of its own: it may flash; at its speed, as `flashes`)
+                let unknown = model.cantJudge(change.colour)
+                return .scripted(ScriptResult(
+                    state: Scripting.state(of: model),
+                    error: ScriptError(code: .refused,
+                                       message: BulbReasons.flashes(name, fromWatch: true,
+                                                                    unknown: unknown),
+                                       question: FlashingQuestion(name: name, unknown: unknown))))
             }
             guard model.send(change) else {
                 return .scripted(ScriptResult(

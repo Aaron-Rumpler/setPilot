@@ -140,7 +140,9 @@ struct BulbSettingsView: View {
                     LabeledContent("MAC address", value: model.mac ?? "—")
                     LabeledContent("Module", value: model.module ?? "—")
                     LabeledContent("Firmware", value: model.firmware ?? "—")
-                    if advancedLight, DevicesOverrideRow.shows(model) { DevicesOverrideRow(model: model, showsTitle: true) }
+                    if advancedLight, DevicesOverrideRow.shows(model) {
+                        DevicesOverrideRow(model: model, showsTitle: true)
+                    }
                     if let mac = model.chosenMAC {
                         NavigationLink {
                             SigningKeyView(model: model, mac: mac)

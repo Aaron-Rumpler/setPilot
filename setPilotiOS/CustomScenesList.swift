@@ -25,7 +25,12 @@ struct CustomScenesList: View {
                     CustomSceneRow(scene: scene)
                 }
                     .swipeActions(edge: .leading) {
-                        Button { confirmFlashing(scene.name, flashes: model.flashes(scene), unknown: model.cantJudge(scene)) { model.playAsked(scene) } } label: { Label("Play", systemImage: "play.fill") }
+                        Button {
+                            confirmFlashing(scene.name, flashes: model.flashes(scene),
+                                            unknown: model.cantJudge(scene)) {
+                                model.playAsked(scene)
+                            }
+                        } label: { Label("Play", systemImage: "play.fill") }
                             .tint(.green)
                             .disabled(!model.canControl)
                     }
@@ -38,7 +43,12 @@ struct CustomScenesList: View {
                             .disabled(locked)
                     }
                     .contextMenu {
-                        Button { confirmFlashing(scene.name, flashes: model.flashes(scene), unknown: model.cantJudge(scene)) { model.playAsked(scene) } } label: { Label("Play on Bulb", systemImage: "play.fill") }
+                        Button {
+                            confirmFlashing(scene.name, flashes: model.flashes(scene),
+                                            unknown: model.cantJudge(scene)) {
+                                model.playAsked(scene)
+                            }
+                        } label: { Label("Play on Bulb", systemImage: "play.fill") }
                             .disabled(!model.canControl)
                         Button {
                             lib.duplicate(scene)

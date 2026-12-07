@@ -281,7 +281,9 @@ enum AdvancedLight {
 
     /// The parts setPilot's own changes go to, as setPilot's `devices`: those `chosen` in the
     /// Device panel while the option's `on`; otherwise nil, every part (`devices` left out).
-    static func sentParts(_ chosen: Int?, on: Bool = AdvancedLight.isOn) -> Int? { on ? chosen : nil }
+    static func sentParts(_ chosen: Int?, on: Bool = AdvancedLight.isOn) -> Int? {
+        on ? chosen : nil
+    }
 
     /// One of setPilot's own setPilots (not the console's, which go as typed) going to `parts`
     /// (`sentParts`) as `devices`, unless it has one already. Nil parts: as it is.
@@ -303,7 +305,8 @@ enum AdvancedLight {
     /// While the option's `on`, a custom scene's setPilot (one with an `elm`) carries a speed too
     /// (unless it has one): a multi-zone light left at speed 0 plays any scene in a way of its
     /// own, from a random step, whatever its modifier. `speed` kept to 10–200, so never 0.
-    static func withSceneSpeed(_ params: [String: Any], speed: Int, on: Bool = AdvancedLight.isOn) -> [String: Any] {
+    static func withSceneSpeed(_ params: [String: Any], speed: Int,
+                               on: Bool = AdvancedLight.isOn) -> [String: Any] {
         guard on, params["elm"] != nil, params["speed"] == nil else { return params }
         var p = params
         p["speed"] = ItemLimits.speed.clamp(speed)
@@ -350,7 +353,8 @@ enum AdvancedLight {
         if let dict = value as? [String: Any] {
             return dict.contains { k, v in
                 if k == "devices" {
-                    guard let d = (v as? NSNumber)?.doubleValue, d == d.rounded(), d >= 1, d <= 255 else { return true }
+                    guard let d = (v as? NSNumber)?.doubleValue, d == d.rounded(), d >= 1,
+                          d <= 255 else { return true }
                     return someParts(Int(d), of: parts)
                 }
                 return somePartsIn(v, of: parts)
@@ -376,7 +380,8 @@ struct LightLayout: Equatable, Sendable {
     /// It blends neighbouring colours (`hasGradient`): off, a scene's `gradient` and
     /// `gradientStatic` do nothing. Nil: not reported.
     var blends: Bool?
-    /// Its light type (`lightType`: 1 is a colour light; a multi-zone colour string may report another).
+    /// Its light type (`lightType`: 1 is a colour light; a multi-zone colour
+    /// string may report another).
     var lightType: Int?
 
     /// What the Device panel offers for it.
@@ -475,7 +480,8 @@ enum ElmField: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// What it does, in a few words (as firmware 1.39 plays it; a multi-zone light's untested here).
+    /// What it does, in a few words (as firmware 1.39 plays it; a
+    /// multi-zone light's untested here).
     var about: String {
         switch self {
         case .modifier:
@@ -534,8 +540,10 @@ enum Flashing {
         if scene.knownFast(atSpeed: speed) { return true }
         guard scene.canBeJudged else { return true }
         return flashes(timing: scene.timing, steps: scene.steps.prefix(CustomScene.maxSteps).map {
-            // A jitter out of 0–100 (not one the editors give) can't make a step longer than it's timed.
-            StepTime(look: $0.look, hold: Double($0.hold), fade: Double($0.fade), holdJitter: ItemLimits.percent.clamp($0.holdJitter),
+            // A jitter out of 0–100 (not one the editors give) can't make a step
+            // longer than it's timed.
+            StepTime(look: $0.look, hold: Double($0.hold), fade: Double($0.fade),
+                     holdJitter: ItemLimits.percent.clamp($0.holdJitter),
                      fadeJitter: ItemLimits.percent.clamp($0.fadeJitter))
         }, speed: speed)
     }
@@ -548,9 +556,13 @@ enum Flashing {
     /// multi-zone light may lay them along itself and move them, say), and nothing else is known.
     static func canJudge(elm: [String: Any]) -> Bool {
         // A step too short to read (fewer than its 10 numbers) can't be judged either.
-        guard let steps = elm["steps"] as? [[NSNumber]], steps.allSatisfy({ $0.count >= 10 }) else { return false }
-        guard elm.keys.allSatisfy({ $0 == "steps" || ElmField(rawValue: $0) != nil }) else { return false }
-        // As a number exactly (4.5 isn't the Slow timing), or left out (the editor always sends a modifier).
+        guard let steps = elm["steps"] as? [[NSNumber]],
+              steps.allSatisfy({ $0.count >= 10 }) else { return false }
+        guard elm.keys.allSatisfy({ $0 == "steps" || ElmField(rawValue: $0) != nil }) else {
+            return false
+        }
+        // As a number exactly (4.5 isn't the Slow timing), or left out (the editor
+        // always sends a modifier).
         func allows(_ field: ElmField, _ allowed: (Double) -> Bool) -> Bool {
             guard let value = elm[field.rawValue] else { return true }
             return (value as? NSNumber).map { allowed($0.doubleValue) } ?? false
@@ -560,12 +572,15 @@ enum Flashing {
             let kept: Bool
             switch field {
             case .modifier: kept = allows(field) { timings.contains($0) }
-            case .initStep: kept = allows(field) { $0 >= 0 && $0 < Double(steps.count) && $0 == $0.rounded() }
+            case .initStep:
+                kept = allows(field) { $0 >= 0 && $0 < Double(steps.count) && $0 == $0.rounded() }
             default: kept = allows(field) { $0 == Double(field.bulbDefault ?? 0) }
             }
             if !kept { return false }
         }
-        return steps.allSatisfy { step in step.dropFirst(11).prefix(2).allSatisfy { $0.doubleValue == 0 } }
+        return steps.allSatisfy { step in
+            step.dropFirst(11).prefix(2).allSatisfy { $0.doubleValue == 0 }
+        }
     }
 
     /// Modifiers a multi-zone light (firmware 1.39) is expected to play fast whatever the steps
@@ -593,7 +608,8 @@ enum Flashing {
 
     /// The same for an inline scene's `modifier`, as sent (only a whole number is one of them).
     static func knownFast(elm: [String: Any], speed: Int) -> Bool {
-        guard let m = (elm["modifier"] as? NSNumber)?.doubleValue, m == m.rounded(), abs(m) < 1_000 else { return false }
+        guard let m = (elm["modifier"] as? NSNumber)?.doubleValue, m == m.rounded(),
+              abs(m) < 1_000 else { return false }
         return knownFast(modifier: Int(m), speed: speed)
     }
 
@@ -609,7 +625,8 @@ enum Flashing {
     static func flashes(elm: [String: Any], speed: Int = 100) -> Bool {
         if knownFast(elm: elm, speed: speed) { return true }
         guard canJudge(elm: elm), let steps = elm["steps"] as? [[NSNumber]] else { return true }
-        let timing = (elm["modifier"] as? NSNumber).flatMap { CustomScene.Timing(rawValue: $0.intValue) } ?? .steps
+        let timing = (elm["modifier"] as? NSNumber)
+            .flatMap { CustomScene.Timing(rawValue: $0.intValue) } ?? .steps
         // Mode, the channels, kelvin and level are the look; hold and fade the time, and the
         // jitter byte (bits 2–4 the hold's, 5–7 the fade's) how much shorter each can be.
         let parsed = steps.map { step in
@@ -895,7 +912,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         /// The step as sent: `plainElm`, with any raw values (`raw`) in their places.
         var elm: [Int] {
             var numbers = plainElm
-            for (place, value) in raw ?? [:] where numbers.indices.contains(place) { numbers[place] = value }
+            for (place, value) in raw ?? [:] where numbers.indices.contains(place) {
+                numbers[place] = value
+            }
             return numbers
         }
 
@@ -911,7 +930,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             let temperature = useTemp && !dark
             let channels = temperature || dark ? [0, 0, 0, 0, 0] : [r, g, b, w, c]
             let level = dark ? 100 : ItemLimits.percent.clamp(self.level)
-            let timed: [Int] = [temperature ? temp : 0, level, max(hold, 0), max(fade, 0), jitterByte]
+            let timed: [Int] =
+                [temperature ? temp : 0, level, max(hold, 0), max(fade, 0), jitterByte]
             return [temperature ? 1 : 0] + channels + timed + [0, 0]
         }
 
@@ -929,7 +949,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         /// Every raw value it has is what setPilot sends anyway.
         var rawChangesNothing: Bool {
             let plain = plainElm
-            return (raw ?? [:]).allSatisfy { !plain.indices.contains($0.key) || plain[$0.key] == $0.value }
+            return (raw ?? [:])
+                .allSatisfy { !plain.indices.contains($0.key) || plain[$0.key] == $0.value }
         }
 
         init(useTemp: Bool = false, r: Int = 255, g: Int = 0, b: Int = 0, c: Int = 0, w: Int = 0,
@@ -963,8 +984,11 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
             self.holdJitter = Self.holdJitters.contains(holdJitter) ? holdJitter : 0
             self.fadeJitter = Self.fadeJitters.contains(fadeJitter) ? fadeJitter : 0
             self.jitterChance = Self.jitterChances.contains(jitterChance) ? jitterChance : 100
-            // Raw values as they are (the bulb's limits are said beside them, not imposed), at the 13 places.
-            let raw = try c.decodeIfPresent([Int: Int].self, forKey: .raw)?.filter { (0..<Self.numbers).contains($0.key) }
+            // Raw values as they are (the bulb's limits are said beside them, not imposed),
+            // at the 13 places.
+            let raw = try c.decodeIfPresent([Int: Int].self, forKey: .raw)?.filter {
+                (0..<Self.numbers).contains($0.key)
+            }
             self.raw = raw?.isEmpty == false ? raw : nil
         }
     }
@@ -984,7 +1008,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
         startStep = (0...max(steps.count - 1, 0)).clamp(try c.decode(Int.self, forKey: .startStep))
         timing = try c.decode(Timing.self, forKey: .timing)
         // Raw values as they are, for the fields elm has.
-        let raw = try c.decodeIfPresent([String: Int].self, forKey: .raw)?.filter { ElmField(rawValue: $0.key) != nil }
+        let raw = try c.decodeIfPresent([String: Int].self, forKey: .raw)?.filter {
+            ElmField(rawValue: $0.key) != nil
+        }
         self.raw = raw?.isEmpty == false ? raw : nil
     }
 
@@ -1002,7 +1028,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// with one.
     var elm: [String: Any] {
         let sent = steps.prefix(Self.maxSteps).map(\.elm)
-        var elm: [String: Any] = ["modifier": timing.rawValue, "support": Self.defaultSupport, "steps": sent]
+        var elm: [String: Any] = ["modifier": timing.rawValue, "support": Self.defaultSupport,
+                                  "steps": sent]
         if sentStart > 0 { elm["initStep"] = sentStart }
         for field in ElmField.allCases {
             if let value = self[raw: field] { elm[field.rawValue] = field.json(value) }
@@ -1019,7 +1046,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// The step it starts on as it plays: a raw initStep that's one of the steps sent (another
     /// isn't played at all), else `sentStart`. Of `played`, so not a raw one while Advanced Light
     /// Options is off.
-    var playedStart: Int { self[raw: .initStep].flatMap { (0..<sentSteps).contains($0) ? $0 : nil } ?? sentStart }
+    var playedStart: Int {
+        self[raw: .initStep].flatMap { (0..<sentSteps).contains($0) ? $0 : nil } ?? sentStart
+    }
 
     /// Starts it on step `index`, and a raw initStep it has goes with it, so they agree.
     mutating func setStart(_ index: Int) {
@@ -1032,7 +1061,8 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// the steps sent. One that wasn't one of the steps sent (the first 12) is left (the bulb
     /// rejects it, as it says), not moved onto one that is.
     mutating func keepRawStart(stepsBefore before: [UUID]) {
-        guard let value = self[raw: .initStep], before.prefix(Self.maxSteps).indices.contains(value) else { return }
+        guard let value = self[raw: .initStep],
+              before.prefix(Self.maxSteps).indices.contains(value) else { return }
         let now = steps.firstIndex { $0.id == before[value] } ?? value
         self[raw: .initStep] = min(max(now, 0), max(sentSteps - 1, 0))
     }
@@ -1081,7 +1111,9 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
 
     /// Its modifier is one a multi-zone light plays fast at `speed` (Flashing.knownFast): it
     /// flashes, whatever its steps say.
-    func knownFast(atSpeed speed: Int) -> Bool { Flashing.knownFast(modifier: sentModifier, speed: speed) }
+    func knownFast(atSpeed speed: Int) -> Bool {
+        Flashing.knownFast(modifier: sentModifier, speed: speed)
+    }
 
     /// Whether a speed raised from `current` to `new`, for it playing, is to be asked about (or
     /// held back where it can't be): one that makes it flash when it didn't, or any faster one
@@ -1105,7 +1137,10 @@ struct CustomScene: Codable, Hashable, Identifiable, Sendable {
     /// where it starts doesn't change how fast it goes.
     var canBeJudged: Bool {
         ElmField.allCases.allSatisfy { field in
-            self[raw: field].map { field == .initStep ? (0..<sentSteps).contains($0) : field.same($0, plainValue(field)) } ?? true
+            self[raw: field].map {
+                field == .initStep
+                    ? (0..<sentSteps).contains($0) : field.same($0, plainValue(field))
+            } ?? true
         }
             && steps.prefix(Self.maxSteps).allSatisfy(\.rawChangesNothing)
     }

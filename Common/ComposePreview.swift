@@ -21,8 +21,11 @@ extension LightChange {
         case let .custom(_, own)?:
             parts.append("\"sceneId\":\(Scenes.inlineCustom),\"elm\":{…}")
             // With the scene, whether the bulb's to be off or not.
-            if let sceneSpeed { parts.append("\"speed\":\(ItemLimits.speed.clamp(own ?? sceneSpeed))") }
-        case let .customCCT(id, k)?: parts.append(channels(id, k) ?? "\"r\":…,\"g\":…,\"b\":…,\"c\":…,\"w\":…")
+            if let sceneSpeed {
+                parts.append("\"speed\":\(ItemLimits.speed.clamp(own ?? sceneSpeed))")
+            }
+        case let .customCCT(id, k)?:
+            parts.append(channels(id, k) ?? "\"r\":…,\"g\":…,\"b\":…,\"c\":…,\"w\":…")
         case nil: break
         }
         if let d = dimming { parts.append("\"dimming\":\(d)") }
@@ -34,16 +37,20 @@ extension LightChange {
         }
         if parts.isEmpty { return "Nothing to send" }
         func pilot(_ params: [String]) -> String {
-            "setPilot {" + (params + (devices.map { ["\"devices\":\($0)"] } ?? [])).joined(separator: ",") + "}"
+            "setPilot {" + (params + (devices.map { ["\"devices\":\($0)"] } ?? []))
+                .joined(separator: ",") + "}"
         }
         var text = pilot(parts)
         // As Model.send: no speed while it's (to be) off, as on its own it would switch it on.
         let off = power == false || (power == nil && isOn == false)
         switch colour {
-        case let .scene(_, s?)?, let .custom(_, s?)?: if !off { text += "\nthen " + pilot(["\"speed\":\(s)"]) }
+        case let .scene(_, s?)?, let .custom(_, s?)?:
+            if !off { text += "\nthen " + pilot(["\"speed\":\(s)"]) }
         case nil:
             // At the same moment when only switching on; after the change otherwise.
-            if !off, let s = owedSpeed { text += "\n\(dimming == nil ? "and" : "then") " + pilot(["\"speed\":\(s)"]) }
+            if !off, let s = owedSpeed {
+                text += "\n\(dimming == nil ? "and" : "then") " + pilot(["\"speed\":\(s)"])
+            }
         default: break
         }
         return text

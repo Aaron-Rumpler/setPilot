@@ -47,7 +47,11 @@ struct CustomSceneEditor: View {
                             #endif
                             DispatchQueue.main.async {
                                 if let scene = model.library.customScene(sceneID) {
-                                    confirmFlashing(scene.name, flashes: model.flashes(scene, speed: 100), unknown: model.cantJudge(scene, speed: 100)) { model.playAsked(scene, speed: 100) }
+                                    confirmFlashing(scene.name,
+                                                    flashes: model.flashes(scene, speed: 100),
+                                                    unknown: model.cantJudge(scene, speed: 100)) {
+                                        model.playAsked(scene, speed: 100)
+                                    }
                                 }
                             }
                         } label: {
@@ -66,11 +70,14 @@ struct CustomSceneEditor: View {
                         // As it plays: its raw values only while they're sent.
                         let played = binding.wrappedValue.played(advanced: advanced)
                         if warnsFlashing, !played.judged(atSpeed: 100) {
-                            Label(Flashing.unknownWarning, systemImage: "exclamationmark.triangle.fill")
+                            Label(Flashing.unknownWarning,
+                                  systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
                         } else if warnsFlashing, Flashing.flashes(played) {
                             // By its modifier alone (not its steps): expected, not tested.
-                            Label(!played.canBeJudged && played.knownFast(atSpeed: 100) ? Flashing.expectedWarning : Flashing.warning,
+                            Label(!played.canBeJudged && played.knownFast(atSpeed: 100)
+                                  ? Flashing.expectedWarning
+                                  : Flashing.warning,
                                   systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
                         } else if warnsFlashing, Flashing.flashes(played, speed: 200) {
@@ -87,7 +94,9 @@ struct CustomSceneEditor: View {
                     }
                     Picker("Start At", selection: startStep(binding)) {
                         // Only the steps that are played (the first 12) can be the start.
-                        ForEach(0..<binding.wrappedValue.sentSteps, id: \.self) { Text("Step \($0 + 1)").tag($0) }
+                        ForEach(0..<binding.wrappedValue.sentSteps, id: \.self) {
+                            Text("Step \($0 + 1)").tag($0)
+                        }
                     }
                     if advanced { advancedSettings(binding) }
                 } header: {
@@ -147,11 +156,12 @@ struct CustomSceneEditor: View {
         if let i = selectedIndex(binding.wrappedValue) {
             let id = binding.wrappedValue.steps[i].id
             Section {
-                StepEditor(step: stepBinding(binding, id),
-                           kelvinRange: Int(model.tempRange.lowerBound)...Int(model.tempRange.upperBound),
-                           levelRange: ItemLimits.percent,
-                           ownTiming: ownTiming(binding.wrappedValue),
-                           advanced: advanced)
+                StepEditor(
+                    step: stepBinding(binding, id),
+                    kelvinRange: Int(model.tempRange.lowerBound)...Int(model.tempRange.upperBound),
+                    levelRange: ItemLimits.percent,
+                    ownTiming: ownTiming(binding.wrappedValue),
+                    advanced: advanced)
                     .disabled(locked)
                     .id(id)
             } header: {
@@ -191,9 +201,11 @@ struct CustomSceneEditor: View {
         return DisclosureGroup(isExpanded: $showsAdvanced) {
             ForEach(ElmField.allCases, id: \.self) { field in
                 RawValueRow(label: field.rawValue,
-                            value: Binding(get: { scene.wrappedValue[raw: field] }, set: { scene.wrappedValue[raw: field] = $0 }),
+                            value: Binding(get: { scene.wrappedValue[raw: field] },
+                                           set: { scene.wrappedValue[raw: field] = $0 }),
                             plain: s.plainValue(field), replaces: field.setPilotSends,
-                            rejection: s[raw: field].flatMap { field.rejection($0, steps: s.sentSteps) },
+                            rejection: s[raw: field]
+                                .flatMap { field.rejection($0, steps: s.sentSteps) },
                             about: field.about)
             }
             Text("Tick one to send a number of your own: for modifier, support and initStep in place of setPilot's, and for the others, which setPilot leaves out, as well. gradient and gradientStatic go as true, or false for 0. Each is sent only while \(AdvancedLight.settingName) is on. What each does is as firmware 1.39 plays it; a multi-zone light's is untested here. At speed 0, a multi-zone light plays every scene from a random step, whatever its modifier (one of a single part as a fixed layout; each of several parts a step at a time), so while this option's on setPilot sends the speed with the scene as well as after it.")
@@ -228,7 +240,9 @@ struct CustomSceneEditor: View {
     }
 
     /// Whether the scene uses each step's own hold and fade, as it plays.
-    private func ownTiming(_ scene: CustomScene) -> Bool { scene.played(advanced: advanced).ownTiming }
+    private func ownTiming(_ scene: CustomScene) -> Bool {
+        scene.played(advanced: advanced).ownTiming
+    }
 
     /// The chosen step's place, or the first step's.
     private func selectedIndex(_ scene: CustomScene) -> Int? {
@@ -256,7 +270,8 @@ struct CustomSceneEditor: View {
     private func stepStrip(_ scene: Binding<CustomScene>) -> some View {
         let steps = scene.wrappedValue.steps
         let current = selectedIndex(scene.wrappedValue)
-        let start = scene.wrappedValue.played(advanced: advanced).playedStart // (a raw initStep's, if sent)
+        // (a raw initStep's, if sent)
+        let start = scene.wrappedValue.played(advanced: advanced).playedStart
         return HStack(spacing: 8) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: true) {
@@ -267,7 +282,8 @@ struct CustomSceneEditor: View {
                                     selected = step.id
                                     showsStep = true
                                 } label: {
-                                    StepChip(step: step, number: i + 1, isStart: i == start, isSelected: i == current,
+                                    StepChip(step: step, number: i + 1, isStart: i == start,
+                                             isSelected: i == current,
                                              ownTiming: ownTiming(scene.wrappedValue))
                                 }
                                 .buttonStyle(.plain)
@@ -279,7 +295,8 @@ struct CustomSceneEditor: View {
                             .contextMenu { stepActions(scene, id: step.id).disabled(locked) }
                             .id(step.id)
                             .accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")\(i >= CustomScene.maxSteps ? ", not played" : "")")
-                            .accessibilityValue(step.spokenSummary(ownTiming: ownTiming(scene.wrappedValue)))
+                            .accessibilityValue(
+                                step.spokenSummary(ownTiming: ownTiming(scene.wrappedValue)))
                             .accessibilityHint("Shows the step's settings")
                             .accessibilityAddTraits(i == current ? .isSelected : [])
                             // For VoiceOver: moving a step without dragging it.
@@ -422,7 +439,8 @@ struct CustomSceneEditor: View {
     @discardableResult
     private func moveStep(_ scene: Binding<CustomScene>, _ id: UUID, to: Int) -> Bool {
         var s = scene.wrappedValue
-        guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to), to != i else { return false }
+        guard let i = s.steps.firstIndex(where: { $0.id == id }), s.steps.indices.contains(to),
+              to != i else { return false }
         let before = s.steps.map(\.id)
         let start = s.steps[s.sentStart].id
         let chosen = selectedIndex(s).map { s.steps[$0].id }
@@ -604,7 +622,8 @@ struct StepEditor: View {
                 let plain = step.plainElm
                 ForEach(0..<CustomScene.Step.numbers, id: \.self) { place in
                     RawValueRow(label: "[\(place)] \(Self.numberNames[place])",
-                                value: Binding(get: { step[raw: place] }, set: { step[raw: place] = $0 }),
+                                value: Binding(get: { step[raw: place] },
+                                               set: { step[raw: place] = $0 }),
                                 plain: plain[place], about: Self.numberAbout[place],
                                 spoken: "\(Self.numberNames[place]), number \(place)")
                 }
@@ -622,8 +641,8 @@ struct StepEditor: View {
     @State private var showsAdvanced = false
 
     /// What each of a step's 13 numbers is, as setPilot sends them (CustomScene.Step.plainElm).
-    private static let numberNames = ["Mode", "Red", "Green", "Blue", "Warm", "Cool", "Kelvin", "Level", "Hold",
-                                      "Fade", "Variation", "Unused", "Zone Span"]
+    private static let numberNames = ["Mode", "Red", "Green", "Blue", "Warm", "Cool", "Kelvin",
+                                      "Level", "Hold", "Fade", "Variation", "Unused", "Zone Span"]
     /// What the less obvious ones do (as firmware 1.39 plays them).
     private static let numberAbout: [Int: String] = [
         0: "0 for a colour step, 1 for a temperature step, as setPilot sends them. Other values may be taken either way, by firmware.",
@@ -821,13 +840,15 @@ struct RawValueRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 // (The box fills the row up to the number, so the whole of it can be tapped.)
-                Toggle(isOn: Binding(get: { value != nil }, set: { value = $0 ? (value ?? plain) : Int?.none })) {
+                Toggle(isOn: Binding(get: { value != nil },
+                                     set: { value = $0 ? (value ?? plain) : Int?.none })) {
                     Text(label).fontDesign(.monospaced)
                 }
                 .tickBox()
                 .accessibilityLabel(spoken ?? label)
                 if value != nil {
-                    RawNumberField(label: "Value of \(spoken ?? label)", value: Binding(get: { value ?? plain }, set: { value = $0 }))
+                    RawNumberField(label: "Value of \(spoken ?? label)",
+                                   value: Binding(get: { value ?? plain }, set: { value = $0 }))
                         .frame(maxWidth: 120)
                 }
             }
@@ -847,7 +868,9 @@ struct RawValueRow: View {
     }
 
     private var hint: String {
-        replaces ? "Ticked, this is sent in place of setPilot's \(plain)" : "Ticked, this is sent too (setPilot leaves it out)"
+        replaces
+            ? "Ticked, this is sent in place of setPilot's \(plain)"
+            : "Ticked, this is sent too (setPilot leaves it out)"
     }
 }
 
@@ -917,7 +940,9 @@ struct RawNumberField: View {
                 if n != value { value = n }
                 if String(n) != cleaned { text = String(n) }
             }
-            .onChange(of: focused) { _, now in if !now, Int(text) != value { text = String(value) } }
+            .onChange(of: focused) { _, now in
+                if !now, Int(text) != value { text = String(value) }
+            }
             // Changed elsewhere: show it, unless it's what's typed.
             .onChange(of: value) { _, new in if Int(text) != new { text = String(new) } }
     }

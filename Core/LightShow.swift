@@ -58,7 +58,9 @@ struct LightShow {
         }
         speeds = cues.compactMap { Flashing.judgedSpeed($0.pilot["speed"]) }
         inlineScenes = cues.compactMap { cue in
-            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) { return nil }
+            if let id = (cue.pilot["sceneId"] as? NSNumber)?.intValue, Scenes.isStoredSlot(id) {
+                return nil
+            }
             return cue.pilot["elm"] as? [String: Any]
         }
         var start = 0
@@ -146,7 +148,9 @@ struct LightShow {
     /// The same, with the bulb on `bulbSpeed` before the show: the bulb keeps a speed it's given,
     /// so an inline scene may play at any speed the show sets (seeking back, or played again
     /// without putting the light back), or at the one it started on.
-    func flashes(bulbSpeed: Int) -> Bool { cantBeJudged(bulbSpeed: bulbSpeed) || flashesAsJudged(bulbSpeed: bulbSpeed) }
+    func flashes(bulbSpeed: Int) -> Bool {
+        cantBeJudged(bulbSpeed: bulbSpeed) || flashesAsJudged(bulbSpeed: bulbSpeed)
+    }
 
     /// The fastest speed an inline scene of the show may play at (see `flashes(bulbSpeed:)`).
     private func fastestSpeed(bulbSpeed: Int) -> Int { max(100, bulbSpeed, speeds.max() ?? 100) }
@@ -165,7 +169,9 @@ struct LightShow {
     func flashesAsJudged(bulbSpeed: Int) -> Bool {
         if cuesFlash { return true }
         let fastest = fastestSpeed(bulbSpeed: bulbSpeed)
-        return inlineScenes.contains { Flashing.judged(elm: $0, speed: fastest) && Flashing.flashes(elm: $0, speed: fastest) }
+        return inlineScenes.contains {
+            Flashing.judged(elm: $0, speed: fastest) && Flashing.flashes(elm: $0, speed: fastest)
+        }
     }
 
     private static func warnings(_ cues: [Cue]) -> [String] {
@@ -485,7 +491,8 @@ final class LightShowPlayer {
     var showFlashesUnknown: Bool {
         guard let show else { return false }
         let before = playingBefore
-        return (show.cantBeJudged(bulbSpeed: model.flashingSpeed) || before.unknown) && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
+        return (show.cantBeJudged(bulbSpeed: model.flashingSpeed) || before.unknown)
+               && !show.flashesAsJudged(bulbSpeed: model.flashingSpeed) && !before.flashes
     }
 
     /// A speed the show cues may change the scene the bulb was playing (see LightShow.speeds):
@@ -967,8 +974,10 @@ extension Model {
         // the brightness and power go back. Judged at the faster of its own speed and the bulb's
         // now: the speed is sent after the scene, which plays at the bulb's speed until then.
         if v.mode == .scene, v.sceneId == Scenes.inlineCustom, Flashing.asks,
-           let scene = saved.customScene.flatMap(library.customScene), flashes(scene, speed: max(Int(v.speed), flashingSpeed)) {
-            let unjudged = cantJudge(scene, speed: max(Int(v.speed), flashingSpeed)) // (raw values: it only may)
+           let scene = saved.customScene.flatMap(library.customScene),
+           flashes(scene, speed: max(Int(v.speed), flashingSpeed)) {
+            // (raw values: it only may)
+            let unjudged = cantJudge(scene, speed: max(Int(v.speed), flashingSpeed))
             apply(v, fields: [.dimming])
             return "“\(scene.name)” \(unjudged ? "may flash" : "flashes") quickly, so it wasn't started again: only the brightness and power were put back"
         }

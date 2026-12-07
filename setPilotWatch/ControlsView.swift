@@ -304,7 +304,8 @@ struct WatchComposeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // The scale's channels are worked out on the iPhone.
                     let sceneSpeed = s.flatMap { $0.advancedLight == true ? Int($0.speed) : nil }
-                    Text(ch.preview(isOn: s?.isOn, owedSpeed: s?.owedSpeed, sceneSpeed: sceneSpeed, devices: s?.sentParts) { _, _ in nil })
+                    Text(ch.preview(isOn: s?.isOn, owedSpeed: s?.owedSpeed, sceneSpeed: sceneSpeed,
+                                    devices: s?.sentParts) { _, _ in nil })
                         .font(.system(.caption2, design: .monospaced))
                     if let note = ch.note(isOn: s?.isOn, sceneSpeed: sceneSpeed) { Text(note) }
                 }
