@@ -351,12 +351,12 @@ so any file added to a folder is picked up without editing the project:
 | `setPilotWatch/` | the Watch app |
 | `Core/` | Mac and iPhone: the bulb protocol, model, presets and custom scenes, shared views |
 | `Common/` | all the apps and widget extensions and the tests: light types, colour maths, the watch messages, the build info, the icon |
-| `WidgetShared/` | the iPhone app and the iPhone and Mac widget extensions: sending to the bulb from a widget, the widget intents |
+| `WidgetShared/` | the iPhone app, the iPhone and Mac widget extensions and the tests: sending to the bulb from a widget, the widget intents |
 | `setPilotWidgets/` | the iPhone and Mac widgets and Control Center controls (targets "setPilot Widgets" and "setPilot Mac Widgets") |
 | `setPilotWatchWidgets/` | the watch complications and Control Center controls |
-| `Scripting/` | Mac and iPhone apps and the command-line tool: what scripting can ask for, and setpilot:// parsing |
+| `Scripting/` | the Mac, iPhone and watch apps, the command-line tool and the tests: what scripting can ask for, and setpilot:// parsing |
 | `setpilotCLI/` | the command-line tool (target "setpilot CLI", built into the Mac app's `Contents/Helpers`) |
-| `Tests/` | unit tests (target "setPilotTests", with Common, Scripting and the widgets' views), run in CI with `xctest`; `Tests/Snapshots/` holds the widget pictures they compare with |
+| `Tests/` | unit tests (target "setPilotTests", with Common, Scripting, WidgetShared and the widgets' views), run in CI with `xctest`; `Tests/Snapshots/` holds the widget pictures they compare with |
 | `UITests/` | UI tests of the Mac app (target "setPilotUITests", in the "setPilot" scheme) |
 
 Each app records the commit it was built from (from `git describe`, with `-dirty` for uncommitted
