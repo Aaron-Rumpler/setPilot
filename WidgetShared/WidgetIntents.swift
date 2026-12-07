@@ -2,8 +2,8 @@ import AppIntents
 import Foundation
 import WidgetKit
 
-// Shared by the iPhone and Mac apps and their widget extensions (widgets and Control Center
-// controls).
+// Built into the iPhone app, the iPhone and Mac widget extensions (widgets and Control Center
+// controls) and the tests; the Mac app doesn't have it.
 //
 // On iPhone the intents are LiveActivityIntents so the system runs them in the app's process, in
 // the background, where the app's connection to the bulb lives (`WidgetPerformer.handler`, set at

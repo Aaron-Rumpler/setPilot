@@ -385,7 +385,7 @@ so any file added to a folder is picked up without editing the project:
 | `setPilotiOS/` | the iPhone app (scheme "setPilot iOS", which also builds and embeds the watch app) |
 | `setPilotWatch/` | the Watch app |
 | `Core/` | Mac and iPhone: the bulb protocol, model, presets and custom scenes, shared views |
-| `Common/` | all the apps and widget extensions, the command-line tool and the tests: light types, colour maths, the watch messages, the build info, the icon |
+| `Common/` | all the apps and widget extensions and the tests: light types, colour maths, the watch messages, the build info, the icon |
 | `WidgetShared/` | the iPhone app and the iPhone and Mac widget extensions: sending to the bulb from a widget, the widget intents |
 | `setPilotWidgets/` | the iPhone and Mac widgets and Control Center controls (targets "setPilot Widgets" and "setPilot Mac Widgets") |
 | `setPilotWatchWidgets/` | the watch complications and Control Center controls |
