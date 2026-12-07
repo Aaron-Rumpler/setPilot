@@ -9,17 +9,17 @@ import AppKit
 #endif
 
 /// iCloud sync of the library (presets, custom scenes, CCT scales), bulb names, signing keys and
-/// the list of bulbs, item by item,
-/// through CloudKit (the private database, in a zone of its own, or a household's shared with
-/// it), between the account's Macs, iPhones and iPads.
-/// The watch gets them from the iPhone as before. Only in builds with `WIZ_ICLOUD`; otherwise
-/// `start` does nothing.
+/// the list of bulbs, item by item, through CloudKit (the private database, in a zone of its own,
+/// or a household's shared with it), between the account's Macs, iPhones and iPads. The watch gets
+/// them from the iPhone as before. Only in builds with `WIZ_ICLOUD`; otherwise `start` does
+/// nothing.
 ///
 /// Each preset, scene, scale or name is a record of its own, so edits to different items on two
 /// devices both survive, and a deletion deletes just that item. When the same item changes on both,
 /// the later change wins: its content and its place in the list separately, so moving or deleting
-/// one item (which shifts the ones after it) doesn't override an edit to them made elsewhere. The first sync (or the first after signing in to iCloud) uploads what's
-/// here without overwriting what's already in iCloud: items in both keep iCloud's version.
+/// one item (which shifts the ones after it) doesn't override an edit to them made elsewhere. The
+/// first sync (or the first after signing in to iCloud) uploads what's here without overwriting
+/// what's already in iCloud: items in both keep iCloud's version.
 ///
 /// It notices local changes by comparing each item with what was last synced (a hash), so the
 /// library itself needs only to say that something changed.

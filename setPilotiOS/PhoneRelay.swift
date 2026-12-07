@@ -538,7 +538,6 @@ extension PhoneRelay: WCSessionDelegate {
         }
         // A change asked for longer ago than anything waits for the bulb (it waited its turn
         // here behind others, or the message was slow): not sent, as it would land late.
-        // (A script's is the runner's to refuse, with its own reasons.)
         // (The runner's commands are its to refuse, with its reasons; the others, with the same.)
         let changes: Bool = {
             if Self.scripted(message.command) != nil { return false }
