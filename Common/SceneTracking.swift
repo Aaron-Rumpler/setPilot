@@ -315,19 +315,19 @@ struct SceneTracker {
         case partsDiffer
     }
 
-    /// A speed for the scene playing (`sceneId`, at `current`) that wouldn't make it flash when
-    /// it doesn't as it is, and why it was held back if it was. An inline scene that isn't known
-    /// can't be judged: no faster than it is. Nor one stored on the bulb, as scripting and the
-    /// watch refuse a faster speed for one, nor a custom scene whose timing can't be judged from
-    /// its steps (CustomScene.canBeJudged) once it's playing, whatever its modifier. `starting`: the custom scene this
-    /// speed goes with, being sent with it. `withScene`: the speed goes with the scene being sent.
-    /// `parts`: how the light's parts may differ (PartsAgreement.difference), the controls showing
-    /// one: playing different scenes, any speed but the slowest is held (a speed goes to every
-    /// part, and may be faster for one playing what isn't known); the same scene at different
-    /// speeds, any speed is judged as one raised from the slowest (held, though no faster than
-    /// the controls show, only for the parts' sake: `.partsDiffer`, unless a known scene is held
-    /// to its fastest calm speed). Not with a scene being sent, which goes to the same parts as
-    /// the speed. Held, it's `current`: nothing goes. A faster speed asked for is never turned
+    /// A speed for the scene playing (`sceneId`, at `current`) that wouldn't make it flash when it
+    /// doesn't as it is, and why it was held back if it was. An inline scene that isn't known can't
+    /// be judged: no faster than it is. Nor one stored on the bulb, as scripting and the watch
+    /// refuse a faster speed for one, nor a custom scene whose timing can't be judged from its
+    /// steps (CustomScene.canBeJudged) once it's playing, whatever its modifier. `starting`: the
+    /// custom scene this speed goes with, being sent with it. `withScene`: the speed goes with the
+    /// scene being sent. `parts`: how the light's parts may differ (PartsAgreement.difference), the
+    /// controls showing one: playing different scenes, any speed but the slowest is held (a speed
+    /// goes to every part, and may be faster for one playing what isn't known); the same scene at
+    /// different speeds, any speed is judged as one raised from the slowest (held, though no faster
+    /// than the controls show, only for the parts' sake: `.partsDiffer`, unless a known scene is
+    /// held to its fastest calm speed). Not with a scene being sent, which goes to the same parts
+    /// as the speed. Held, it's `current`: nothing goes. A faster speed asked for is never turned
     /// into a slower one than `current`: where the fastest calm speed is below it, it's held.
     func allowedSpeed(_ new: Double, current: Double, sceneId: Int, starting: CustomScene? = nil,
                       withScene: Bool = false, parts: PartsAgreement.Difference = .alike) -> (speed: Double, held: Hold?) {
