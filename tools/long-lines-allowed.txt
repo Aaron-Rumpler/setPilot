@@ -1,0 +1,203 @@
+# Lines tools/check-line-length.py lets go over 100 characters: string literals shown to
+# people that can't be split cleanly, and the like. One per line, as path:line, the line
+# without its indentation.
+Common/BulbTiming.swift:return "\(scene) \(what), so it's only started \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
+Common/BulbTiming.swift:"“\(name)” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from \(here(fromWatch)) (or turn off \(askSetting) in \(settings(fromWatch)))."
+Common/BulbTiming.swift:return "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
+Common/BulbTiming.swift:return "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from \(here(fromWatch)). Start the scene again to play it faster (or turn off \(askSetting) in \(settings(fromWatch)))."
+Common/BulbTiming.swift:"Any faster and “\(name)” flashes quickly, so it isn't made faster from \(here(fromWatch)). To play it faster, start it again with that speed \(startedIn(fromWatch)), which asks first (or turn off \(askSetting) in \(settings(fromWatch)))."
+Common/ComposePreview.swift:return "The bulb may ignore the fade when switching off and use its own fade-out. To fade out slowly, fade the brightness down instead."
+Common/ComposePreview.swift:return "The speed goes in a setPilot of its own just after: the firmware ignores it alongside anything else."
+Common/LibraryFile.swift:return .problem("That's from a newer version of setPilot. Update setPilot here to \(verb) it.")
+Common/LibraryFile.swift:? "That couldn't be read: it may be from a newer version of setPilot. Update setPilot here to \(verb) it."
+Common/Light.swift:return "Each channel is \(ItemLimits.channel.lowerBound)–\(ItemLimits.channel.upperBound)."
+Common/Light.swift:static let warning = "This flashes quickly (more than 3 times a second). Take care if you, or anyone who'll see it, is sensitive to flashing light."
+Common/Light.swift:static let unknownWarning = "setPilot can't tell how fast this changes the light: it may flash quickly. Take care if you, or anyone who'll see it, is sensitive to flashing light."
+Common/Light.swift:static let fasterWarning = "Played at a speed over 100, this can flash quickly (more than 3 times a second). Take care if you, or anyone who'll see it, is sensitive to flashing light."
+Common/Light.swift:? "setPilot can't tell how fast it changes the light (a scene stored on the bulb, say). Take care if you, or anyone who'll see it, is sensitive to flashing light."
+Common/Light.swift:: "It changes the light more than 3 times a second. Take care if you, or anyone who'll see it, is sensitive to flashing light."
+Common/WiZHomeExport.swift:? "the link has expired or isn't valid (make a new export in the WiZ app)"
+Core/BulbAPI.swift:Method(name: "getPilot", kind: .read, summary: "The current light: state, colour or temperature or scene, dimming, speed, effect."),
+Core/BulbAPI.swift:Method(name: "getModelConfig", kind: .read, summary: "Hardware and colour configuration: CCT range, renderFactor, channel currents, PWM resolution."),
+Core/BulbAPI.swift:Method(name: "getUserConfig", kind: .read, summary: "User settings: fadeIn and fadeOut, default dimming, power-on behaviour, dim-to-warm points."),
+Core/BulbAPI.swift:summary: "Registers a controller for syncPilot pushes to its port 38900 (register: true), or just asks for the MAC (register: false). setPilot registers every 20 s.",
+Core/BulbAPI.swift:summary: "Identify blink: a brightness change (delta) for duration ms, then back. Keys medium confidence: delta, duration, cct, state.",
+Core/BulbAPI.swift:Method(name: "syncAmbience", kind: .action, summary: "Ambience or music sync frame: orig, type, music, syncAreaId, transition. Needs a stream to do anything."),
+Core/BulbAPI.swift:summary: "Test harness: self_test, test_config, timeout, url, major_ver, minor_ver, build_ver.",
+Core/BulbAPI.swift:summary: "Sets the light: r g b c w (0–255), temp (1000–12000, clamped to the CCT range), sceneId, speed (only takes when sent alone), dimming, dimDelta, state, trans (fade ms), ratio (dual-head fittings, per pywizlight; untested here), and elm with a sceneId ≥ 266. Without state it switches the bulb on.",
+Core/BulbAPI.swift:Method(name: "setState", kind: .write, summary: "Switches on or off, and nothing else (no fade: setPilot with state takes trans).",
+Core/BulbAPI.swift:summary: "Effects and sync modes: pulse (pulse, duration, pulseCount, stepOff, preview), autobrightness (no sensor on this bulb), ambienceSync, musicSync, sportsSync. Shared keys: devices, type, state."),
+Core/BulbAPI.swift:summary: "Stores a scene in a permanent slot: id 1–20 (slot), elmId (the sceneId it plays as, ≥ 256), elm {modifier, support 17, steps of 13 numbers}, or delete: true. Firmware 1.39 is reported to need confTs (a number) as well to store one, and to do nothing if elmId and confTs are both what the slot has already: change confTs to store it again (untested here).",
+Core/BulbAPI.swift:template: #"{"id": 20, "elmId": 266, "elm": {"modifier": 1, "support": 17, "steps": [[0, 255, 60, 0, 0, 0, 0, 100, 2000, 2000, 0, 0, 0], [0, 0, 40, 255, 0, 0, 0, 100, 2000, 2000, 0, 0, 0]]}}"#,
+Core/BulbAPI.swift:caution: "Writes one of the bulb's stored scene slots, which may hold one of the WiZ app's custom scenes."),
+Core/BulbAPI.swift:caution: "Changes the bulb's home, environment or region, which the WiZ app and cloud rely on."),
+Core/BulbAPI.swift:summary: "The bulb's own settings (see getUserConfig); only the keys sent change. userConfigTs is required: 0 always applies; any other value applies unless it equals the stored one, and is stored. fadeIn, fadeOut (ms), dftDim (power-on %), startupMode (\"default\", \"wizclick\" or \"lastStatus\"), po and poRhy (after a power cut, restore the state and the Rhythm), minDimming, dim2WarmPoints (exactly five [kelvin, dimming] pairs), autoUpd.",
+Core/BulbAPI.swift:caution: "Changes the bulb's own settings for every app that uses it. Power-on settings only show at the next power-on."),
+Core/CCTScaleViews.swift:Text("Between points, each channel changes in a straight line with kelvin, as in the bulb's own table, so a scale made from the bulb's default gives exactly what its temperature setting gives. Extending continues the line between the two lowest points until red is full, as WiZ's table would (on the ESP25_SHRGB_01's default, at about 1540 K). Changes apply the next time the kelvin is set.")
+Core/CloudLibrary.swift:progress.notice = "Couldn't open the household's sharing settings: check you're online, then try again."
+Core/CloudLibrary.swift:progress.notice = "This Mac couldn't open the household's sharing settings. Manage it from setPilot on your iPhone or iPad."
+Core/CloudLibrary.swift:progress.notice = "First answer what to do with this device's library now that iCloud is another Apple ID, then open the invitation again."
+Core/CloudLibrary.swift:progress.notice = "Some of this device's items haven't reached iCloud yet, so it can't join replacing them: they'd be lost. Join adding yours, or first answer the question about them."
+Core/CloudLibrary.swift:progress.notice = "You're already in this household on another of your devices. This device joins it once it's caught up: check you're online, then use Sync Now."
+Core/CloudLibrary.swift:progress.notice = "Couldn't check whether you share your own library: check you're online, then try again."
+Core/CloudLibrary.swift:? "Your account's household was changed on another of your devices meanwhile: try again."
+Core/CloudLibrary.swift:private static let notJoinedYet = "Couldn't join the household yet: check you're online, then use Sync Now (it's asked again then)."
+Core/CloudLibrary.swift:private static let notCheckedYet = "Couldn't check the household's invitation yet: check you're online, then use Sync Now (it's asked again then)."
+Core/CloudLibrary.swift:private static let sharingOwn = "Your library is shared, or people are invited to it. To join another household, first stop sharing yours (Settings › Manage Household)."
+Core/CloudLibrary.swift:progress.notice = "Your account's household was changed on another of your devices meanwhile, and it's leaving the one you were joining here. Open its invitation again if you want to be in it."
+Core/CloudLibrary.swift:progress.notice = "Your account's household was changed on another of your devices meanwhile, so the one you were joining here wasn't joined. Open its invitation again if you still want to."
+Core/CloudLibrary.swift:progress.notice = "Your account's library was changed on another of your devices, with a newer version of setPilot. Update setPilot on this device to follow it."
+Core/CloudLibrary.swift:progress.notice = "This was already answered on another of your devices: \(HouseholdPlan.answered(state))."
+Core/CloudLibrary.swift:progress.notice = "Joining the other household isn't through yet: check you're online, use Sync Now, then try again."
+Core/CloudLibrary.swift:? "The household's iCloud storage is full: its owner needs to free up some space"
+Core/CloudLibrary.swift:: "\(n) items were changed in a newer version of setPilot: update setPilot here to sync them"
+Core/CloudLibrary.swift:Text("This device has presets, custom scenes, CCT scales, bulbs and signing keys from the account it used before. Add them to this account, keep them here without adding them (anything you change is added), or replace them with this account's?")
+Core/CloudLibrary.swift:Text("Keep a copy of its presets, custom scenes, CCT scales, bulbs and signing keys as your own library, or start with an empty one? Your other devices do the same.")
+Core/CloudLibrary.swift:CloudLibrary.shared.progress.notice = "Couldn't open the household's sharing settings: check you're online, then try again."
+Core/CloudLibrary.swift:Text("Your library is shared, or people are invited to it, so you can't join another household: first stop sharing yours (Settings › Manage Household).")
+Core/CloudLibrary.swift:Text("Presets, custom scenes, CCT scales, bulbs and signing keys are then shared with everyone in it, on all your devices."
+Core/CloudLibrary.swift:Text("On another of your devices, your account joined another household, and has since been taken out of that one: its owner stopped sharing it or removed you, or you removed yourself. Keep a copy of that household's presets, custom scenes, CCT scales, bulbs and signing keys as your own library (your devices that were in it bring it, and this one keeps what it hadn't synced), or start with an empty one? Your other devices do the same.")
+Core/CloudLibrary.swift:Text((progress.leftSelf ? "" : "Its owner stopped sharing it or removed you, or you removed yourself on another of your devices. ")
+Core/CloudLibrary.swift:+ "Keep a copy of its presets, custom scenes, CCT scales, bulbs and signing keys as your own library, or start with an empty one? Your other devices do the same.")
+Core/CloudLibrary.swift:Text("Keep this device's presets, custom scenes, CCT scales, bulbs and signing keys, or remove them from it? When you sign in again, what you've changed meanwhile is added to your library or your household's.")
+Core/CloudLibrary.swift:private static let viewOnlyNote = " You'll only be able to view it: its owner needs to give you edit access to change anything."
+Core/CloudLibrary.swift:return "Your account's library is now this household's, and these items on this device aren't in it: it was joined on another of your devices replacing what was there, say, or this device hadn't synced with it before. Add them to the household, or leave them out?"
+Core/CloudLibrary.swift:return "Your account's library was replaced on another of your devices since this one last synced (a household left starting fresh, say), and these items on this device hadn't reached it. Keep them in your library, or remove them?"
+Core/CloudLibrary.swift:return "It was accepted, and joining it wasn't finished. Your library is shared, or people are invited to it, so you can't join another household: decline it, or first stop sharing yours (Settings › Manage Household)."
+Core/CloudLibrary.swift:return "It was accepted, and joining it wasn't finished. Join it now, replacing your presets, custom scenes, CCT scales, bulbs and signing keys on all your devices with the household's (yours aren't kept), or decline it?" + Self.viewOnlyNote
+Core/CloudLibrary.swift:return "It was accepted, and joining it wasn't finished. Join it now, adding your presets, custom scenes, CCT scales, bulbs and signing keys to it, or replacing them on all your devices with the household's (yours aren't kept), or decline it?"
+Core/CloudSync.swift:? "Presets, custom scenes, CCT scales, your bulbs with their names and signing keys, and settings sync between your Macs, iPhones and iPads through iCloud, item by item: changes to different presets on two devices both survive. In a household, its library is shared with everyone in it (settings stay yours). The chosen bulb and the light show delay stay on each device."
+Core/CloudSync.swift:: "iCloud needs a paid Apple developer account. To build with it, set WIZ_ICLOUD\u{00A0}=\u{00A0}YES in Account.xcconfig.") // no-break spaces keep the setting in one piece
+Core/Commands.swift:return ScriptError(code: .refused, message: "“\(name)” isn't playing as it was when asked about (another scene may have started), so its speed wasn't changed; try again.")
+Core/Commands.swift:throw ScriptError(code: .notFound, message: "No bulb called “\(query)” (or with that MAC or address) in your bulbs.")
+Core/ComposeView.swift:if d.includeColour { say("The draft's CCT scale can't be used with this bulb here, so the colour was left out") }
+Core/ComposeView.swift:say("“\(scene.name)” was changed or deleted while being asked about; send it again")
+Core/ComposeView.swift:.help("Prepare a change (colour, brightness, power) without sending it, then send it in one go with its own fade time")
+Core/ConsoleViews.swift:.help("Edit the whole message and send it exactly as typed, without wrapping it in method and params")
+Core/ConsoleViews.swift:Text(verbatim: "No params: the request is \(JSONText.compact(["method": trimmedMethod])) and nothing else.")
+Core/ConsoleViews.swift:.help("Send a params object (switch off to leave the key out of the request altogether)")
+Core/ConsoleViews.swift:.help(#"A setPilot without "state" switches the bulb on. While the bulb is off, this adds "state": false, as the app's own controls do, so the change waits for the bulb to be switched on"#)
+Core/ConsoleViews.swift:.help("Send again until the bulb answers (up to 5 times over about 4 s, as for the app's own one-off commands); needs a method to recognise the reply")
+Core/ConsoleViews.swift:Text("Not a method the bulb takes over UDP, as far as setPilot knows: it's sent as typed.").foregroundStyle(.secondary)
+Core/CustomSceneViews.swift:Text("The bulb steps through these in order and repeats. Changes take effect the next time it's played. The bulb can't store or read back setPilot's scenes, so they're kept on this device.")
+Core/CustomSceneViews.swift:Text("Sent straight away, as with the main controls. Speed only applies while a scene is playing.")
+Core/CustomSceneViews.swift:.help(i >= CustomScene.maxSteps ? "Not played: a scene plays its first \(CustomScene.maxSteps) steps" : "")
+Core/CustomSceneViews.swift:.accessibilityLabel("Step \(i + 1)\(i == start ? ", the start" : "")\(i >= CustomScene.maxSteps ? ", not played" : "")")
+Core/CustomSceneViews.swift:? "Only the first \(CustomScene.maxSteps) steps are played; the dimmed ones after them aren't sent."
+Core/CustomSceneViews.swift:return count + " Level dims steps of only warm or cool white; most colours look much the same until it's very low. To dim the whole scene, use Brightness above."
+Core/CustomSceneViews.swift:return "\(spokenColour), hold \(StepChip.spokenSeconds(hold)), fade \(StepChip.spokenSeconds(fade))"
+Core/Diagnostics.swift:out.append("setPilot \(info["CFBundleShortVersionString"] as? String ?? "?") (\(BuildInfo.commit ?? "no commit stamp"))")
+Core/Diagnostics.swift:out.append("iCloud sync: \(CloudSync.isEnabled ? CloudLibrary.shared.progress.status : "off in this build")")
+Core/Diagnostics.swift:defaultFilename: "setPilot Diagnostics \(Date.now.formatted(.iso8601.year().month().day()))") { outcome in
+Core/Diagnostics.swift:Text("A text file for a bug report: the app and system versions, recent messages to and from the bulb, setPilot's log, and any crash reports. Signing keys are left out.")
+Core/FlashingGuard.swift:? "setPilot can't read this message, so it can't tell whether it makes the light flash. Take care if you, or anyone who'll see it, is sensitive to flashing light."
+Core/FlashingGuard.swift:say("“\(preset.name)” was changed or deleted while being asked about; start it again")
+Core/Handoff.swift:return "\(p.mediaName ?? "")|\(p.showName ?? "")|\(p.isPlaying)|\(p.currentCue ?? -1)|\(Int(p.time / 5))"
+Core/HomeImport.swift:Text("Export your home from the WiZ app: it gives a link that works for about 15 minutes. Paste the link, or the JSON it opens. Nothing changes until you choose Import below.")
+Core/HomeImport.swift:Text("Matched by MAC. Names can be changed here first. Bulbs not used with setPilot yet join Your Bulbs, with the name (and key, if set) chosen here, without an address until one's found. Room and home IDs aren't kept.")
+Core/Intents.swift:static let description = IntentDescription("Sets the bulb's brightness (1–100%, within the bulb's own minimum), leaving its colour as it is.")
+Core/ItemSharing.swift:Text("\(q.summary): \(q.clashes == 1 ? "one is" : "\(q.clashes) are") already here. Replace yours with these, keep both (the new ones as copies), or add only the ones you don't have?")
+Core/Library.swift:return "Your \(what) were saved by a newer version of setPilot. Update setPilot on this device to see and edit them."
+Core/Library.swift:return "Some of this bulb's CCT scales were saved by a newer version of setPilot, so they aren't shown. Scales made or changed here \(kept) until setPilot is updated on this device."
+Core/LibraryTransfer.swift:: "the \(unfiled) CCT scales weren't added, as no bulb is chosen: choose one, then add them again"
+Core/LibraryTransfer.swift:var text = "\(verb) \(LibraryFile.counted(presets: presetCount, scenes: sceneCount, scales: scaleCount))"
+Core/LibraryTransfer.swift:text += "; the CCT scale\(single ? "" : "s") for bulbs whose scales a newer version saved \(single ? "is" : "are") kept apart from the ones it saved (which aren't shown)\(sync) until setPilot is updated on this device"
+Core/LibraryTransfer.swift:return text + "; the \(what) \(one ? "is" : "are") kept aside on this device and not synced until setPilot is updated here (a newer version saved what's here)"
+Core/LibraryTransfer.swift:Text("A JSON file with your presets, custom scenes and CCT scales, to copy them between your Mac and iPhone. Importing adds to what's here; for items already here (exported from here before, say), it asks whether to replace them, keep both, or skip them.")
+Core/LightShow.swift:if close > 0 { out.append("\(close) cue\(close == 1 ? " comes" : "s come") less than 80 ms after the one before: the bulb may drop some") }
+Core/LightShow.swift:out.append("\(dark.count) cue\(dark.count == 1 ? " sets" : "s set") every channel to 0 (first at \(LightShowPlayer.format(first.time))), which the bulb refuses")
+Core/LightShow.swift:"setPilot can't tell how fast this show changes the light: press Play to start it, so you're asked first",
+Core/LightShow.swift:return "The scene from before (\(Scenes.name(v.sceneId))) can't be sent: only the brightness and power were put back"
+Core/LightShow.swift:return "“\(scene.name)” flashes quickly, so it wasn't started again: only the brightness and power were put back"
+Core/LightShow.swift:return "“\(Scenes.name(v.sceneId))” may flash quickly, so it wasn't started again: only the brightness and power were put back"
+Core/LightShowView.swift:.help("The show and media last opened from setPilot's iCloud Drive folder, on any of your devices")
+Core/LightShowView.swift:private static let flashesLine = "This flashes quickly (more than 3 times a second): take care if you, or anyone who'll see it, is sensitive to flashing light"
+Core/LightShowView.swift:private static let mayFlashLine = "setPilot can't tell how fast this changes the light, so it may flash quickly: take care if you, or anyone who'll see it, is sensitive to flashing light"
+Core/LightShowView.swift:.help("How early each cue is sent, to make up for the bulb taking a moment to change: dial it in until a hard cut on screen and the bulb change together. Below zero if the picture or sound is the late one")
+Core/LightShowView.swift:Text("How early each cue is sent: dial it in until a hard cut on screen and the bulb change together.")
+Core/LightShowView.swift:.help("When the show is stopped or ends, the light goes back to how it was when it started")
+Core/LightShowView.swift:.accessibilityValue("\(LightShowPlayer.format(player.time)) of \(LightShowPlayer.format(player.duration))")
+Core/LocalNetworkHelp.swift:"setPilot talks to your bulb over your Wi-Fi, which needs Local Network access. Turn it on for setPilot in Settings › Apps › setPilot (or Privacy & Security › Local Network), then come back."
+Core/LocalNetworkHelp.swift:"setPilot talks to your bulb over your network, which needs Local Network access. Turn it on for setPilot in System Settings › Privacy & Security › Local Network."
+Core/LocalNetworkHelp.swift:if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
+Core/Model.swift:consoleFailure = "No reply within \(Int(BulbTiming.answerTimeout.rounded())) s (sent once: Retry was off, or the message has no method to retry by)"
+Core/Model.swift:settle(ticket, pilotAnswered && !speedOutstanding ? .done : .notKnown("Another change went before this one was answered, so it isn't known to be done."))
+Core/Model.swift:static let behindAnother = "The bulb was still answering an earlier change, so this one wasn't sent (it would have been late)."
+Core/Model.swift:static let arrivedLate = "That took too long to reach setPilot (it may have been starting up), so it wasn't sent; try again."
+Core/Model.swift:let why = "Lost the connection to the bulb before it answered, so it isn't known whether it took the change."
+Core/Model.swift:static let localNetworkStatus = "setPilot needs Local Network access: turn it on in Settings › Apps › setPilot, then try again"
+Core/Model.swift:static let localNetworkStatus = "setPilot needs Local Network access: turn it on in System Settings › Privacy & Security › Local Network"
+Core/Model.swift:abandonUnanswered("The connection was made afresh before the bulb answered, so it isn't known whether it took the change.", unknown: true)
+Core/Model.swift:settle(ticket, .notKnown("The connection was made afresh before the bulb answered the scene's speed, so it isn't known whether it took it."))
+Core/Model.swift:"setPilot needs Local Network access to find bulbs: turn it on in System Settings › Privacy & Security › Local Network"
+Core/Model.swift:return "“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes, or a preset of it, to be asked first)"
+Core/Model.swift:if flashes { return "“\(stored)” is stored on the bulb and may flash quickly, so it wasn't started again (choose it to be asked first)" }
+Core/Model.swift:return settle(t, .notKnown("The bulb's answer to this wasn't recognised, so it isn't known to be done."))
+Core/Model.swift:note = "“\(Scenes.name(sceneId))” is stored on the bulb and setPilot can't tell how fast it changes the light, so it isn't made faster from here: start it again with that speed to be asked first, or turn off \(BulbReasons.askSetting) in setPilot's Settings"
+Core/Model.swift:? "setPilot can't tell which custom scene is playing (without live updates from the bulb, another device's change wouldn't show), so it isn't made faster from here: start it again with that speed to be asked first"
+Core/Model.swift:: "setPilot can't tell which custom scene is playing (it hasn't started one since it opened, or another device or the console may have changed it since), so it isn't made faster from here: start the scene again to play it faster"
+Core/Model.swift:note = "Any faster and “\(scene.name)” flashes quickly, so it isn't made faster from here: start it again with that speed (from a preset, say) to be asked first"
+Core/Model.swift:static let text = "Newer firmware can refuse unsigned changes. Its key is the home's udp_signing_key, from the WiZ app's export of the home for local integration. With a key, setPilot signs every request to this bulb (but not the console's raw messages). " + kept
+Core/Net.swift:#"{"method":"registration","params":{"phoneMac":"AAAAAAAAAAAA","register":false,"phoneIp":"1.2.3.4","id":"1"}}"#
+Core/PresetViews.swift:model.say("“\(preset.name)” was changed or deleted while being asked about; start it again")
+Core/ScriptIntents.swift:func perform() async throws -> some IntentResult & ReturnsValue<LightStateEntity> & ProvidesDialog & ShowsSnippetIntent {
+Core/ScriptIntents.swift:static let description = IntentDescription("Changes any of the colour (or temperature, or scene), brightness and power at once, in one change, with an optional fade.")
+Core/Spotlight.swift:model.say("“\(scene.name)” was changed or deleted while being asked about; start it again")
+Core/TrafficLog.swift:format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits).\(secondFraction: .fractional(3))",
+Scripting/URLCommandParsing.swift:return .refused("The \(key) link wasn't opened. setPilot opens a \(scheme): link only as the answer Shortcuts' Open X-Callback URL adds itself.")
+Scripting/URLCommandParsing.swift:return .refused("The \(key) link wasn't opened. setPilot opens only web links (http or https) and Shortcuts' own answers as callbacks.")
+Tests/FlashingTests.swift:XCTAssertTrue(playing.hasPrefix("Any faster and “St. Patrick's” flashes quickly, so it isn't made faster from here: to play it faster"), playing)
+Tests/FlashingTests.swift:XCTAssertEqual(BulbReasons.statusLine("Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."),
+Tests/FlashingTests.swift:"Couldn't reach your iPhone: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there")
+Tests/FlashingTests.swift:XCTAssertEqual(BulbReasons.statusLine("Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."),
+Tests/FlashingTests.swift:"Couldn't reach your iPhone, so that wasn't sent: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there")
+Tests/FlashingTests.swift:let failed = "Couldn't reach your iPhone: keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there"
+Tests/HomeExportTests.swift:{"name":"Flat","home_id":1,"region":"eu","udp_signing_key":"00112233445566778899aabbccddeeff","version":"1.0",
+Tests/HomeExportTests.swift:"rooms":[{"room_id":10,"name":"Lounge","type":"LIVING"},{"room_id":11,"name":"Hall","type":"CORRIDOR"}],
+Tests/HouseholdPlanTests.swift:let json = #"{"epoch":4,"home":{"own":{"_0":"Library-X"}},"carry":true,"seeded":true,"discardEpoch":0,"left":[],"format":2,"later":true}"#
+Tests/JSONLayoutTests.swift:let sent = #"{"method":"setPilot","params":{"sceneId":4,"sceneId":257,"\u0073ceneId":1,"note":"a, b: {c}\"d","elm":[],"x":{}}}"#
+Tests/ScriptingTests.swift:("setpilot://get?x-success=shortcuts-production://x-callback-url/run-shortcut?name=Example", done, ["x-success", "shortcuts-production:"]),
+Tests/WidgetSnapshotTests.swift:XCTAssertLessThan(difference, 0.01, "\(name) differs from Tests/Snapshots/\(name).png in \(Int(difference * 100))% of its pixels (the new one is in \(out.path))")
+WidgetShared/QuickBulb.swift:throw WidgetError(localizedStringResource: "“\(preset.name)” \(what). Open setPilot to play it.")
+WidgetShared/QuickBulb.swift:guard sent else { throw WidgetError(localizedStringResource: "That came too late to send (reading the bulb took all the time there was); try again.") }
+setPilot/App.swift:Text("Steps of 5 for dimming, 50 K for temperatures, 32 for colour channels. To move in 1s anyway, hold Option while dragging (or with the arrow keys), or hold the knob still for a moment before dragging.")
+setPilot/App.swift:Text("For custom scenes and light shows that change the light more than 3 times a second, which can affect people sensitive to flashing light: a note on them, and a question before one plays. The bulb's stored scenes (Custom Mode 1–10) can't be checked, so they're asked about too.")
+setPilot/App.swift:Text("The fade (setPilot's trans) that the controls' Fade and Compose offer as the default. Switching the bulb off always uses its own fade-out.")
+setPilot/App.swift:Text("Names your bulbs (by room) and sets their signing key from the WiZ app's home export.")
+setPilot/CCTScalesWindow.swift:: "A scale turns kelvin into RGBCW, for Temperature's CCT Scale choice. Start from the bulb's own table and change it, or extend it below 2200 K."))
+setPilot/CLIServer.swift:write(ScriptResult(error: ScriptError(code: .badArguments, message: "Not a request the app understands (are the app and the tool from the same build?).")), to: fd)
+setPilot/CLIServer.swift:write(ScriptResult(error: ScriptError(code: .badArguments, message: "No command given (are the app and the tool from the same build?).")), to: fd)
+setPilot/CustomScenesWindow.swift:Text(lib.newerNote(Library.customScenesKey) ?? "Scenes of up to 12 steps, each with its own colour, level, hold and fade.")
+setPilot/Views.swift:Text("\(Text(model.lastMethod + " ").foregroundStyle(.secondary))\(Text(JSONHighlighter.highlight(model.lastSent)))")
+setPilotWatch/PhoneLink.swift:if !quiet { self.error = "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there." }
+setPilotWatch/PhoneLink.swift:self.error = "Couldn't reach your iPhone, so that wasn't sent. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there."
+setPilotWatch/WatchApp.swift:Text("Your presets were saved by a newer version of setPilot. Update setPilot on your iPhone to see and edit them.")
+setPilotWatch/WatchApp.swift:Text("Save presets here or in setPilot on your iPhone. Swipe one to edit it.")
+setPilotWatch/WatchApp.swift:Text("No favourites yet. Star presets from their edit screen (swipe one, then Edit).")
+setPilotWatch/WatchApp.swift:Text("Your presets were saved by a newer version of setPilot. Update setPilot on your iPhone to edit them.")
+setPilotWatch/WatchIntents.swift:WatchIntentError(localizedStringResource: "\(BulbReasons.flashes(q.name, fromWatch: true, unknown: q.unknown))")
+setPilotWatch/WatchIntents.swift:throw WatchIntentError(localizedStringResource: "Couldn't reach your iPhone. Keep it nearby, with Bluetooth or Wi-Fi on, or open setPilot there.")
+setPilotWatch/WatchIntents.swift:return .result(dialog: "\(s.isOn == false ? "Switched off." : s.isOn == true ? "Switched on." : "Done; the bulb's state isn't known yet.")")
+setPilotWatch/WatchIntents.swift:? "Brightness \(Int(s.dimming))%, for when the bulb's switched on (it's off)."
+setPilotWatch/WatchIntents.swift:static let description = IntentDescription("Sets the bulb's brightness (1–100%, within the bulb's own minimum), leaving its colour as it is.")
+setPilotWatch/WatchIntents.swift:static let description = IntentDescription("Changes any of the colour (or temperature, or scene), brightness and power at once, in one change, with an optional fade.")
+setPilotWidgets/Widgets.swift:.description("Your favourite setPilot presets (or the ones you choose), with the bulb's power and brightness.")
+setPilotWidgets/Widgets.swift:Text(SharedStore.presets.isEmpty ? "Save presets in setPilot." : "No favourites yet. Star presets in setPilot, or choose some with Edit Widget.")
+setPilotiOS/BulbSettingsView.swift:Text("setPilot doesn't search your network on iPhone or iPad. Enter the bulb's IP address (the Mac app and your router show it) or its DNS name. A name keeps working if the bulb's address changes.")
+setPilotiOS/BulbSettingsView.swift:Text("Steps of 5 for dimming, 50 K for temperatures, 32 for colour channels. Touch and hold a slider for a moment before dragging to move it in 1s anyway, or tap a value to type it or fine-tune it.")
+setPilotiOS/BulbSettingsView.swift:Text("For custom scenes and light shows that change the light more than 3 times a second, which can affect people sensitive to flashing light: a note on them, and a question before one plays. The bulb's stored scenes (Custom Mode 1–10) can't be checked, so they're asked about too.")
+setPilotiOS/BulbSettingsView.swift:Text("The fade (setPilot's trans) that the controls' Fade and Compose offer as the default. Switching the bulb off always uses its own fade-out.")
+setPilotiOS/BulbSettingsView.swift:Text("Names your bulbs (by room) and sets their signing key from the WiZ app's home export.")
+setPilotiOS/BulbSettingsView.swift:Text("setPilot's actions are in the Shortcuts app: apply a preset, switch the bulb on or off, set or change its brightness, set a colour, colour temperature or scene, change any of the colour, brightness and power at once (Set Light), play a custom scene, switch bulbs, and get the light's state. Use them from Siri, the Action button, or Control Center and the Lock Screen (add a Shortcuts control and pick the action). setPilot also has its own Control Center controls (power, a preset, brighter and dimmer), Home Screen and StandBy widgets, and a Lock Screen status widget. Links (setpilot://) do the same from Safari or other apps.")
+setPilotiOS/CCTScalesList.swift:: "A scale turns kelvin into RGBCW, for Temperature's CCT Scale choice. Start from the bulb's own table and change it, or extend it below 2200 K."))
+setPilotiOS/CustomScenesList.swift:Text(lib.newerNote(Library.customScenesKey) ?? "Scenes of up to 12 steps, each with its own colour, level, hold and fade.")
+setPilotiOS/PhoneRelay.swift:return .failed(model.snapshot, "Your presets were saved by a newer version of setPilot. Update setPilot on your iPhone to edit them.")
+setPilotiOS/PhoneRelay.swift:"“\(Scenes.name(model.sceneId))” is stored on the bulb and may flash quickly, so it wasn't started again (choose it in Scenes to be asked first, or start it in setPilot on your iPhone)"
+setPilotiOS/PhoneRelay.swift:"“\(custom.name)” flashes quickly, so it wasn't started again (start it from Custom Scenes to be asked first, or in setPilot on your iPhone)"
+setPilotiOS/PhoneRelay.swift:replyHandler([WatchKey.error: "setPilot on your iPhone didn't understand that; update both apps."])
+setPilotiOS/RootView.swift:Text("Touch and hold a preset to rename, update, move, share or delete it, or add it to your favourites.")
+setPilotiOS/RootView.swift:Text("\(Text(model.lastMethod + " ").foregroundStyle(.secondary))\(Text(JSONHighlighter.highlight(model.lastSent)))")
+setpilotCLI/main.swift:badArguments("\(verb) takes \(most == 0 ? "nothing after it" : "one value"); “\(rest[most])” isn't part of it.")
+setpilotCLI/main.swift:fail(ScriptError(code: .appUnavailable, message: "This build has no App Group (it needs a development team), so the app can't be reached."))
+setpilotCLI/main.swift:fail(ScriptError(code: .appUnavailable, message: "Couldn't reach the setPilot app (is it installed, and built with App Groups?)."))
+setpilotCLI/main.swift:fail(ScriptError(code: .appUnavailable, message: "The setPilot app closed the connection without an answer (did it quit, or is it a different version?)."))
