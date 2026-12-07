@@ -17,7 +17,7 @@ enum Mode: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 /// The modes as every control shows them, by these names: Temperature covers both the bulb's
-/// own colour temperature and your CCT scales (picked with its Scale control).
+/// own colour temperature and your CCT scales (picked with its CCT Scale control).
 enum ModeChoice: String, CaseIterable, Identifiable, Codable, Sendable {
     case rgbcw = "RGBCW", temperature = "Temperature", scenes = "Scenes"
     var id: Self { self }
