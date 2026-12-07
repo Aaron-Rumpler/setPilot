@@ -2,12 +2,13 @@ import AppIntents
 import Foundation
 import WidgetKit
 
-// Shared by the iPhone app and its widget extension (widgets and Control Center controls).
+// Shared by the iPhone and Mac apps and their widget extensions (widgets and Control Center
+// controls).
 //
-// The intents are LiveActivityIntents so the system runs them in the app's process, in the
-// background, where the app's connection to the bulb lives (`WidgetPerformer.handler`, set at
-// launch). If they ever run in the extension instead, they send the request themselves with
-// what the app left in the App Group (`QuickBulb`).
+// On iPhone the intents are LiveActivityIntents so the system runs them in the app's process, in
+// the background, where the app's connection to the bulb lives (`WidgetPerformer.handler`, set at
+// launch). On the Mac, and on iPhone if one ever runs in the extension instead, they send the
+// request themselves with what the app left in the App Group (`QuickBulb`).
 
 struct PresetEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Preset"

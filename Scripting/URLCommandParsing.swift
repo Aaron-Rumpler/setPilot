@@ -10,9 +10,10 @@ import Foundation
 // reason there are no raw bulb methods here.
 //
 // With x-callback-url, x-success gets `state` (the light as JSON, as `setpilot get --json`
-// prints it), or for list links `items` (bulbs without their addresses); x-error gets
-// `errorCode` and `errorMessage`. A callback is opened only if it's an http or https link or the
-// answer Shortcuts' Open X-Callback URL adds itself; any other isn't (`callbackAnswer`).
+// prints it but without the bulb's MAC and address), or for list links `items` (bulbs by name
+// only); x-error gets `errorCode` and `errorMessage`. A callback is opened only if it's an http
+// or https link or the answer Shortcuts' Open X-Callback URL adds itself; any other isn't
+// (`callbackAnswer`).
 
 enum URLCommands {
     /// The command a URL asks for, or why it isn't one.

@@ -4,9 +4,11 @@ import Foundation
 /// bulb's last state, the presets (with their custom scenes' swatches), and what a widget's
 /// action needs to send itself (the bulb's address, each preset's ready-made setPilot
 /// parameters, which ones to ask about first, and the controls' fade). The Mac's actions always
-/// send it themselves; the iPhone's only when the system runs the action in the extension. Without
-/// the App Group (it needs the entitlement) this falls back to the process's own defaults, and
-/// widgets just show nothing useful.
+/// send it themselves; the iPhone's only when the system runs the action in the extension. On the
+/// Mac, also the token its widgets' links to the app carry and why a tap did nothing; on the watch,
+/// how presets are used, for the complications' relevance. Without the App Group (it needs the
+/// entitlement) this falls back to the process's own defaults, and widgets just show nothing
+/// useful.
 enum SharedStore {
     #if os(macOS)
     /// On the Mac, Team-ID prefixed (no provisioning profile needed), from the Info.plist key the
